@@ -1,7 +1,7 @@
 # Kibo — سجل التقدم
 
 ## الحالة
-المرحلة: **1 — نواة المنتج (M1) منجَزة** + **2أ — الصفحات والإيموجي وسجل الحافظة منجَزة** (ADR-0005) + **2ب — مفاتيح التحكم: Tab/Delete والأسهم الأفقية منجَزة** (ADR-0006) | آخر تحديث: 2026-12-26
+المرحلة: **1 — نواة المنتج (M1) منجَزة** + **2أ — الصفحات والإيموجي وسجل الحافظة منجَزة** (ADR-0005) + **2ب — مفاتيح التحكم: Tab/Delete والأسهم الأفقية منجَزة** (ADR-0006) + **2ج — محرك الترجمة و`kibo translate` بمزوّدات خادم منجَز** (ADR-0007) | آخر تحديث: 2026-12-26
 - اعتُمدت الافتراضات بعد «أكمل المشروع»: Go للمرحلة 1، الرخصة GPL-3.0-or-later، GTK4، GNOME = partial.
 - `PROMPT.md` ينتهي عند VO-08 (الأقسام 8–15 غير موجودة).
 
@@ -42,6 +42,14 @@
 - [x] `scripts/test-m1-x11.sh` → PASS=72 FAIL=0 (نفس التغطية مع `getwindowfocus` و`focus_cycles` ثابت؛ توقف مالك `xclip` الكبير قبل نسخ التعافي)
 - [ ] الأسهم العلوية/السفلية وتكرار الضغط (repeat) — مؤجَّلة (لا يمكن التحقق منها في حقل GTK أحادي السطر)
 
+### المرحلة 2ج — الترجمة: المحرك وCLI (ADR-0007)
+- [x] `kibo-core::translate`: 16 لغة بأسماء عربية/إنجليزية؛ كشف محلي عربي/لاتيني فقط (غير ذلك → `--from`)؛ `clean_input`؛ `clean_output` (سطر جديد→مسافة، حذف محارف التحكم، دمج الفراغات، حد 5000 حرف)؛ `split_chunks` بحد بايت دون قطع محارف؛ `TranslationProvider` trait؛ `TranslateError` بأسباب واضحة؛ تحقق إعدادات الترجمة في `config`
+- [x] `kibo-platform::translate`: `run()` موحّد (تحقق، لغتان، موافقة، تنظيف الرد)؛ `validate_endpoint` (HTTPS دائمًا، HTTP للـ localhost فقط، بلا credentials)؛ `url_encode`؛ `provider_from_config`؛ مزوّدان: `libretranslate` (POST JSON لخادم المستخدم)، `mymemory` (GET، تقسيم ≤450 بايت، فحص `responseStatus` وتحذيرات الحصة كرفض صريح)؛ نقل `ureq 2.12` TLS (rustls) بمهلة 8 ثوانٍ وحد رد 256 KiB مع seam للاختبار
+- [x] `kibo translate`: نص من الوسائط أو stdin، `--from/--to/--provider/--url/--allow-network/--json`؛ إعدادات `translation` في `config.json` (provider, libretranslate_url, source, target, network_consent)؛ رفض مزوّد الشبكة بلا موافقة قبل أي طلب؛ أخطاء برمز خروج 2
+- [x] `doctor`: سطر `translation` = `partial` (CLI بمزوّدات خادم، بلا محرك محلي أو لوحة) واختبارات محدّثة
+- [x] `scripts/test-translate.sh` → PASS=23 FAIL=0 مقابل خادم LibreTranslate وهمي (`scripts/mock-libretranslate.py`، بلا إنترنت): موافقة، طلب JSON صحيح، كشف تلقائي، اتجاه صريح، رفض المدخلات الخاطئة والروابط الممنوعة، خطأ الخادم، stdin، JSON، تدفق `config.json`، سطر doctor
+- [ ] لوحة الترجمة في النافذة (TL-01..TL-08) والمحرك المحلي Bergamot وتنزيل النماذج (TL-11/TL-16) والمزوّدات الإضافية وbackoff/الكاش
+
 ### المرحلة 0 — إثبات الجدوى (مكتملة)
 - [x] تهيئة بيئة WSL2 Ubuntu 24.04 (Rust 1.99.1، Sway 1.9 headless، Xvfb+openbox، gtk4-layer-shell 1.3.0 من المصدر)
 - [x] `kibo-inject` (Wayland vkbd + X11 XTest + مؤشر وهمي)، `kibo-overlay`، `kibo-probe`، `kibo-sni`، `kibo-clip`، `kibo-inputsrc`، `kibo-atspi`
@@ -50,7 +58,7 @@
 - [x] `just check` للمرحلة 0 (`docs/verification/check-spikes.log`)
 
 ### غير منفَّذ بعد (مراحل لاحقة — M2+)
-- [ ] الترجمة (محرك محلي مثل Bergamot أو خدمة خارجية + واجهة) — `kibo translate` يعلن عدم الدعم فقط
+- [ ] لوحة الترجمة داخل النافذة (TL-01..TL-08) والمحرك المحلي Bergamot وتنزيل النماذج (TL-16) ومزوّدات إضافية (Apertium، مصادر تجريبية معطّلة) وbackoff/كاش/إلغاء
 - [ ] مساعد الكتابة: التشكيل التلقائي، اقتراحات الكلمات، تدقيق
 - [ ] الإدخال الصوتي (whisper/onnx)
 - [ ] الأسهم العلوية/السفلية (Up/Down)، مفاتيح مكررة (repeat)، Home/End/PageUp/PageDown
@@ -69,9 +77,10 @@
 - [ ] لوحة صينية حقيقية (KDE/waybar/امتداد GNOME)
 
 ## آخر أوامر ونتائجها
-- `bash scripts/check-product.sh` → fmt OK، clippy `-D warnings` بلا تحذيرات، اختبارات الوحدة كلها ناجحة (kibo-core 20، kibo-platform 17، kibo-app 3)، بناء `kibo` ناجح (`docs/verification/check-product.log`)
+- `bash scripts/check-product.sh` → fmt OK، clippy `-D warnings` بلا تحذيرات، اختبارات الوحدة كلها ناجحة (kibo-core 31، kibo-platform 32، kibo-app 4)، بناء `kibo` ناجح (`docs/verification/check-product.log`)
 - `bash scripts/test-m1-sway.sh` → PASS=80 FAIL=0 (`docs/verification/wsl-sway/m1-sway.log`)
 - `bash scripts/test-m1-x11.sh` → PASS=72 FAIL=0 (`docs/verification/xvfb/m1-x11.log`)
+- `bash scripts/test-translate.sh` → PASS=23 FAIL=0 (`docs/verification/translate/translate.log`)
 - `bash scripts/check-spikes.sh` → fmt OK، clippy بلا تحذيرات، اختبارات النماذج ناجحة (`docs/verification/check-spikes.log`)
 - اختبارات المرحلة 0 التكاملية: inject 10/10، overlay 15/15، inputsrc-sway 4/4، x11-spike 25/25، sni 12/12، clip، atspi، probe (السجلات في `docs/verification/`)
 
@@ -80,6 +89,7 @@
 - ADR-0002 (مقبول): GTK4 + gtk4-layer-shell 1.3.0 (من المصدر على Ubuntu 24.04) + gdk4-x11/x11rb؛ إزالة `WM_TAKE_FOCUS` و`WM_HINTS.input=False` بعد map.
 - ADR-0003 (مقبول): GPL-3.0-or-later + `LICENSE` رسمي.
 - ADR-0004 (مقبول): ثلاث crates؛ منتج M1 كما في الجدول أعلاه؛ `--test-io` للاختبارات؛ صفوف 12/11/11 + `⇧`/`⌫` + سطر سفلي (`،`/`,` مسافة `.` `⏎`).
+- ADR-0007 (مقبول): طبقة ترجمة في `kibo-core::translate` + `kibo-platform::translate`؛ `TranslationProvider` trait؛ مزوّدان بلا مفتاح: LibreTranslate ذاتي الاستضافة (POST JSON) وMyMemory (GET، تقسيم ≤450 بايت، فحص responseStatus وتحذير الحصة)؛ `ureq 2.12` TLS بمهلة 8 ثوانٍ وحد رد 256 KiB؛ HTTPS دائمًا وHTTP للـ localhost فقط؛ موافقة صريحة لمزوّد الشبكة (`--allow-network` أو `translation.network_consent`)؛ كشف محلي عربي/لاتيني فقط؛ تنظيف الرد غير الموثوق؛ `kibo translate` CLI فقط الآن و`doctor` = `partial`.
 - ADR-0006 (مقبول): مفاتيح التحكم Tab/Left/Right/Delete (evdev 15/105/106/111) أحداثَ مفتاح عبر نفس مسار Backspace/Enter؛ صف رابع في صفحة الحروف فقط؛ `KeyKind::Control` موحّد؛ الأسهم العلوية/السفلية والتكرار مؤجَّلة؛ اختبار Tab بملاحظة مغادرة حقل GTK (`entry_focus_out`).
 - ADR-0005 (مقبول): صفحات `letters`/`symbols`/`emoji`/`clipboard`؛ إيموجي ثابت 32 (نقطة ترميز واحدة، بلا محرّفات تنويع)؛ أرقام/رموز ASCII 3×10؛ سجل حافظة في الذاكرة (8 عناصر، 2000 حرف كحد أقصى يُرفض الأكبر برسالة، الأحدث أولًا بلا تكرار)؛ النقر على عنصر يكتب نصه في التطبيق؛ Wayland wlr-data-control فقط (`ext` = partial في doctor) وX11 XFixes على CLIPBOARD فقط مع رفض INCR؛ X11 يقرأ النص الحالي عند الإقلاع؛ زر اللغة يعيد لصفحة الحروف ومغادرة الحروف تصفّر Shift.
 - افتراضيات M1 (لأن §§8–15 ناقصة): لا ترجمة/إيموجي/حافظة/صوت في M1؛ لا وضع 123؛ الأسهم/التبويب مؤجلة؛ GNOME/KDE partial؛ الصينية StatusNotifierItem فقط.
@@ -94,6 +104,7 @@
 - X11/Openbox 3.6.1: تغيير `WM_HINTS` على نافذة أُعيد ربطها (بعد unmap) يسبب انهيار Openbox (SIGSEGV)؛ لذلك الإخفاء عبر iconify (نفس النافذة تُعاد) ولا يُغيَّر `WM_HINTS` عند إعادة الـ map. الإظهار/الإخفاء يعتمدان دعم مدير النوافذ لـ `WM_CHANGE_STATE` (مُتحقَّق على Openbox فقط).
 - X11: `hide` ثم `show` مع تغيّر حجم النافذة (مثل ظهور شريط الحالة) يُبقي الموضع المطلق للنافذة؛ الهندسة تُعاد قراءتها من `KIBO keys_*` عند تغيّر التخطيط فقط.
 - مفاتيح التحكم (M2ب): الأسهم العلوية/السفلية غير منفَّذة، ولا تكرار للضغط عند الاستمرار على الزر؛ صف التحكم في صفحة الحروف فقط؛ الحقن يستخدم keymap `us` الثابت لأحداث المفاتيح (يعمل مع أي تخطيط نظام لأن أسماء المفاتيح قياسية).
+- الترجمة (M2ج): لوحة الواجهة (TL-01..TL-08) والمحرك المحلي Bergamot والنماذج غير منفَّذة — الترجمة عبر CLI ومزوّد خادم فقط؛ لا اختبار شبكة حقيقية (MyMemory/LibreTranslate منشور) بل محاكاة محلية؛ الكشف المحلي يميز العربية عن اللاتينية فقط؛ لا كاش/إلغاء/backoff عند 429؛ لا سجل ترجمات؛ لا حفظ لأي نص مترجم؛ HTTP ممنوع لغير localhost.
 - الحافظة (M2أ): السجل في الذاكرة فقط (8 عناصر، يزول مع إغلاق التطبيق)؛ لا لصق مباشر (النقر يكتب النص)؛ لا صور/ملفات ولا `PRIMARY`؛ X11: نقل `INCR` (نصوص كبيرة) يُرفض برسالة خطأ صريحة (يُكتشف من نوع الخاصية)، والنص > 2000 حرف يُرفض برسالة؛ النصوص متعددة الأسطر تُكتب بإرسال Enter بين الأسطر وtab→مسافة؛ `ext-data-control` غير منفَّذ؛ Wayland لا يعرض النص الموجود قبل تشغيل Kibo.
 - النافذة: عرض أدنى ثابت (768 + الهوامش) كي لا تضيق صفحات الإيموجي/الحافظة؛ الارتفاع يتبع المحتوى (على Sway المثبّت من الأسفل يتحرك الحد العلوي).
 - Sway: بعد حقن نص يستبدل keymap جهاز kibo الافتراضي؛ في بيئة بلا لوحة حقيقية (headless) لا يمكن تبديل التخطيط بعد أول حقن (الاختبار يستخدم مثيلًا جديدًا للمرحلة العربية). على سطح مكتب بلوحة حقيقية يستهدف المحوّل اللوحة الفعلية.
@@ -104,4 +115,4 @@
 - اختبارات M1 التكاملية تحتاج بيئة WSL المجهزة (Sway/grim/xdotool/Xvfb/openbox)؛ CI يشغّل فحص الوحدة والبناء فقط.
 
 ## الخطوة التالية
-استكمال M2 حسب المتاح: الترجمة (محرك محلي)، ثم مساعد الكتابة والإدخال الصوتي، ثم الأسهم العلوية/السفلية والإعدادات، ثم GNOME/KDE/لوحة حقيقية. إرسال الأقسام 8–15 من `PROMPT.md` قد يعدّل الترتيب.
+استكمال M2: لوحة الترجمة داخل النافذة فوق طبقة الترجمة الحالية (TL-01..TL-04)، ثم المحرك المحلي Bergamot/تنزيل النماذج، ثم مساعد الكتابة والإدخال الصوتي والإعدادات، ثم GNOME/KDE/لوحة حقيقية. إرسال الأقسام 8–15 من `PROMPT.md` قد يعدّل الترتيب.

@@ -3,9 +3,9 @@
 لوحة مفاتيح افتراضية ذكية ومترجم لسطح مكتب Linux، مكتوبة بـ Rust.
 المواصفات المتاحة في `PROMPT.md` (تنتهي عند VO-08؛ الأقسام 8–15 غير موجودة).
 
-**الحالة الحالية: المرحلة 1 — نواة المنتج (M1) + المرحلة 2أ — الصفحات والإيموجي وسجل الحافظة + المرحلة 2ب — مفاتيح التحكم (Tab/Delete/الأسهم الأفقية).**
+**الحالة الحالية: المرحلة 1 — نواة المنتج (M1) + المرحلة 2أ — الصفحات والإيموجي وسجل الحافظة + المرحلة 2ب — مفاتيح التحكم (Tab/Delete/الأسهم الأفقية) + المرحلة 2ج — محرك الترجمة و`kibo translate` بمزوّدات خادم.**
 توجد لوحة مفاتيح عاملة بحقن نص عربي/إنجليزي وتبديل لغة النظام على Sway (Wayland wlroots) وX11، مع صينية وأوامر CLI و`doctor`، بالإضافة إلى صفحة أرقام/رموز (`123`)، ومنتقي إيموجي مدمج (`😀`)، وسجل حافظة يُراقَب بلا تركيز (`📋`)، وصف تحكم في صفحة الحروف (`⇥` `←` `→` `⌦`).
-الميزات الأخرى (الترجمة، مساعد الكتابة، الإدخال الصوتي، الأسهم العلوية/السفلية، الإعدادات) **غير منفَّذة بعد** — انظر `PROGRESS.md` و`docs/adr/ADR-0004-product-architecture-m1.md` و`docs/adr/ADR-0005-m2-pages-emoji-clipboard.md` و`docs/adr/ADR-0006-m2-control-keys.md`.
+الميزات الأخرى (لوحة الترجمة داخل النافذة، المحرك المحلي، مساعد الكتابة، الإدخال الصوتي، الأسهم العلوية/السفلية، الإعدادات) **غير منفَّذة بعد** — انظر `PROGRESS.md` و`docs/adr/ADR-0004-product-architecture-m1.md` و`docs/adr/ADR-0005-m2-pages-emoji-clipboard.md` و`docs/adr/ADR-0006-m2-control-keys.md` و`docs/adr/ADR-0007-m2-translation-cli.md`.
 
 ## البنية
 
@@ -15,7 +15,7 @@
 | `crates/kibo-platform` | تكامل لينكس: حقن (`zwp_virtual_keyboard_v1` / XTest)، فحص القدرات، محوّلات مصدر الإدخال (Sway IPC / X11 XKB)، الصينية (ksni) |
 | `crates/kibo-app` | التنفيذي `kibo`: نافذة GTK4 + layer-shell/X11 hints، صفحات (حروف/123/إيموجي/حافظة)، Shift، زر اللغة، سحب، i18n ar/en |
 | `spikes/` | نماذج المرحلة 0 (إثبات الجدوى) وأدلتها |
-| `docs/` | `platform-support.md`، ADR-0001..0006، `verification/` (سجلات التشغيل) |
+| `docs/` | `platform-support.md`، ADR-0001..0007، `verification/` (سجلات التشغيل) |
 
 ## البناء والتشغيل (Linux / WSL2 Ubuntu 24.04)
 
@@ -39,7 +39,7 @@ cargo build -p kibo-app
 | `kibo` / `kibo show` | إظهار لوحة المفاتيح (المثيل الوحيد يُنشأ عند أول نداء) |
 | `kibo hide` / `kibo toggle` / `kibo quit` | إخفاء / تبديل / إنهاء المثيل العامل عبر D-Bus |
 | `kibo doctor [--json]` | فحص القدرات: كل ميزة `supported` / `partial` / `unsupported` مع السبب؛ `clipboard watch` و`emoji panel` صادقان حسب البيئة، وغير المنفَّذ (الترجمة، مساعد الكتابة، الصوت) يُعلن `unsupported` بصراحة |
-| `kibo translate ...` | **غير مدعوم في M1**: رسالة صريحة ورمز خروج 2 |
+| `kibo translate ...` | ترجمة نص عبر مزوّد خادم (LibreTranslate ذاتي الاستضافة أو MyMemory)؛ انظر «الترجمة (M2ج)» أدناه |
 | `kibo --test-io` | وضع الاختبارات: يطبع هندسة المفاتيح ويقرأ أوامر من stdin |
 
 ### الصفحات (M2أ)
@@ -55,6 +55,24 @@ cargo build -p kibo-app
 
 صف رابع في صفحة الحروف فقط: `⇥` (Tab)، `←` (يسار)، `→` (يمين)، `⌦` (Delete أمامي). تُرسَل أحداث مفتاح حقيقية عبر نفس مسار `⌫`/`⏎` (Wayland vkbd keymap `us`، X11 XTest) فتعمل مع تركيز النافذة في التطبيق. الأسهم العلوية/السفلية وتكرار الضغط **غير منفَّذة بعد**.
 
+### الترجمة (M2ج)
+
+`kibo translate` يترجم عبر مزوّد خادم بلا مفتاح API؛ لا يوجد بعد محرك محلي ولا لوحة ترجمة داخل النافذة (انظر ADR-0007):
+
+```bash
+# خادم LibreTranslate ذاتي الاستضافة (HTTP مسموح فقط لـ localhost؛ البعيد HTTPS فقط)
+kibo translate --provider libretranslate --url http://127.0.0.1:5000 --allow-network --to en "مرحبا بالعالم"
+# MyMemory (شبكي، بلا مفتاح؛ يقسّم النص تلقائيًا إلى مقاطع ≤ 450 بايت)
+kibo translate --provider mymemory --allow-network --to ar "Hello world"
+# النص من stdin، وخرج JSON بالمصدر والهدف والمزوّد
+printf 'نص من لوحة' | kibo translate --provider libretranslate --url http://127.0.0.1:5000 --allow-network --to en --json
+```
+
+- المصدر `auto` يكتشف العربية مقابل اللاتينية محليًا فقط؛ أي نص آخر يحتاج `--from`.
+- أي مزوّد شبكي يحتاج موافقة صريحة: `--allow-network` للاستدعاء الحالي، أو `translation.network_consent=true` في الإعدادات، وإلا يرفض الأمر قبل إرسال أي طلب.
+- الرد يُعامل كبيانات غير موثوقة: سطر جديد→مسافة، حذف محارف التحكم، دمج الفراغات، حد 5000 حرف، مهلة 8 ثوانٍ. لا سجل ترجمات.
+- `doctor` يعرض `translation` = `partial` (CLI فقط، بلا محرك محلي أو لوحة).
+
 ### الإعداد
 
 `$XDG_CONFIG_HOME/kibo/config.json` (أو `~/.config/kibo/config.json`) — كل الحقول اختيارية:
@@ -66,6 +84,13 @@ cargo build -p kibo-app
     "bottom_margin": 24,
     "always_on_top": true,
     "layout_override": null
+  },
+  "translation": {
+    "provider": "libretranslate",
+    "libretranslate_url": "http://127.0.0.1:5000",
+    "source": "auto",
+    "target": "en",
+    "network_consent": false
   }
 }
 ```
@@ -73,12 +98,14 @@ cargo build -p kibo-app
 - `side_margin` / `bottom_margin`: الموضع الابتدائي (على Wayland هامش layer-shell؛ على X11 موضع البداية).
 - `always_on_top`: يُطبَّق على X11 (`_NET_WM_STATE_ABOVE`)؛ على Wayland النافذة في الطبقة `top` دائمًا.
 - `layout_override`: اسم XKB مثبّت بدل تخطيط النظام (مثل `"ara"`).
+- `translation`: إعدادات `kibo translate` — `provider` (`libretranslate` أو `mymemory`) و`libretranslate_url` و`source` (`auto` أو رمز لغة) و`target` و`network_consent` (موافقة دائمة لمزوّدات الشبكة، الافتراضي `false`).
 
 ### الاختبارات التكاملية (WSL مع Sway/grim/xdotool/Xvfb/openbox)
 
 ```bash
 bash scripts/test-m1-sway.sh   # Sway headless: 80 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
 bash scripts/test-m1-x11.sh    # Xvfb+openbox: 72 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
+bash scripts/test-translate.sh # CLI الترجمة مع خادم وهمي محلي: 23 تأكيدًا، السجل docs/verification/translate/translate.log
 ```
 
 ## الدعم حسب البيئة (M1)
