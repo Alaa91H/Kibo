@@ -1,0 +1,161 @@
+//! Key rows per page: letters (system layout), numbers/symbols, emoji and
+//! clipboard history.
+
+use kibo_core::history::summarize;
+use kibo_core::keys::display_label;
+use kibo_core::pages::{EMOJI_ROWS, SYMBOL_ROWS};
+use kibo_platform::inject::ControlKey;
+
+use crate::app::{KeyKind, KeySpec, KeyboardApp};
+
+/// Longest label shown on a clipboard history button.
+const CLIPBOARD_LABEL_CHARS: usize = 28;
+
+/// Page currently shown in the key area.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    Letters,
+    Symbols,
+    Emoji,
+    Clipboard,
+}
+
+impl Page {
+    pub fn name(self) -> &'static str {
+        match self {
+            Page::Letters => "letters",
+            Page::Symbols => "symbols",
+            Page::Emoji => "emoji",
+            Page::Clipboard => "clipboard",
+        }
+    }
+}
+
+fn text_key(text: &str) -> KeySpec {
+    KeySpec {
+        kind: KeyKind::Text(text.to_string()),
+        label: display_label(text),
+    }
+}
+
+fn control_key(kind: ControlKey, label: &str) -> KeySpec {
+    let kind = match kind {
+        ControlKey::Backspace => KeyKind::Backspace,
+        ControlKey::Enter => KeyKind::Enter,
+    };
+    KeySpec {
+        kind,
+        label: label.to_string(),
+    }
+}
+
+/// Bottom row shared by every page: punctuation, space, period, Enter.
+fn bottom_row(st: &KeyboardApp) -> Vec<KeySpec> {
+    let punctuation = if st.layout.id().name == "ara" {
+        "،"
+    } else {
+        ","
+    };
+    vec![
+        text_key(punctuation),
+        KeySpec {
+            kind: KeyKind::Text(" ".into()),
+            label: st.strings.space.to_string(),
+        },
+        text_key("."),
+        control_key(ControlKey::Enter, st.strings.enter),
+    ]
+}
+
+/// Compact bottom row for the emoji and clipboard pages.
+fn compact_bottom_row(st: &KeyboardApp) -> Vec<KeySpec> {
+    vec![
+        control_key(ControlKey::Backspace, st.strings.backspace),
+        KeySpec {
+            kind: KeyKind::Text(" ".into()),
+            label: st.strings.space.to_string(),
+        },
+        control_key(ControlKey::Enter, st.strings.enter),
+    ]
+}
+
+fn letters_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
+    let mut rows: Vec<Vec<KeySpec>> = st
+        .layout
+        .row_texts(st.shift_latched)
+        .into_iter()
+        .map(|row| row.into_iter().map(|text| text_key(&text)).collect())
+        .collect();
+
+    // Home row gets Shift on the left and Backspace on the right.
+    rows[2].insert(
+        0,
+        KeySpec {
+            kind: KeyKind::Shift,
+            label: st.strings.shift.to_string(),
+        },
+    );
+    rows[2].push(control_key(ControlKey::Backspace, st.strings.backspace));
+    rows.push(bottom_row(st));
+    rows
+}
+
+fn symbols_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
+    let rows = SYMBOL_ROWS.iter().map(|row| {
+        let mut keys: Vec<KeySpec> = row.iter().map(|text| text_key(text)).collect();
+        if row.len() == 10 {
+            keys.push(control_key(ControlKey::Backspace, st.strings.backspace));
+        }
+        keys
+    });
+    let mut rows: Vec<Vec<KeySpec>> = rows.collect();
+    rows.push(bottom_row(st));
+    rows
+}
+
+fn emoji_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
+    let mut rows: Vec<Vec<KeySpec>> = EMOJI_ROWS
+        .iter()
+        .map(|row| row.iter().map(|text| text_key(text)).collect())
+        .collect();
+    rows.push(compact_bottom_row(st));
+    rows
+}
+
+fn clipboard_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
+    let mut rows: Vec<Vec<KeySpec>> = st
+        .clipboard_items
+        .iter()
+        .map(|text| {
+            vec![KeySpec {
+                kind: KeyKind::Text(text.clone()),
+                label: summarize(text, CLIPBOARD_LABEL_CHARS),
+            }]
+        })
+        .collect();
+    rows.push(compact_bottom_row(st));
+    rows
+}
+
+/// Key rows for the page currently selected in `st`.
+pub(crate) fn key_specs_for(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
+    match st.page {
+        Page::Letters => letters_rows(st),
+        Page::Symbols => symbols_rows(st),
+        Page::Emoji => emoji_rows(st),
+        Page::Clipboard => clipboard_rows(st),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_names_are_stable() {
+        assert_eq!(Page::Letters.name(), "letters");
+        assert_eq!(Page::Symbols.name(), "symbols");
+        assert_eq!(Page::Emoji.name(), "emoji");
+        assert_eq!(Page::Clipboard.name(), "clipboard");
+    }
+}

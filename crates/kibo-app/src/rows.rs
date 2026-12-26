@@ -11,7 +11,7 @@ use gtk4::prelude::*;
 use kibo_core::keys::display_label;
 use kibo_platform::inject::ControlKey;
 
-use crate::app::{KeyKind, KeyWidget, KeyboardApp, codepoints, escape};
+use crate::app::{KeyKind, KeyWidget, KeyboardApp, Page, codepoints, escape};
 
 /// Create the key buttons for the current layout, replacing the old rows.
 pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
@@ -65,6 +65,23 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
         let tooltip = st.strings.switch_layout;
         st.lang_button.set_label(&format!("{short} ⇄"));
         st.lang_button.set_tooltip_text(Some(tooltip));
+        let mode_label = if st.page == Page::Symbols {
+            "abc"
+        } else {
+            "123"
+        };
+        st.mode_button.set_label(mode_label);
+        for (button, active) in [
+            (&st.mode_button, st.page == Page::Symbols),
+            (&st.emoji_button, st.page == Page::Emoji),
+            (&st.clip_button, st.page == Page::Clipboard),
+        ] {
+            if active {
+                button.add_css_class("kibo-chip-active");
+            } else {
+                button.remove_css_class("kibo-chip-active");
+            }
+        }
         let hide_label = st.strings.hide;
         let hide_tooltip = st.strings.hide_tooltip;
         st.hide_button.set_label(hide_label);
@@ -184,6 +201,7 @@ fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32) {
         window.width(),
         window.height()
     ));
+    lines.push(format!("KIBO page name={}", st.page.name()));
     for key in &st.key_widgets {
         if let Some(bounds) = key.button.compute_bounds(window) {
             let x = bounds.x() + bounds.width() / 2.0;
@@ -199,12 +217,19 @@ fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32) {
         }
     }
     let mut extra = Vec::new();
-    if let Some(bounds) = st.lang_button.compute_bounds(window) {
-        extra.push(format!(
-            "KIBO button name=lang x={:.0} y={:.0}",
-            bounds.x() + bounds.width() / 2.0,
-            bounds.y() + bounds.height() / 2.0
-        ));
+    for (name, button) in [
+        ("mode", &st.mode_button),
+        ("emoji", &st.emoji_button),
+        ("clip", &st.clip_button),
+        ("lang", &st.lang_button),
+    ] {
+        if let Some(bounds) = button.compute_bounds(window) {
+            extra.push(format!(
+                "KIBO button name={name} x={:.0} y={:.0}",
+                bounds.x() + bounds.width() / 2.0,
+                bounds.y() + bounds.height() / 2.0
+            ));
+        }
     }
     if let Some(bounds) = st.grip.compute_bounds(window) {
         extra.push(format!(

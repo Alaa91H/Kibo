@@ -12,6 +12,9 @@ use crate::i18n::Strings;
 pub(crate) struct Shell {
     pub window: ApplicationWindow,
     pub rows_box: GtkBox,
+    pub mode_button: Button,
+    pub emoji_button: Button,
+    pub clip_button: Button,
     pub lang_button: Button,
     pub hide_button: Button,
     pub status_label: Label,
@@ -33,6 +36,7 @@ window.kibo-window { background-color: #14323d; }
     padding: 4px 12px; min-height: 28px; box-shadow: none; font-size: 13px;
 }
 .kibo-chip:hover { background: #2a7389; }
+.kibo-chip-active { background: #e0a030; color: #14323d; }
 .kibo-status { color: #ffd27d; font-size: 12px; }
 .kibo-grip { background: #0e232b; border-radius: 6px; color: #9fc4ce; }
 "#;
@@ -72,6 +76,27 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     title.set_hexpand(true);
     title.set_halign(Align::Start);
     toolbar.append(&title);
+
+    let mode_button = Button::with_label("123");
+    mode_button.set_focus_on_click(false);
+    mode_button.set_can_focus(false);
+    mode_button.add_css_class("kibo-chip");
+    mode_button.set_tooltip_text(Some(strings.symbols_tooltip));
+    toolbar.append(&mode_button);
+
+    let emoji_button = Button::with_label("😀");
+    emoji_button.set_focus_on_click(false);
+    emoji_button.set_can_focus(false);
+    emoji_button.add_css_class("kibo-chip");
+    emoji_button.set_tooltip_text(Some(strings.emoji_tooltip));
+    toolbar.append(&emoji_button);
+
+    let clip_button = Button::with_label("📋");
+    clip_button.set_focus_on_click(false);
+    clip_button.set_can_focus(false);
+    clip_button.add_css_class("kibo-chip");
+    clip_button.set_tooltip_text(Some(strings.clipboard_tooltip));
+    toolbar.append(&clip_button);
 
     let lang_button = Button::with_label("EN ⇄");
     lang_button.set_focus_on_click(false);
@@ -113,6 +138,9 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     Shell {
         window,
         rows_box,
+        mode_button,
+        emoji_button,
+        clip_button,
         lang_button,
         hide_button,
         status_label,

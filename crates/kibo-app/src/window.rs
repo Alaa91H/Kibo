@@ -11,11 +11,16 @@ use gtk4::Application;
 use gtk4::glib::{self, ControlFlow};
 use gtk4::prelude::*;
 use gtk4_layer_shell::{Edge, LayerShell};
+use kibo_platform::clipboard::ClipboardEvent;
 use kibo_platform::inject::BackendKind;
 use kibo_platform::tray::TrayCommand;
 
 use crate::app::{KeyboardApp, escape, x11_position};
-use crate::x11;
+use crate::specs::Page;
+use crate::{rows, x11};
+
+/// Number of clipboard history entries kept in the panel.
+const CLIPBOARD_HISTORY_LIMIT: usize = 8;
 
 pub(crate) fn on_x11_map(state: &Rc<RefCell<KeyboardApp>>) {
     let (xid, above) = {
@@ -250,6 +255,66 @@ pub(crate) fn spawn_tray_poller(state: &Rc<RefCell<KeyboardApp>>, app: &Applicat
         }
         ControlFlow::Continue
     });
+}
+
+pub(crate) fn spawn_clipboard_poller(state: &Rc<RefCell<KeyboardApp>>) {
+    let st = Rc::clone(state);
+    glib::timeout_add_local(Duration::from_millis(150), move || {
+        let mut events = Vec::new();
+        {
+            let s = st.borrow();
+            while let Ok(event) = s.clipboard_rx.try_recv() {
+                events.push(event);
+            }
+        }
+        for event in events {
+            handle_clipboard_event(&st, event);
+        }
+        ControlFlow::Continue
+    });
+}
+
+fn handle_clipboard_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
+    match event {
+        ClipboardEvent::Text(text) => {
+            let chars = text.chars().count();
+            let (changed, on_page) = {
+                let mut s = state.borrow_mut();
+                let changed = kibo_core::history::push_history(
+                    &mut s.clipboard_items,
+                    &text,
+                    CLIPBOARD_HISTORY_LIMIT,
+                );
+                if changed {
+                    s.clipboard_status = None;
+                    if s.page == Page::Clipboard {
+                        s.set_status("");
+                    }
+                }
+                (changed, s.page == Page::Clipboard)
+            };
+            if changed {
+                let entries = state.borrow().clipboard_items.len();
+                println!("KIBO clipboard text chars={chars} entries={entries}");
+                if on_page {
+                    rows::rebuild_rows(state);
+                }
+            }
+        }
+        ClipboardEvent::Error(message) => {
+            let mut s = state.borrow_mut();
+            println!("KIBO clipboard error=\"{}\"", escape(&message));
+            s.clipboard_status = Some(message);
+            if s.page == Page::Clipboard {
+                let msg = format!(
+                    "{}: {}",
+                    s.strings.clipboard_watch_failed,
+                    s.clipboard_status.as_deref().unwrap_or("")
+                );
+                s.set_status(&msg);
+            }
+        }
+    }
 }
 
 fn handle_test_command(state: &Rc<RefCell<KeyboardApp>>, app: &Application, line: &str) {

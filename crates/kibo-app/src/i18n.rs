@@ -41,6 +41,11 @@ pub struct Strings {
     pub no_input_source: &'static str,
     pub unsupported_layout: &'static str,
     pub single_layout: &'static str,
+    pub symbols_tooltip: &'static str,
+    pub emoji_tooltip: &'static str,
+    pub clipboard_tooltip: &'static str,
+    pub clipboard_empty: &'static str,
+    pub clipboard_watch_failed: &'static str,
 }
 
 pub fn strings(lang: Lang) -> Strings {
@@ -61,6 +66,11 @@ pub fn strings(lang: Lang) -> Strings {
             no_input_source: "تبديل اللغة غير مدعوم في هذه الجلسة",
             unsupported_layout: "تخطيط غير مدعوم",
             single_layout: "لا يوجد تخطيط إدخال آخر لتبديله",
+            symbols_tooltip: "الأرقام والرموز",
+            emoji_tooltip: "الرموز التعبيرية",
+            clipboard_tooltip: "سجل الحافظة",
+            clipboard_empty: "لا يوجد نص في الحافظة بعد — انسخ نصًا ليظهر هنا",
+            clipboard_watch_failed: "تعذرت مراقبة الحافظة",
         },
         Lang::En => Strings {
             app_title: "Kibo",
@@ -78,6 +88,11 @@ pub fn strings(lang: Lang) -> Strings {
             no_input_source: "Layout switching is unsupported in this session",
             unsupported_layout: "Unsupported layout",
             single_layout: "No other input layout is available to switch to",
+            symbols_tooltip: "Numbers and symbols",
+            emoji_tooltip: "Emoji picker",
+            clipboard_tooltip: "Clipboard history",
+            clipboard_empty: "No clipboard text yet — copy some text and it appears here",
+            clipboard_watch_failed: "Clipboard watching failed",
         },
     }
 }
@@ -96,5 +111,13 @@ mod tests {
         }
         assert_eq!(strings(Lang::Ar).space, "مسافة");
         assert_eq!(strings(Lang::En).space, "Space");
+        for lang in [Lang::Ar, Lang::En] {
+            let s = strings(lang);
+            assert!(!s.symbols_tooltip.is_empty());
+            assert!(!s.emoji_tooltip.is_empty());
+            assert!(!s.clipboard_tooltip.is_empty());
+            assert!(!s.clipboard_empty.is_empty());
+            assert!(!s.clipboard_watch_failed.is_empty());
+        }
     }
 }

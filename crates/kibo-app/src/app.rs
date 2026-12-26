@@ -10,14 +10,15 @@ use gtk4::prelude::*;
 use gtk4::{Application, ApplicationWindow, Button, Label};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use kibo_core::config::Config;
-use kibo_core::keys::display_label;
 use kibo_core::layout::{KeyboardLayout, LayoutId};
+use kibo_platform::clipboard::{self, ClipboardBackend, ClipboardEvent};
 use kibo_platform::inject::{BackendKind, Injector};
 use kibo_platform::input_source::InputSource;
 use kibo_platform::probe::Capabilities;
 use kibo_platform::tray::{TrayCommand, spawn as spawn_tray};
 
 use crate::i18n::{Lang, Strings, strings};
+pub use crate::specs::Page;
 pub use crate::window::{hide_window, is_shown, show_window};
 use crate::{rows, ui, window, x11};
 
@@ -47,6 +48,9 @@ pub struct KeyWidget {
 pub struct KeyboardApp {
     pub window: ApplicationWindow,
     pub rows_box: gtk::Box,
+    pub mode_button: Button,
+    pub emoji_button: Button,
+    pub clip_button: Button,
     pub lang_button: Button,
     pub hide_button: Button,
     pub status_label: Label,
@@ -57,6 +61,7 @@ pub struct KeyboardApp {
     pub strings: Strings,
     pub layout: KeyboardLayout,
     pub layout_name: String,
+    pub page: Page,
     pub shift_latched: bool,
     pub injector: Injector,
     pub input_source: Option<InputSource>,
@@ -68,6 +73,9 @@ pub struct KeyboardApp {
     pub wayland_side: i32,
     pub wayland_bottom: i32,
     pub tray_active: bool,
+    pub clipboard_items: Vec<String>,
+    pub clipboard_status: Option<String>,
+    pub clipboard_rx: Receiver<ClipboardEvent>,
     pub test_io: bool,
     pub tray_rx: Receiver<TrayCommand>,
 }
@@ -166,6 +174,25 @@ impl KeyboardApp {
         let input_source = InputSource::detect();
         let (tray_tx, tray_rx) = mpsc::channel();
         let tray_active = spawn_tray(tray_tx, layout.id().short_label());
+        let clipboard_backend = match kind {
+            BackendKind::WaylandVkbd => caps
+                .wayland
+                .as_ref()
+                .filter(|w| w.data_control_wlr)
+                .map(|_| ClipboardBackend::WlrDataControl),
+            BackendKind::X11Xtest => caps
+                .x11
+                .as_ref()
+                .filter(|x| x.xfixes)
+                .map(|_| ClipboardBackend::XFixes),
+        };
+        let clipboard_label = clipboard_backend
+            .map(ClipboardBackend::label)
+            .unwrap_or("unavailable");
+        let (clipboard_tx, clipboard_rx) = mpsc::channel();
+        if let Some(backend) = clipboard_backend {
+            clipboard::spawn(backend, clipboard_tx);
+        }
 
         // On X11, remember which window had focus so it can be re-activated
         // after the keyboard maps with its no-focus hints (openbox focusNew
@@ -194,6 +221,9 @@ impl KeyboardApp {
         let state = Rc::new(RefCell::new(KeyboardApp {
             window: shell.window,
             rows_box: shell.rows_box,
+            mode_button: shell.mode_button,
+            emoji_button: shell.emoji_button,
+            clip_button: shell.clip_button,
             lang_button: shell.lang_button,
             hide_button: shell.hide_button,
             status_label: shell.status_label,
@@ -204,6 +234,7 @@ impl KeyboardApp {
             strings,
             layout,
             layout_name,
+            page: Page::Letters,
             shift_latched: false,
             injector,
             input_source,
@@ -215,6 +246,9 @@ impl KeyboardApp {
             wayland_side: margins.0,
             wayland_bottom: margins.1,
             tray_active,
+            clipboard_items: Vec::new(),
+            clipboard_status: None,
+            clipboard_rx,
             test_io,
             tray_rx,
         }));
@@ -231,6 +265,46 @@ impl KeyboardApp {
             state.borrow().lang_button.connect_clicked(move |_| {
                 let changed = st.borrow_mut().switch_layout();
                 if changed {
+                    st.borrow_mut().page = Page::Letters;
+                    rows::rebuild_rows(&st);
+                }
+            });
+        }
+        {
+            let st = Rc::clone(&state);
+            state.borrow().mode_button.connect_clicked(move |_| {
+                let target = if st.borrow().page == Page::Symbols {
+                    Page::Letters
+                } else {
+                    Page::Symbols
+                };
+                if st.borrow_mut().set_page(target) {
+                    rows::rebuild_rows(&st);
+                }
+            });
+        }
+        {
+            let st = Rc::clone(&state);
+            state.borrow().emoji_button.connect_clicked(move |_| {
+                let target = if st.borrow().page == Page::Emoji {
+                    Page::Letters
+                } else {
+                    Page::Emoji
+                };
+                if st.borrow_mut().set_page(target) {
+                    rows::rebuild_rows(&st);
+                }
+            });
+        }
+        {
+            let st = Rc::clone(&state);
+            state.borrow().clip_button.connect_clicked(move |_| {
+                let target = if st.borrow().page == Page::Clipboard {
+                    Page::Letters
+                } else {
+                    Page::Clipboard
+                };
+                if st.borrow_mut().set_page(target) {
                     rows::rebuild_rows(&st);
                 }
             });
@@ -254,6 +328,7 @@ impl KeyboardApp {
         }
 
         window::spawn_tray_poller(&state, application);
+        window::spawn_clipboard_poller(&state);
         if test_io {
             window::spawn_stdin_poller(&state, application);
         }
@@ -262,7 +337,7 @@ impl KeyboardApp {
         {
             let st = state.borrow();
             println!(
-                "KIBO ready backend={} layout={} layout_name=\"{}\" tray={} input_source=\"{}\"",
+                "KIBO ready backend={} layout={} layout_name=\"{}\" tray={} input_source=\"{}\" clipboard={clipboard_label}",
                 st.backend.label(),
                 st.layout.id().name,
                 escape(&st.layout_name),
@@ -292,54 +367,34 @@ impl KeyboardApp {
         println!("{line}");
     }
 
-    /// Keys for the current layout and shift state.
+    /// Keys for the current page, layout and shift state.
     pub fn key_specs(&self) -> Vec<Vec<KeySpec>> {
-        let text_key = |text: String| -> KeySpec {
-            let label = display_label(&text);
-            KeySpec {
-                kind: KeyKind::Text(text),
-                label,
+        crate::specs::key_specs_for(self)
+    }
+
+    /// Switch the visible key page; returns true when it changed.
+    pub fn set_page(&mut self, page: Page) -> bool {
+        if self.page == page {
+            return false;
+        }
+        self.page = page;
+        if page != Page::Letters {
+            self.shift_latched = false;
+        }
+        let msg = match page {
+            Page::Clipboard => {
+                if let Some(err) = &self.clipboard_status {
+                    format!("{}: {err}", self.strings.clipboard_watch_failed)
+                } else if self.clipboard_items.is_empty() {
+                    self.strings.clipboard_empty.to_string()
+                } else {
+                    String::new()
+                }
             }
+            _ => String::new(),
         };
-        let mut rows: Vec<Vec<KeySpec>> = self
-            .layout
-            .row_texts(self.shift_latched)
-            .into_iter()
-            .map(|row| row.into_iter().map(text_key).collect())
-            .collect();
-
-        // Home row gets Shift on the left and Backspace on the right.
-        rows[2].insert(
-            0,
-            KeySpec {
-                kind: KeyKind::Shift,
-                label: self.strings.shift.to_string(),
-            },
-        );
-        rows[2].push(KeySpec {
-            kind: KeyKind::Backspace,
-            label: self.strings.backspace.to_string(),
-        });
-
-        // Bottom row: punctuation, space, period, Enter.
-        let punctuation = if self.layout.id().name == "ara" {
-            "،"
-        } else {
-            ","
-        };
-        rows.push(vec![
-            text_key(punctuation.to_string()),
-            KeySpec {
-                kind: KeyKind::Text(" ".into()),
-                label: self.strings.space.to_string(),
-            },
-            text_key(".".to_string()),
-            KeySpec {
-                kind: KeyKind::Enter,
-                label: self.strings.enter.to_string(),
-            },
-        ]);
-        rows
+        self.set_status(&msg);
+        true
     }
 
     /// Switch the system input layout through the adapter and update the rows.

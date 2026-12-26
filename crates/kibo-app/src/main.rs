@@ -3,6 +3,7 @@
 mod app;
 mod i18n;
 mod rows;
+mod specs;
 mod ui;
 mod window;
 mod x11;
