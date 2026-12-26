@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Kibo
+GenericName=Virtual Keyboard
+GenericName[ar]=لوحة مفاتيح افتراضية
+Comment=Virtual keyboard and translator for Linux desktops
+Comment[ar]=لوحة مفاتيح افتراضية ومترجم لسطح مكتب لينكس
+Exec=kibo
+Icon=io.github.alaa91h.Kibo
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=keyboard;virtual keyboard;on-screen;accessibility;arabic;translate;
+StartupNotify=false

@@ -100,6 +100,9 @@ jobs:
           mkdir -p "dist/${name}"
           install -m 0755 target/release/kibo "dist/${name}/kibo"
           install -m 0644 README.md CHANGELOG.md LICENSE "dist/${name}/"
+          mkdir -p "dist/${name}/share/applications" "dist/${name}/share/icons/hicolor/scalable/apps"
+          install -m 0644 packaging/io.github.alaa91h.Kibo.desktop "dist/${name}/share/applications/"
+          install -m 0644 packaging/io.github.alaa91h.Kibo.svg "dist/${name}/share/icons/hicolor/scalable/apps/"
           tar -C dist -czf "dist/${name}.tar.gz" "${name}"
           (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
           ls -l dist
