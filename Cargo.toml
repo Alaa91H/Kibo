@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/kibo-core", "crates/kibo-platform", "crates/kibo-app"]
+exclude = ["spikes"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+xkbcommon = "0.9"
+x11rb = { version = "0.14", features = ["xtest", "xkb", "xfixes"] }
+wayland-client = "0.31"
+wayland-backend = "0.3"
+wayland-scanner = "0.31"
+rustix = { version = "1", features = ["fs"] }
+swayipc = "4"
+zbus = "6"
+futures-executor = "0.3"
+ksni = { version = "0.4", default-features = false, features = ["blocking", "zruntime"] }
+gtk4 = { version = "0.11", features = ["v4_14"] }
+gdk4-x11 = "0.11"
+gtk4-layer-shell = "0.9"
+
+[profile.release]
+panic = "abort"
+strip = true
