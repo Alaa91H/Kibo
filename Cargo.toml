@@ -18,7 +18,8 @@ x11rb = { version = "0.14", features = ["xtest", "xkb", "xfixes"] }
 wayland-client = "0.31"
 wayland-backend = "0.3"
 wayland-scanner = "0.31"
-rustix = { version = "1", features = ["fs"] }
+rustix = { version = "1", features = ["fs", "pipe"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 swayipc = "4"
 zbus = "6"
 futures-executor = "0.3"

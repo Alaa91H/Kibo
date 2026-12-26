@@ -15,6 +15,7 @@ x11rb.workspace = true
 wayland-client.workspace = true
 wayland-backend.workspace = true
 wayland-scanner.workspace = true
+wayland-protocols-wlr.workspace = true
 rustix.workspace = true
 swayipc.workspace = true
 zbus.workspace = true
