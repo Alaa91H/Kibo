@@ -63,7 +63,9 @@ pub(crate) fn accept(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
     let completed = format!("{typed}{rest}");
     match rows::inject_text(&mut st.injector, &rest) {
         Ok(()) => {
-            st.tracker.accept_word(&completed);
+            // The tracker appends the same suffix to its word and raw text, so
+            // typed diacritics stay in sync with the field.
+            st.tracker.accept_suggestion(&word);
             st.emit(&format!(
                 "KIBO suggest accept word=\"{}\" chars={chars} inserted=true",
                 escape(&completed)
@@ -73,7 +75,7 @@ pub(crate) fn accept(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
         Err(err) => {
             st.emit(&format!(
                 "KIBO suggest accept word=\"{}\" inserted=false error=\"{}\"",
-                escape(&word),
+                escape(&completed),
                 escape(&format!("{err:#}"))
             ));
             let msg = format!("{}: {err:#}", st.strings.injection_failed);

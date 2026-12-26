@@ -123,10 +123,7 @@ pub fn suggestions_for(prefix: &str, max: usize) -> Vec<String> {
     }
     let (words, wanted): (&[&str], String) = if prefix.chars().any(is_arabic_letter) {
         (AR_WORDS, prefix.to_string())
-    } else if prefix
-        .chars()
-        .all(|ch| matches!(ch as u32, 0x0041..=0x005A | 0x0061..=0x007A))
-    {
+    } else if prefix.chars().all(|ch| ch.is_ascii_alphabetic()) {
         (EN_WORDS, prefix.to_ascii_lowercase())
     } else {
         return Vec::new();
@@ -150,8 +147,10 @@ pub fn suggestions_for(prefix: &str, max: usize) -> Vec<String> {
 ///
 /// The suggestion list is lowercase, so the suffix follows the typed case:
 /// `hel` + `hello` → `lo`, `Hel` + `hello` → `lo` (gives `Hello`) and
-/// `HEL` + `hello` → `LO` (gives `HELLO`). An empty or equal-length result
-/// means there is nothing to add.
+/// `HEL` + `hello` → `LO` (gives `HELLO`). Only a prefix whose letters are all
+/// uppercase uppercases the suffix; mixed case (`hEL`) keeps the lowercase
+/// suffix (`hELlo`). An empty or equal-length result means there is nothing
+/// to add, and a prefix without letters leaves the suffix lowercase.
 pub fn completion_suffix(typed: &str, suggestion: &str) -> String {
     let typed_len = typed.chars().count();
     if typed_len == 0 || suggestion.chars().count() <= typed_len {
@@ -159,7 +158,7 @@ pub fn completion_suffix(typed: &str, suggestion: &str) -> String {
     }
     let rest: String = suggestion.chars().skip(typed_len).collect();
     let letters: Vec<char> = typed.chars().filter(|ch| ch.is_alphabetic()).collect();
-    if letters.iter().all(|ch| ch.is_ascii_uppercase()) {
+    if !letters.is_empty() && letters.iter().all(|ch| ch.is_ascii_uppercase()) {
         rest.to_ascii_uppercase()
     } else {
         rest
@@ -231,10 +230,20 @@ impl WordTracker {
         self.raw.clear();
     }
 
-    /// Record that an accepted suggestion is now the current word.
-    pub fn accept_word(&mut self, word: &str) {
-        self.word = word.chars().take(MAX_WORD_CHARS).collect();
-        self.raw = self.word.clone();
+    /// Accept the completion `suggestion` for the current word.
+    ///
+    /// The missing letters are appended to both the base word and the raw text
+    /// (so diacritics already typed stay in the raw text and remain in sync
+    /// with the field: `مَر` + `مرحبا` → raw `مَرحبا`, word `مرحبا`). Returns
+    /// the letters to type; empty when there is nothing to add.
+    pub fn accept_suggestion(&mut self, suggestion: &str) -> String {
+        // `suggestion` comes from the embedded lists (all shorter than the
+        // cap) and is longer than the tracked word, so the word cannot pass
+        // the cap and the raw text stays in sync with what is injected.
+        let rest = completion_suffix(&self.word, suggestion);
+        self.word.push_str(&rest);
+        self.raw.push_str(&rest);
+        rest
     }
 
     /// Up to `max` suggestions for the current word.
@@ -303,10 +312,13 @@ mod tests {
         assert_eq!(completion_suffix("hel", "hello"), "lo");
         assert_eq!(completion_suffix("Hel", "hello"), "lo");
         assert_eq!(completion_suffix("HEL", "hello"), "LO");
+        assert_eq!(completion_suffix("hEL", "hello"), "lo");
         assert_eq!(completion_suffix("مرح", "مرحبا"), "با");
         assert_eq!(completion_suffix("help", "help"), "");
         assert_eq!(completion_suffix("", "hello"), "");
         assert_eq!(completion_suffix("he", "helpful"), "lpful");
+        // Digits are not letters: they never uppercase the suffix.
+        assert_eq!(completion_suffix("12", "12ab"), "ab");
     }
 
     #[test]
@@ -353,12 +365,30 @@ mod tests {
         assert_eq!(tracker.word(), "");
         // An accepted word can still be extended by a longer completion.
         tracker.on_text("help");
-        tracker.accept_word("help");
+        assert_eq!(tracker.accept_suggestion("help"), "");
         assert_eq!(tracker.word(), "help");
         assert_eq!(tracker.suggestions(1), vec!["helpful"]);
+        assert_eq!(tracker.accept_suggestion("helpful"), "ful");
+        assert_eq!(tracker.word(), "helpful");
+        tracker.on_break();
+
+        // Accepting a completion keeps typed diacritics in the raw text, so
+        // the tracker stays in sync with the field: 'مَر' + 'مرحبا' writes
+        // 'حبا' (field 'مَرحبا', 6 chars); five Backspaces leave 'م'.
+        tracker.on_text("مَر");
+        assert_eq!(tracker.word(), "مر");
+        assert_eq!(tracker.accept_suggestion("مرحبا"), "حبا");
+        assert_eq!(tracker.word(), "مرحبا");
+        for _ in 0..5 {
+            tracker.on_backspace();
+        }
+        assert_eq!(tracker.word(), "م");
+        tracker.on_text("ر");
+        assert_eq!(tracker.word(), "مر");
+        assert_eq!(tracker.suggestions(1), vec!["مرحبا"]);
         tracker.on_break();
         tracker.on_text("help");
-        tracker.accept_word("helpful");
+        assert_eq!(tracker.accept_suggestion("helpful"), "ful");
         assert_eq!(tracker.word(), "helpful");
     }
 
