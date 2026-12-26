@@ -1,5 +1,7 @@
 //! Doctor-style capability report (`kibo doctor`): what THIS build supports.
 
+use crate::clipboard::{self, ClipboardBackend};
+use crate::inject::BackendKind;
 use crate::probe::Capabilities;
 
 impl Capabilities {
@@ -34,25 +36,34 @@ impl Capabilities {
         }
 
         let clipboard: (&'static str, &'static str, String) = match self.session.as_str() {
-            "wayland" => match self.wayland.as_ref() {
-                Some(w) if w.data_control_wlr => (
-                    "clipboard watch",
-                    "supported",
-                    "wlr-data-control-v1 (history panel)".into(),
-                ),
-                Some(w) if w.data_control_ext => (
-                    "clipboard watch",
-                    "partial",
-                    "ext-data-control advertised; only wlr-data-control is implemented".into(),
-                ),
-                _ => (
-                    "clipboard watch",
-                    "unsupported",
-                    "no data-control manager".into(),
-                ),
-            },
+            "wayland" => {
+                if clipboard::choose(BackendKind::WaylandVkbd, self.wayland.as_ref(), None)
+                    .is_some()
+                {
+                    (
+                        "clipboard watch",
+                        "supported",
+                        format!(
+                            "{} (history panel)",
+                            ClipboardBackend::WlrDataControl.label()
+                        ),
+                    )
+                } else if self.wayland.as_ref().is_some_and(|w| w.data_control_ext) {
+                    (
+                        "clipboard watch",
+                        "partial",
+                        "ext-data-control advertised; only wlr-data-control is implemented".into(),
+                    )
+                } else {
+                    (
+                        "clipboard watch",
+                        "unsupported",
+                        "no data-control manager".into(),
+                    )
+                }
+            }
             "x11" => {
-                if self.x11.as_ref().is_some_and(|x| x.xfixes) {
+                if clipboard::choose(BackendKind::X11Xtest, None, self.x11.as_ref()).is_some() {
                     (
                         "clipboard watch",
                         "supported",

@@ -9,6 +9,8 @@
 
 use std::sync::mpsc::Sender;
 
+use crate::inject::BackendKind;
+use crate::probe::{WaylandCaps, X11Caps};
 use crate::{clipboard_wayland, clipboard_x11};
 
 /// Longest clipboard text Kibo keeps in its history (characters).
@@ -37,27 +39,47 @@ pub enum ClipboardEvent {
     Error(String),
 }
 
+/// Pick the clipboard backend for a session from the probed capabilities.
+///
+/// This is the single source of that decision: the app uses it to start the
+/// watcher and `doctor` uses it to report what the build supports.
+pub fn choose(
+    backend: BackendKind,
+    wayland: Option<&WaylandCaps>,
+    x11: Option<&X11Caps>,
+) -> Option<ClipboardBackend> {
+    match backend {
+        BackendKind::WaylandVkbd => wayland
+            .filter(|caps| caps.data_control_wlr)
+            .map(|_| ClipboardBackend::WlrDataControl),
+        BackendKind::X11Xtest => x11
+            .filter(|caps| caps.xfixes)
+            .map(|_| ClipboardBackend::XFixes),
+    }
+}
+
 /// Start the clipboard watcher thread for `backend`.
 ///
 /// Errors after start (lost compositor, unreadable selection, oversized text)
 /// arrive as [`ClipboardEvent::Error`].
 pub fn spawn(backend: ClipboardBackend, tx: Sender<ClipboardEvent>) {
+    let worker_tx = tx.clone();
     let worker = move || {
         let result = match backend {
-            ClipboardBackend::WlrDataControl => clipboard_wayland::watch(tx.clone()),
-            ClipboardBackend::XFixes => clipboard_x11::watch(tx.clone()),
+            ClipboardBackend::WlrDataControl => clipboard_wayland::watch(worker_tx.clone()),
+            ClipboardBackend::XFixes => clipboard_x11::watch(worker_tx.clone()),
         };
         if let Err(err) = result {
-            let _ = tx.send(ClipboardEvent::Error(format!("{err:#}")));
+            let _ = worker_tx.send(ClipboardEvent::Error(format!("{err:#}")));
         }
     };
     if let Err(err) = std::thread::Builder::new()
         .name("kibo-clipboard".into())
         .spawn(worker)
     {
-        // The sender was moved into the closure; report through a fresh one is
-        // impossible here, so the caller keeps working without a watcher.
-        eprintln!("kibo: cannot start the clipboard watcher thread: {err}");
+        let _ = tx.send(ClipboardEvent::Error(format!(
+            "cannot start the clipboard watcher thread: {err}"
+        )));
     }
 }
 
@@ -85,6 +107,41 @@ mod tests {
     fn backend_labels() {
         assert_eq!(ClipboardBackend::WlrDataControl.label(), "wlr-data-control");
         assert_eq!(ClipboardBackend::XFixes.label(), "x11-xfixes");
+    }
+
+    #[test]
+    fn choose_follows_capabilities() {
+        let wlr = WaylandCaps {
+            data_control_wlr: true,
+            ..Default::default()
+        };
+        let ext_only = WaylandCaps {
+            data_control_ext: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            choose(BackendKind::WaylandVkbd, Some(&wlr), None),
+            Some(ClipboardBackend::WlrDataControl)
+        );
+        assert_eq!(
+            choose(BackendKind::WaylandVkbd, Some(&ext_only), None),
+            None
+        );
+        let x11 = X11Caps {
+            xtest: true,
+            xfixes: true,
+            xkb: true,
+            screen: "1280x800".into(),
+        };
+        let no_xfixes = X11Caps {
+            xfixes: false,
+            ..x11.clone()
+        };
+        assert_eq!(
+            choose(BackendKind::X11Xtest, None, Some(&x11)),
+            Some(ClipboardBackend::XFixes)
+        );
+        assert_eq!(choose(BackendKind::X11Xtest, None, Some(&no_xfixes)), None);
     }
 
     #[test]

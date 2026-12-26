@@ -21,7 +21,7 @@ use wayland_protocols_wlr::data_control::v1::client::{
     zwlr_data_control_offer_v1::{Event as OfferEvent, ZwlrDataControlOfferV1},
 };
 
-use crate::clipboard::{ClipboardEvent, deliver};
+use crate::clipboard::{ClipboardEvent, MAX_TEXT_CHARS, deliver};
 
 /// Preferred text MIME types, best first.
 const TEXT_MIMES: [&str; 5] = [
@@ -94,7 +94,12 @@ impl Dispatch<ZwlrDataControlDeviceV1, ()> for State {
                 state.pending_selection.push(offer);
             }
             DeviceEvent::Selection { id: None } => {}
-            DeviceEvent::PrimarySelection { .. } => {}
+            DeviceEvent::PrimarySelection { id: Some(offer) } => {
+                // Primary selection is not used by Kibo; drop its offer.
+                state.offers.remove(&offer.id());
+                offer.destroy();
+            }
+            DeviceEvent::PrimarySelection { id: None } => {}
             DeviceEvent::Finished => state.finished = true,
             _ => {}
         }
@@ -133,17 +138,26 @@ fn pick_text_mime(mimes: &[String]) -> Option<String> {
 }
 
 fn read_fd_with_timeout(fd: std::os::fd::OwnedFd) -> Result<Vec<u8>> {
+    // UTF-8 uses at most 4 bytes per character: reading one byte past this
+    // bound is enough to refuse an oversized selection without buffering it
+    // all. Smaller selections are still checked per character in `deliver`.
+    let max_bytes = MAX_TEXT_CHARS * 4;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut file = File::from(fd);
         let mut buf = Vec::new();
         let result = file
+            .by_ref()
+            .take(max_bytes as u64 + 1)
             .read_to_end(&mut buf)
             .map(|_| buf)
             .map_err(|e| e.to_string());
         let _ = tx.send(result);
     });
     match rx.recv_timeout(READ_TIMEOUT) {
+        Ok(Ok(buf)) if buf.len() > max_bytes => bail!(
+            "clipboard text is too large (more than {MAX_TEXT_CHARS} characters, limit {MAX_TEXT_CHARS})"
+        ),
         Ok(Ok(buf)) => Ok(buf),
         Ok(Err(e)) => bail!("reading clipboard pipe failed: {e}"),
         Err(_) => bail!("timed out after {READ_TIMEOUT:?} waiting for clipboard data"),

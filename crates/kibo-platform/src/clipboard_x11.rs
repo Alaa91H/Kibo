@@ -36,6 +36,7 @@ fn fetch_text(
     targets: &[(Atom, &str)],
     property: Atom,
     incr: Atom,
+    again: &mut bool,
 ) -> Result<Option<String>> {
     for (target, _target_name) in targets {
         conn.convert_selection(requestor, clipboard, *target, property, x11rb::CURRENT_TIME)?
@@ -53,6 +54,11 @@ fn fetch_text(
                     notify = Some(ev);
                     break;
                 }
+                Some(Event::XfixesSelectionNotify(ev)) if ev.selection == clipboard => {
+                    // Another copy arrived while this one is being fetched;
+                    // fetch it again once this transfer finishes.
+                    *again = true;
+                }
                 Some(_) => {}
                 None => std::thread::sleep(Duration::from_millis(10)),
             }
@@ -63,9 +69,6 @@ fn fetch_text(
         if ev.property == x11rb::NONE {
             // Owner refused this target; try the next one.
             continue;
-        }
-        if ev.property == incr {
-            bail!("large clipboard text (INCR transfer) is not supported");
         }
         let reply = conn
             .get_property(
@@ -78,7 +81,17 @@ fn fetch_text(
             )?
             .reply()
             .context("GetProperty failed")?;
+        let prop_type = reply.type_;
+        let bytes_after = reply.bytes_after;
         let _ = conn.delete_property(requestor, property);
+        // ICCCM: the INCR marker is the type of the retrieved property; the
+        // real data then follows in chunks through the property.
+        if prop_type == incr {
+            bail!("large clipboard text (INCR transfer) is not supported");
+        }
+        if bytes_after > 0 {
+            bail!("clipboard text is too large to read in one property");
+        }
         let text = String::from_utf8_lossy(&reply.value).into_owned();
         return Ok(Some(text));
     }
@@ -147,7 +160,10 @@ pub(crate) fn watch(tx: Sender<ClipboardEvent>) -> Result<()> {
     ];
 
     // Report text that is already on the clipboard when Kibo starts.
-    match fetch_text(&conn, requestor, clipboard, &targets, property, incr) {
+    let mut again = false;
+    match fetch_text(
+        &conn, requestor, clipboard, &targets, property, incr, &mut again,
+    ) {
         Ok(Some(text)) => deliver(&tx, text),
         Ok(None) => {}
         Err(err) => {
@@ -160,11 +176,19 @@ pub(crate) fn watch(tx: Sender<ClipboardEvent>) -> Result<()> {
             if let Event::XfixesSelectionNotify(ev) = event
                 && ev.selection == clipboard
             {
-                match fetch_text(&conn, requestor, clipboard, &targets, property, incr) {
-                    Ok(Some(text)) => deliver(&tx, text),
-                    Ok(None) => {}
-                    Err(err) => {
-                        let _ = tx.send(ClipboardEvent::Error(format!("{err:#}")));
+                loop {
+                    let mut again = false;
+                    match fetch_text(
+                        &conn, requestor, clipboard, &targets, property, incr, &mut again,
+                    ) {
+                        Ok(Some(text)) => deliver(&tx, text),
+                        Ok(None) => {}
+                        Err(err) => {
+                            let _ = tx.send(ClipboardEvent::Error(format!("{err:#}")));
+                        }
+                    }
+                    if !again {
+                        break;
                     }
                 }
             }
