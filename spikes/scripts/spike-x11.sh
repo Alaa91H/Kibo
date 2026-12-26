@@ -6,7 +6,7 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 SPIKES=$ROOT/spikes
 INJECT="$HOME/kibo-target-inject/debug/kibo-inject"
 OVERLAY="$HOME/kibo-target-overlay/debug/kibo-overlay"
-OUT=$ROOT/docs/verification/xvfb
+OUT=$ROOT/target/test-logs/xvfb
 LOG=$OUT/x11-spike.log
 mkdir -p "$OUT"
 exec > >(tee "$LOG") 2>&1
@@ -92,9 +92,9 @@ print(" ".join(f"U+{ord(c):04X}" for c in t))
 PY
 }
 
-mapfile -t S2 < <(python3 "$SPIKES/harness/python/prompt_s2_strings.py" "$ROOT/PROMPT.md")
-S2_TEXT="${S2[0]} ${S2[1]} ${S2[2]}"
-echo "S2 strings from PROMPT.md: $S2_TEXT"
+S2_AR="مرحباً"; S2_EMOJI="👩🏽‍💻"; S2_SS="ß"
+S2_TEXT="$S2_AR $S2_EMOJI $S2_SS"
+echo "S2 strings: $S2_TEXT"
 
 # ---------- S1: 20x 'a' via XTest ----------
 echo "--- S1: 20 x 'a' on layout us ---"

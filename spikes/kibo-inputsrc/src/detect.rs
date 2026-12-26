@@ -1,4 +1,4 @@
-//! Adapter selection from capability signals (prompt section 3.2 / IN-06).
+//! Adapter selection from capability signals (IN-06).
 //!
 //! Capability first: an explicit Sway socket wins, then session/display facts.
 //! Adapters that are not implemented in the Phase 0 spike are reported as
@@ -52,7 +52,7 @@ pub fn run() -> Result<()> {
         (
             "none",
             "unsupported",
-            "GNOME exposes no public layout API without a Shell extension (prompt section 3)",
+            "GNOME exposes no public layout API without a Shell extension",
         )
     } else if display.is_some() && (session_type.as_deref() == Some("x11") || wayland.is_none()) {
         (

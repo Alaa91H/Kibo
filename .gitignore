@@ -3,7 +3,9 @@ target/
 # Spike runtime artefacts
 spikes/.run/
 *.log
-!docs/verification/**/*.log
+
+# Local Phase 0 evidence reports
+phase0-report/
 
 # Editors / OS
 .idea/

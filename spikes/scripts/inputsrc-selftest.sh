@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Kibo Phase 0, test S5 (input source) self-test.
 # Runs kibo-inputsrc against headless Sway (wlroots 0.17) and Xvfb + Openbox/XKB.
-# Evidence logs: docs/verification/wsl-sway/inputsrc-selftest.log
-#                docs/verification/xvfb/inputsrc-selftest.log
+# Evidence logs: target/test-logs/wsl-sway/inputsrc-selftest.log
+#                target/test-logs/xvfb/inputsrc-selftest.log
 set -u
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 BIN="${KIBO_INPUTSRC_BIN:-$HOME/kibo-target-inputsrc/debug/kibo-inputsrc}"
-SWAY_DIR="$ROOT/docs/verification/wsl-sway"
-X11_DIR="$ROOT/docs/verification/xvfb"
+SWAY_DIR="$ROOT/target/test-logs/wsl-sway"
+X11_DIR="$ROOT/target/test-logs/xvfb"
 mkdir -p "$SWAY_DIR" "$X11_DIR"
 SWAY_LOG="$SWAY_DIR/inputsrc-selftest.log"
 X11_LOG="$X11_DIR/inputsrc-selftest.log"

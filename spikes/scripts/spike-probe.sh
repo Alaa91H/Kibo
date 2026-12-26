@@ -7,7 +7,7 @@ set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 PROBE="$HOME/kibo-target-probe/debug/kibo-probe"
 SNI="$HOME/kibo-target-sni/debug/kibo-sni"
-OUT=$ROOT/docs/verification
+OUT=$ROOT/target/test-logs
 mkdir -p "$OUT/wsl-sway" "$OUT/xvfb"
 
 echo "=== probe 1+3: headless Sway ==="

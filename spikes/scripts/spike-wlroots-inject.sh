@@ -6,7 +6,7 @@ set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 SPIKES=$ROOT/spikes
 BIN="$HOME/kibo-target-inject/debug/kibo-inject"
-OUT=$ROOT/docs/verification/wsl-sway
+OUT=$ROOT/target/test-logs/wsl-sway
 LOG=$OUT/inject-sway.log
 mkdir -p "$OUT"
 
@@ -139,10 +139,9 @@ print(" ".join(f"U+{ord(c):04X}" for c in t))
 PY
 }
 
-# Exact strings required by PROMPT.md test S2.
-mapfile -t S2 < <(python3 "$SPIKES/harness/python/prompt_s2_strings.py" "$ROOT/PROMPT.md")
-S2_AR=${S2[0]:-}; S2_EMOJI=${S2[1]:-}; S2_SS=${S2[2]:-}
-echo "S2 strings from PROMPT.md: ar=$S2_AR emoji=$S2_EMOJI ss=$S2_SS"
+# S2 Unicode sample: Arabic with tanween, emoji with skin tone and ZWJ, Latin-1 sharp s.
+S2_AR="مرحباً"; S2_EMOJI="👩🏽‍💻"; S2_SS="ß"
+echo "S2 strings: ar=$S2_AR emoji=$S2_EMOJI ss=$S2_SS"
 
 # ---------- S1: repeated 'a' presses, focus must stay in the field ----------
 echo "--- S1: 20 x 'a' on layout us, focus must not move ---"

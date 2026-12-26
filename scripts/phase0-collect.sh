@@ -92,7 +92,7 @@ if [ -x "$INJECT" ]; then
 fi
 echo ""
 echo "=== clipboard contents were NOT read; no input was injected by this script ==="
-echo "next: run the interactive checks in docs/external-phase0.md (S1/S2/S3 on GTK, Qt, Chromium; overlay clicks; tray) and add screenshots/logs to $OUT"
+echo "next: run the interactive checks (S1/S2/S3 on GTK, Qt, Chromium; overlay clicks; tray) and keep the outputs in $OUT"
 
 cp "$0" "$OUT/phase0-collect.sh"
 tar -czf "$ROOT/phase0-report/$HOST-$STAMP.tar.gz" -C "$ROOT/phase0-report" "$HOST-$STAMP"

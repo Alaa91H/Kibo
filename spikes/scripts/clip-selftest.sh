@@ -3,14 +3,14 @@
 #   Wayland: headless Sway 1.9 (wlroots 0.17.1) + zwlr_data_control_manager_v1
 #   X11:     Xvfb + openbox + XFixes
 # Evidence logs:
-#   docs/verification/wsl-sway/clip-selftest.log
-#   docs/verification/xvfb/clip-selftest.log
+#   target/test-logs/wsl-sway/clip-selftest.log
+#   target/test-logs/xvfb/clip-selftest.log
 set -u
 
 PROJECT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 BIN="${KIBO_CLIP_BIN:-$HOME/kibo-target-clip/debug/kibo-clip}"
-LOG_DIR_SWAY="$PROJECT/docs/verification/wsl-sway"
-LOG_DIR_X11="$PROJECT/docs/verification/xvfb"
+LOG_DIR_SWAY="$PROJECT/target/test-logs/wsl-sway"
+LOG_DIR_X11="$PROJECT/target/test-logs/xvfb"
 mkdir -p "$LOG_DIR_SWAY" "$LOG_DIR_X11"
 SWAY_LOG="$LOG_DIR_SWAY/clip-selftest.log"
 X11_LOG="$LOG_DIR_X11/clip-selftest.log"

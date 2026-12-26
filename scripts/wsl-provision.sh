@@ -8,7 +8,7 @@ export DEBIAN_FRONTEND=noninteractive
 PKGS=(
   # Toolchain / build
   build-essential pkg-config clang libclang-dev
-  # GTK4 stack (prompt section 5)
+  # GTK4 stack
   libgtk-4-dev libadwaita-1-dev libgtk4-layer-shell-dev
   # Wayland / XKB
   libxkbcommon-dev libxkbcommon-tools libwayland-dev wayland-protocols wayland-utils

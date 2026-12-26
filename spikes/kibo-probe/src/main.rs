@@ -1,7 +1,6 @@
 //! Kibo Phase 0 capability probe (`kibo doctor` prototype).
 //!
-//! Decides what Kibo can do from capabilities, not from the desktop name
-//! (PROMPT.md section 3.2):
+//! Decides what Kibo can do from capabilities, not from the desktop name:
 //! * session kind from `XDG_SESSION_TYPE` / `WAYLAND_DISPLAY` / `DISPLAY`
 //! * Wayland globals offered by the compositor
 //! * X11 extensions (XTEST, XFIXES, XKEYBOARD)

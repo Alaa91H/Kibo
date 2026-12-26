@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Kibo `translate` CLI end-to-end test against a local mock LibreTranslate
-# server (no internet, no API key). Log: docs/verification/translate/translate.log
+# server (no internet, no API key). Log: target/test-logs/translate/translate.log
 set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-OUT=$ROOT/docs/verification/translate
+OUT=$ROOT/target/test-logs/translate
 mkdir -p "$OUT"
 LOG=$OUT/translate.log
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/kibo-target-product}"

@@ -1,6 +1,6 @@
 //! XKB keymap handling for injection.
 //!
-//! Two keymaps are needed (prompt section 3.1, KB-02):
+//! Two keymaps are needed (KB-02):
 //! * a layout keymap compiled from the system XKB configuration (`us`, `ara`, ...),
 //! * a temporary text keymap that maps spare keycodes to arbitrary Unicode
 //!   code points that the active layout cannot produce.

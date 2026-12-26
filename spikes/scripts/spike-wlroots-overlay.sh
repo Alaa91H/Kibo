@@ -6,7 +6,7 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 SPIKES=$ROOT/spikes
 INJECT="$HOME/kibo-target-inject/debug/kibo-inject"
 OVERLAY="$HOME/kibo-target-overlay/debug/kibo-overlay"
-OUT=$ROOT/docs/verification/wsl-sway
+OUT=$ROOT/target/test-logs/wsl-sway
 LOG=$OUT/overlay-sway.log
 mkdir -p "$OUT"
 

@@ -9,7 +9,7 @@ set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 SPIKES=$ROOT/spikes
 KIBO="$HOME/kibo-target-product/debug/kibo"
-OUT=$ROOT/docs/verification/xvfb
+OUT=$ROOT/target/test-logs/x11
 LOG=$OUT/m1-x11.log
 mkdir -p "$OUT"
 

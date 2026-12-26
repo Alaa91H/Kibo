@@ -1,4 +1,4 @@
-//! Sway IPC adapter (test S5, prompt section 3): read keyboards, switch the
+//! Sway IPC adapter (test S5): read keyboards, switch the
 //! active layout and observe external layout changes through IPC events.
 //!
 //! Sway's `get_inputs` exposes `xkb_active_layout_index`,

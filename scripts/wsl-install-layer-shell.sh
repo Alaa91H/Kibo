@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build and install gtk4-layer-shell from source in WSL Ubuntu 24.04.
-# Ubuntu 24.04 has no libgtk4-layer-shell-dev package (prompt section 5).
+# Ubuntu 24.04 does not package libgtk4-layer-shell-dev.
 # Run as root inside WSL:  wsl -d Ubuntu-24.04 -u root -- bash scripts/wsl-install-layer-shell.sh
 set -euo pipefail
 

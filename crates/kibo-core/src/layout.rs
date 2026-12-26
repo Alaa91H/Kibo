@@ -89,7 +89,7 @@ impl LayoutId {
     }
 }
 
-/// A compiled XKB layout plus the physical rows Kibo shows (prompt §6.1).
+/// A compiled XKB layout plus the physical rows Kibo shows.
 pub struct KeyboardLayout {
     id: LayoutId,
     keymap: Keymap,
@@ -158,7 +158,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn arabic_rows_match_the_compact_layout_in_the_prompt() {
+    fn arabic_rows_match_the_compact_layout() {
         let ara = KeyboardLayout::load(LayoutId::new("ara")).expect("ara layout compiles");
         let rows = ara.row_texts(false);
         assert_eq!(

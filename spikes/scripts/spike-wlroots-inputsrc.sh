@@ -7,7 +7,7 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 SPIKES=$ROOT/spikes
 INJECT="$HOME/kibo-target-inject/debug/kibo-inject"
 INPUTSRC="$HOME/kibo-target-inputsrc/debug/kibo-inputsrc"
-OUT=$ROOT/docs/verification/wsl-sway
+OUT=$ROOT/target/test-logs/wsl-sway
 LOG=$OUT/inputsrc-sway-vkbd.log
 mkdir -p "$OUT"
 exec > >(tee "$LOG") 2>&1

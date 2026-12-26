@@ -14,7 +14,7 @@ echo "=== building kibo-sni (debug) ==="
 cargo build -p kibo-sni 2>&1 || exit 1
 
 BIN="$CARGO_TARGET_DIR/debug/kibo-sni"
-OUT="$REPO/docs/verification/wsl-sway/sni-selftest.log"
+OUT="$REPO/target/test-logs/wsl-sway/sni-selftest.log"
 mkdir -p "$(dirname "$OUT")"
 {
   echo "# S8 tray spike self-test — $(date -u +%Y-%m-%dT%H:%M:%SZ)"

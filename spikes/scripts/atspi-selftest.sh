@@ -6,7 +6,7 @@ set -u
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 SPIKE_DIR="$ROOT/spikes"
-LOG_DIR="$ROOT/docs/verification/xvfb"
+LOG_DIR="$ROOT/target/test-logs/xvfb"
 mkdir -p "$LOG_DIR"
 MAIN_LOG="$LOG_DIR/atspi-selftest.log"
 BIN="${KIBO_ATSPI_BIN:-$HOME/kibo-target-atspi/debug/kibo-atspi}"
