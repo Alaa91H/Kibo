@@ -52,7 +52,7 @@ Legend: **Verified (simulated)** — tested end to end in WSL2 with a headless c
 | Translation | In-window panel: buffer, target picker (16 languages), swap, cancellation on edit/swap/target change, late-reply discard | Working | Verified (simulated, mock server) |
 | Translation | Consent gate, URL validation, 8 s timeout, 256 KiB reply cap, no redirects, response cleaning | Working | Unit-tested and CLI-tested |
 | Translation | Manual source picker, language search/favorites, preview/undo, window identity check, 429 backoff, cache, worker cancellation on close, additional providers | Not implemented | — |
-| Writing aid | Word-completion bar: 305 English + 279 Arabic words, prefix ≥ 2, max 3 suggestions, case-aware suffix, `keyboard.suggestions` toggle | Working | Verified (simulated) |
+| Writing aid | Word-completion bar: 305 English + 280 Arabic words, prefix ≥ 2, max 3 suggestions, case-aware suffix, `keyboard.suggestions` toggle | Working | Verified (simulated) |
 | Writing aid | Autocorrect, grammar/spell checking, personal dictionary, profanity filter | Not implemented | — |
 | Voice input | Voice dictation | Not implemented | — |
 | Tray | StatusNotifierItem icon (22×22 ARGB) | Working | Verified (simulated, mock watcher) |

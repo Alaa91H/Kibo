@@ -1,27 +1,30 @@
-# Kibo — أوامر التطوير (تعمل على Linux/WSL من جذر المستودع)
+# Kibo development commands (Linux / WSL2, run from the repository root)
 
-# اعرض الأوامر المتاحة
+# List available recipes
 default:
     @just --list
 
-# تنسيق الكود (spikes + منتج)
+# Format the Phase 0 spikes and the product workspace
 fmt:
     cargo fmt --manifest-path spikes/Cargo.toml --all
     cargo fmt --all
 
-# الفحص الكامل: تنسيق + clippy بلا تحذيرات + اختبارات (نماذج المرحلة 0 + منتج M1)
+# Full check: formatting, Clippy with warnings denied, unit tests (spikes + product)
 check:
     bash scripts/check-spikes.sh
     bash scripts/check-product.sh
 
-# اختبارات M1 التكاملية (تتطلب Sway/grim/xdotool/Xvfb/openbox في WSL)
+# End-to-end suites (need the prepared WSL2 environment: Sway, Xvfb, Openbox, helpers)
 test-m1-sway:
     bash scripts/test-m1-sway.sh
 
 test-m1-x11:
     bash scripts/test-m1-x11.sh
 
-# بناء كل النماذج (مجلد هدف لكل crate كما في check-spikes.sh)
+test-translate:
+    bash scripts/test-translate.sh
+
+# Build selected spike crates (each crate uses its own target directory)
 build *crates:
     #!/usr/bin/env bash
     set -euo pipefail

@@ -122,7 +122,7 @@ This file records the design decisions behind Kibo. Records use identifiers `ADR
 **Context.** Kibo is an external keyboard: it does not read the focused field or access its text through assistive technology. Writing aid (WA-01 to WA-08) starts with a local, optional, non-blocking feature that is fully testable.
 
 **Decision.**
-- Embed compact word lists in `kibo-core::suggest`: 305 English words and 279 Arabic words, sorted and unique, checked by a unit test. No network, no keystroke log, no field reading.
+- Embed compact word lists in `kibo-core::suggest`: 305 English words and 280 Arabic words, sorted and unique, checked by a unit test. No network, no keystroke log, no field reading.
 - `suggestions_for(prefix, max)`: prefix of at least 2 characters, at most 3 suggestions; Latin matched case-insensitively and returned lowercase; Arabic matched exactly after ignoring harakat and tatweel; longest first, then alphabetical; exact-equal words are not suggested.
 - `WordTracker` follows the word typed through Kibo key presses. Letters extend it; Backspace deletes; space, punctuation, emoji, control keys, page changes, layout changes and translation panel activity end it. Arabic diacritics are ignored for matching but kept in the raw text so Backspace over a diacritic removes only the mark. Cap: 40 characters.
 - `completion_suffix(typed, suggestion)` returns the missing letters; the suffix is uppercase only when all letters of the typed prefix are uppercase (`HEL` → `HELLO`, `Hel` → `Hello`, `hEL` → `hELlo`).

@@ -30,7 +30,7 @@ kibo (clap CLI)
 | `pages` | Static numbers/symbols table (3×10) and 32 emoji in 4×8 |
 | `history` | Clipboard history helpers: last 8 entries, newest first, no duplicates; button summary text |
 | `translate` | 16 languages with Arabic and English names, local Arabic/Latin script detection, `clean_input`, `clean_output`, `split_chunks` (byte limit without splitting characters), `TranslationProvider` trait, `TranslateError`, `swap_direction` |
-| `suggest` | Built-in word lists (305 English, 279 Arabic), `suggestions_for(prefix, max)`, `completion_suffix(typed, suggestion)`, `WordTracker` |
+| `suggest` | Built-in word lists (305 English, 280 Arabic), `suggestions_for(prefix, max)`, `completion_suffix(typed, suggestion)`, `WordTracker` |
 
 ### kibo-platform (Linux integration)
 

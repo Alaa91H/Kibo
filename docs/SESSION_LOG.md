@@ -47,7 +47,7 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ### M3a — word suggestions
 
-- Added local word lists (305 English, 279 Arabic) and pure suggestion matching in `kibo-core`; added `WordTracker` with raw text tracking so Backspace over Arabic diacritics removes only the mark.
+- Added local word lists (305 English, 280 Arabic) and pure suggestion matching in `kibo-core`; added `WordTracker` with raw text tracking so Backspace over Arabic diacritics removes only the mark.
 - Added the fixed three-slot suggestion bar with accept-by-injection, logging and the `keyboard.suggestions` toggle.
 - Follow-up fixes: layout switch and page changes end the tracked word; case-aware completion suffix (`completion_suffix`) so `Hel` → `Hello` and `HEL` → `HELLO`; `accept_suggestion` updates word and raw text together; shared script-range helpers with the translation module.
 - Extended the Sway suite with a capitalized prefix case and a `suggestions=false` phase; extended the X11 suite with Arabic suggestions and layout-switch invalidation.

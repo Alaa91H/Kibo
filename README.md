@@ -31,7 +31,7 @@ Current release: **0.1.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 - **Control keys** — Tab, Left, Right and Delete on a fourth row of the letters page.
 - **Translation (online only)** — MyMemory (default) or a LibreTranslate server URL you configure. Network use requires explicit consent. No local translation engine and no model downloads.
 - **Translation panel** — toolbar button opens an in-window panel with editable text, target-language picker, direction swap, Translate and Close buttons. The result is typed into the focused application.
-- **Word suggestions** — a fixed three-slot bar above the keys shows up to three completions for the word typed on Kibo, from built-in English (305 words) and Arabic (279 words) lists. Accepting a suggestion types only the missing letters.
+- **Word suggestions** — a fixed three-slot bar above the keys shows up to three completions for the word typed on Kibo, from built-in English (305 words) and Arabic (280 words) lists. Accepting a suggestion types only the missing letters.
 - **CLI** — `kibo doctor [--json]` reports platform capabilities as `supported`, `partial` or `unsupported` with a reason for each feature.
 - **Bilingual UI** — Arabic and English interface strings.
 
@@ -89,7 +89,7 @@ A fourth row on the letters page only: `⇥` (Tab), `←` (Left), `→` (Right),
 
 ### Word suggestions
 
-A three-slot bar above the keys is always present inside the window (empty slots are insensitive) so the window height never changes. Suggestions come from a small built-in local word list (305 English, 279 Arabic words), with no network access, no keystroke log and no reading of the target application.
+A three-slot bar above the keys is always present inside the window (empty slots are insensitive) so the window height never changes. Suggestions come from a small built-in local word list (305 English, 280 Arabic words), with no network access, no keystroke log and no reading of the target application.
 
 - Prefix length is at least 2 characters; up to 3 suggestions are shown, longest first, then alphabetically.
 - Latin text is matched case-insensitively; Arabic is matched exactly after ignoring harakat and tatweel.

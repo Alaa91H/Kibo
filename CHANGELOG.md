@@ -42,7 +42,7 @@ First public release. Includes the Phase 0 feasibility work, the M1 product core
   - In-window translation panel: editable buffer, worker-thread request, insertion of the cleaned result into the focused application without Enter or clipboard use, target-language picker page persisted in `config.json`, direction swap, cancellation of in-flight requests on edits, target changes, swaps and panel close.
 - **Writing aid**:
   - Three-slot local word-suggestion bar above the keys, always present to keep the window height constant.
-  - Built-in word lists (305 English, 279 Arabic words), prefix minimum of 2 characters, up to 3 suggestions sorted longest first then alphabetically, Arabic matching that ignores harakat and tatweel.
+  - Built-in word lists (305 English, 280 Arabic words), prefix minimum of 2 characters, up to 3 suggestions sorted longest first then alphabetically, Arabic matching that ignores harakat and tatweel.
   - Accepting a suggestion types only the missing letters, with case following the typed prefix (`Hel` → `Hello`, `HEL` → `HELLO`).
   - Word tracking from Kibo key presses, with Arabic diacritics preserved for Backspace; `keyboard.suggestions` configuration toggle.
 - **Configuration**: `$XDG_CONFIG_HOME/kibo/config.json` with keyboard and translation sections, validation, defaults, atomic save, unknown top-level field retention and corrupt-file protection.
