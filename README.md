@@ -3,9 +3,9 @@
 لوحة مفاتيح افتراضية ذكية ومترجم لسطح مكتب Linux، مكتوبة بـ Rust.
 المواصفات المتاحة في `PROMPT.md` (تنتهي عند VO-08؛ الأقسام 8–15 غير موجودة).
 
-**الحالة الحالية: المرحلة 1 — نواة المنتج (M1) + المرحلة 2أ — الصفحات والإيموجي وسجل الحافظة.**
-توجد لوحة مفاتيح عاملة بحقن نص عربي/إنجليزي وتبديل لغة النظام على Sway (Wayland wlroots) وX11، مع صينية وأوامر CLI و`doctor`، بالإضافة إلى صفحة أرقام/رموز (`123`)، ومنتقي إيموجي مدمج (`😀`)، وسجل حافظة يُراقَب بلا تركيز (`📋`).
-الميزات الأخرى (الترجمة، مساعد الكتابة، الإدخال الصوتي، الأسهم/التبويب، الإعدادات) **غير منفَّذة بعد** — انظر `PROGRESS.md` و`docs/adr/ADR-0004-product-architecture-m1.md` و`docs/adr/ADR-0005-m2-pages-emoji-clipboard.md`.
+**الحالة الحالية: المرحلة 1 — نواة المنتج (M1) + المرحلة 2أ — الصفحات والإيموجي وسجل الحافظة + المرحلة 2ب — مفاتيح التحكم (Tab/Delete/الأسهم الأفقية).**
+توجد لوحة مفاتيح عاملة بحقن نص عربي/إنجليزي وتبديل لغة النظام على Sway (Wayland wlroots) وX11، مع صينية وأوامر CLI و`doctor`، بالإضافة إلى صفحة أرقام/رموز (`123`)، ومنتقي إيموجي مدمج (`😀`)، وسجل حافظة يُراقَب بلا تركيز (`📋`)، وصف تحكم في صفحة الحروف (`⇥` `←` `→` `⌦`).
+الميزات الأخرى (الترجمة، مساعد الكتابة، الإدخال الصوتي، الأسهم العلوية/السفلية، الإعدادات) **غير منفَّذة بعد** — انظر `PROGRESS.md` و`docs/adr/ADR-0004-product-architecture-m1.md` و`docs/adr/ADR-0005-m2-pages-emoji-clipboard.md` و`docs/adr/ADR-0006-m2-control-keys.md`.
 
 ## البنية
 
@@ -15,7 +15,7 @@
 | `crates/kibo-platform` | تكامل لينكس: حقن (`zwp_virtual_keyboard_v1` / XTest)، فحص القدرات، محوّلات مصدر الإدخال (Sway IPC / X11 XKB)، الصينية (ksni) |
 | `crates/kibo-app` | التنفيذي `kibo`: نافذة GTK4 + layer-shell/X11 hints، صفحات (حروف/123/إيموجي/حافظة)، Shift، زر اللغة، سحب، i18n ar/en |
 | `spikes/` | نماذج المرحلة 0 (إثبات الجدوى) وأدلتها |
-| `docs/` | `platform-support.md`، ADR-0001..0004، `verification/` (سجلات التشغيل) |
+| `docs/` | `platform-support.md`، ADR-0001..0006، `verification/` (سجلات التشغيل) |
 
 ## البناء والتشغيل (Linux / WSL2 Ubuntu 24.04)
 
@@ -51,6 +51,10 @@ cargo build -p kibo-app
 - **123**: أرقام غربية ورموز ASCII مع `⌫` (في الصف الثالث فقط) ومسافة و`⏎`.
 - عرض النافذة ثابت كحد أدنى عبر الصفحات؛ الارتفاع يتبع عدد الصفوف.
 
+### مفاتيح التحكم (M2ب)
+
+صف رابع في صفحة الحروف فقط: `⇥` (Tab)، `←` (يسار)، `→` (يمين)، `⌦` (Delete أمامي). تُرسَل أحداث مفتاح حقيقية عبر نفس مسار `⌫`/`⏎` (Wayland vkbd keymap `us`، X11 XTest) فتعمل مع تركيز النافذة في التطبيق. الأسهم العلوية/السفلية وتكرار الضغط **غير منفَّذة بعد**.
+
 ### الإعداد
 
 `$XDG_CONFIG_HOME/kibo/config.json` (أو `~/.config/kibo/config.json`) — كل الحقول اختيارية:
@@ -73,8 +77,8 @@ cargo build -p kibo-app
 ### الاختبارات التكاملية (WSL مع Sway/grim/xdotool/Xvfb/openbox)
 
 ```bash
-bash scripts/test-m1-sway.sh   # Sway headless: 72 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
-bash scripts/test-m1-x11.sh    # Xvfb+openbox: 63 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
+bash scripts/test-m1-sway.sh   # Sway headless: 80 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
+bash scripts/test-m1-x11.sh    # Xvfb+openbox: 72 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
 ```
 
 ## الدعم حسب البيئة (M1)
