@@ -11,6 +11,8 @@ use gtk4::prelude::*;
 use kibo_core::keys::display_label;
 use kibo_platform::inject::ControlKey;
 
+use kibo_platform::inject::Injector;
+
 use crate::app::{KeyKind, KeyWidget, KeyboardApp, Page, codepoints, escape};
 
 /// Create the key buttons for the current layout, replacing the old rows.
@@ -95,6 +97,24 @@ fn request_rebuild(state: &Rc<RefCell<KeyboardApp>>) {
     glib::idle_add_local_once(move || rebuild_rows(&st));
 }
 
+/// Type text into the focused app. Line breaks become Enter key events and tabs
+/// become spaces, because control characters are not sent as text.
+fn inject_text(injector: &mut Injector, text: &str) -> anyhow::Result<()> {
+    let normalized = text
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .replace('\t', " ");
+    let mut lines = normalized.split('\n');
+    if let Some(first) = lines.next() {
+        injector.type_text(first)?;
+    }
+    for line in lines {
+        injector.tap_control(ControlKey::Enter)?;
+        injector.type_text(line)?;
+    }
+    Ok(())
+}
+
 fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
     match kind {
         KeyKind::Shift => {
@@ -110,7 +130,7 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
             let (error, was_shift, label) = {
                 let mut st = state.borrow_mut();
                 let label = display_label(text);
-                let result = st.injector.type_text(text);
+                let result = inject_text(&mut st.injector, text);
                 match &result {
                     Ok(()) => st.emit(&format!(
                         "KIBO key label=\"{}\" text=\"{}\" codepoints={} injected=true",

@@ -68,6 +68,9 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     root.set_margin_bottom(8);
     root.set_margin_start(8);
     root.set_margin_end(8);
+    // Keep the window width stable across pages (letters is the widest page;
+    // emoji and clipboard pages must not shrink the window sideways).
+    root.set_size_request(768, -1);
 
     // Toolbar: title, language switch button, hide button.
     let toolbar = GtkBox::new(Orientation::Horizontal, 6);

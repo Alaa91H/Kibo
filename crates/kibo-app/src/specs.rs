@@ -101,14 +101,18 @@ fn letters_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
 }
 
 fn symbols_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
-    let rows = SYMBOL_ROWS.iter().map(|row| {
-        let mut keys: Vec<KeySpec> = row.iter().map(|text| text_key(text)).collect();
-        if row.len() == 10 {
-            keys.push(control_key(ControlKey::Backspace, st.strings.backspace));
-        }
-        keys
-    });
-    let mut rows: Vec<Vec<KeySpec>> = rows.collect();
+    let mut rows: Vec<Vec<KeySpec>> = SYMBOL_ROWS
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let mut keys: Vec<KeySpec> = row.iter().map(|text| text_key(text)).collect();
+            // Only the third row ends with Backspace, like the home row.
+            if index == 2 {
+                keys.push(control_key(ControlKey::Backspace, st.strings.backspace));
+            }
+            keys
+        })
+        .collect();
     rows.push(bottom_row(st));
     rows
 }

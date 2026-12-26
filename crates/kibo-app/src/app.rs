@@ -174,18 +174,7 @@ impl KeyboardApp {
         let input_source = InputSource::detect();
         let (tray_tx, tray_rx) = mpsc::channel();
         let tray_active = spawn_tray(tray_tx, layout.id().short_label());
-        let clipboard_backend = match kind {
-            BackendKind::WaylandVkbd => caps
-                .wayland
-                .as_ref()
-                .filter(|w| w.data_control_wlr)
-                .map(|_| ClipboardBackend::WlrDataControl),
-            BackendKind::X11Xtest => caps
-                .x11
-                .as_ref()
-                .filter(|x| x.xfixes)
-                .map(|_| ClipboardBackend::XFixes),
-        };
+        let clipboard_backend = clipboard::choose(kind, caps.wayland.as_ref(), caps.x11.as_ref());
         let clipboard_label = clipboard_backend
             .map(ClipboardBackend::label)
             .unwrap_or("unavailable");
@@ -328,7 +317,7 @@ impl KeyboardApp {
         }
 
         window::spawn_tray_poller(&state, application);
-        window::spawn_clipboard_poller(&state);
+        crate::clipboard::spawn_poller(&state);
         if test_io {
             window::spawn_stdin_poller(&state, application);
         }
