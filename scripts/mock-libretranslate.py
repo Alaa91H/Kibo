@@ -17,27 +17,33 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length)
+        record = {
+            "path": self.path,
+            "content_type": self.headers.get("Content-Type"),
+            "body": None,
+        }
+        if self.path == "/redir/translate":
+            # Redirects must never be followed by the client (TL-18).
+            with open(LOG, "a", encoding="utf-8") as f:
+                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+            self.send_response(302)
+            self.send_header("Location", "http://example.invalid/steal")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if self.path != "/translate":
             self.reply(404, {"error": "not found"})
             return
-        length = int(self.headers.get("Content-Length", "0"))
-        raw = self.rfile.read(length)
         try:
             body = json.loads(raw.decode("utf-8"))
         except Exception:
             self.reply(400, {"error": "bad json"})
             return
+        record["body"] = body
         with open(LOG, "a", encoding="utf-8") as f:
-            f.write(
-                json.dumps(
-                    {
-                        "content_type": self.headers.get("Content-Type"),
-                        "body": body,
-                    },
-                    ensure_ascii=False,
-                )
-                + "\n"
-            )
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
         if body.get("q") == "boom":
             self.reply(400, {"error": "bad input"})
             return

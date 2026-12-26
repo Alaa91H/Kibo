@@ -38,7 +38,12 @@ pub struct UreqTransport {
 impl UreqTransport {
     pub fn new() -> Self {
         Self {
-            agent: ureq::AgentBuilder::new().timeout(TIMEOUT).build(),
+            // Never follow redirects: a redirect could move a request to
+            // another host or downgrade HTTPS to HTTP, bypassing TL-18.
+            agent: ureq::AgentBuilder::new()
+                .timeout(TIMEOUT)
+                .redirects(0)
+                .build(),
         }
     }
 }

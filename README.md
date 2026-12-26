@@ -70,7 +70,7 @@ printf 'نص من لوحة' | kibo translate --provider libretranslate --url htt
 
 - المصدر `auto` يكتشف العربية مقابل اللاتينية محليًا فقط؛ أي نص آخر يحتاج `--from`.
 - أي مزوّد شبكي يحتاج موافقة صريحة: `--allow-network` للاستدعاء الحالي، أو `translation.network_consent=true` في الإعدادات، وإلا يرفض الأمر قبل إرسال أي طلب.
-- الرد يُعامل كبيانات غير موثوقة: سطر جديد→مسافة، حذف محارف التحكم، دمج الفراغات، حد 5000 حرف، مهلة 8 ثوانٍ. لا سجل ترجمات.
+- الرد يُعامل كبيانات غير موثوقة: سطر جديد→مسافة، حذف محارف التحكم، دمج الفراغات، حد 5000 حرف، مهلة 8 ثوانٍ، ولا تُتبع تحويلات HTTP (`302` خطأ صريح). لا سجل ترجمات.
 - `doctor` يعرض `translation` = `partial` (CLI فقط، بلا محرك محلي أو لوحة).
 
 ### الإعداد
@@ -105,7 +105,7 @@ printf 'نص من لوحة' | kibo translate --provider libretranslate --url htt
 ```bash
 bash scripts/test-m1-sway.sh   # Sway headless: 80 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
 bash scripts/test-m1-x11.sh    # Xvfb+openbox: 72 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
-bash scripts/test-translate.sh # CLI الترجمة مع خادم وهمي محلي: 23 تأكيدًا، السجل docs/verification/translate/translate.log
+bash scripts/test-translate.sh # CLI الترجمة مع خادم وهمي محلي: 26 تأكيدًا، السجل docs/verification/translate/translate.log
 ```
 
 ## الدعم حسب البيئة (M1)

@@ -58,6 +58,10 @@ echo "--- no provider configured ---"
 run --to en "مرحبا"
 [ "$RC" -ne 0 ] && echo "$ERR" | grep -q "no translation provider configured" && pass "no provider configured -> clear error naming --provider options" || fail "missing provider error: rc=$RC err=$ERR"
 [ "$(count_req)" = "0" ] && pass "no request sent without a configured provider" || fail "unexpected request"
+# Without a provider the command must fail before waiting for stdin.
+sleep 5 | timeout 3 "$BIN" translate >/dev/null 2>"$RT/err"
+HANG_RC=$?
+[ "$HANG_RC" = "2" ] && grep -q "no translation provider configured" "$RT/err" && pass "missing provider fails at once without waiting for stdin" || fail "missing provider with open stdin: rc=$HANG_RC err=$(cat "$RT/err")"
 
 echo "--- network consent (TL-17) ---"
 run --provider libretranslate --url "$URL" --to en "مرحبا"
@@ -104,6 +108,18 @@ run --provider libretranslate --url "$URL" --allow-network --to en "   "
 echo "--- endpoint rules (TL-18) ---"
 run --provider libretranslate --url "http://example.com" --allow-network --to en "hello"
 [ "$RC" -ne 0 ] && echo "$ERR" | grep -q "localhost" && pass "plain http:// to a remote host is refused (https only)" || fail "remote http: rc=$RC err=$ERR"
+BEFORE=$(count_req)
+run --provider libretranslate --url "$URL/redir" --allow-network --from ar --to en "مرحبا"
+if [ "$RC" -ne 0 ] && echo "$ERR" | grep -q "HTTP 302"; then
+  pass "redirects are not followed: 302 is reported as a provider error"
+else
+  fail "redirect handling: rc=$RC err=$ERR"
+fi
+if [ "$(count_req)" = "$((BEFORE + 1))" ] && tail -1 "$RT/requests.jsonl" | grep -q '"path": "/redir/translate"'; then
+  pass "redirect target never received a request"
+else
+  fail "redirect request log unexpected: $(tail -1 "$RT/requests.jsonl" 2>/dev/null)"
+fi
 run --provider libretranslate --url "https://user:pass@translate.example" --allow-network --to en "hello"
 [ "$RC" -ne 0 ] && echo "$ERR" | grep -q "server URL" && pass "URL with credentials is refused" || fail "credential url: rc=$RC err=$ERR"
 run --provider libretranslate --allow-network --to en "hello"

@@ -44,10 +44,10 @@
 
 ### المرحلة 2ج — الترجمة: المحرك وCLI (ADR-0007)
 - [x] `kibo-core::translate`: 16 لغة بأسماء عربية/إنجليزية؛ كشف محلي عربي/لاتيني فقط (غير ذلك → `--from`)؛ `clean_input`؛ `clean_output` (سطر جديد→مسافة، حذف محارف التحكم، دمج الفراغات، حد 5000 حرف)؛ `split_chunks` بحد بايت دون قطع محارف؛ `TranslationProvider` trait؛ `TranslateError` بأسباب واضحة؛ تحقق إعدادات الترجمة في `config`
-- [x] `kibo-platform::translate`: `run()` موحّد (تحقق، لغتان، موافقة، تنظيف الرد)؛ `validate_endpoint` (HTTPS دائمًا، HTTP للـ localhost فقط، بلا credentials)؛ `url_encode`؛ `provider_from_config`؛ مزوّدان: `libretranslate` (POST JSON لخادم المستخدم)، `mymemory` (GET، تقسيم ≤450 بايت، فحص `responseStatus` وتحذيرات الحصة كرفض صريح)؛ نقل `ureq 2.12` TLS (rustls) بمهلة 8 ثوانٍ وحد رد 256 KiB مع seam للاختبار
+- [x] `kibo-platform::translate`: `run()` موحّد (تحقق، لغتان، موافقة، تنظيف الرد)؛ `validate_endpoint` (HTTPS دائمًا، HTTP للـ localhost فقط، بلا credentials)؛ `url_encode`؛ `provider_from_config`؛ مزوّدان: `libretranslate` (POST JSON لخادم المستخدم)، `mymemory` (GET، تقسيم ≤450 بايت، فحص `responseStatus` وتحذيرات الحصة كرفض صريح)؛ نقل `ureq 2.12` TLS (rustls) بمهلة 8 ثوانٍ وحد رد 256 KiB وبلا تتبّع تحويلات (`redirects(0)`) مع seam للاختبار
 - [x] `kibo translate`: نص من الوسائط أو stdin، `--from/--to/--provider/--url/--allow-network/--json`؛ إعدادات `translation` في `config.json` (provider, libretranslate_url, source, target, network_consent)؛ رفض مزوّد الشبكة بلا موافقة قبل أي طلب؛ أخطاء برمز خروج 2
 - [x] `doctor`: سطر `translation` = `partial` (CLI بمزوّدات خادم، بلا محرك محلي أو لوحة) واختبارات محدّثة
-- [x] `scripts/test-translate.sh` → PASS=23 FAIL=0 مقابل خادم LibreTranslate وهمي (`scripts/mock-libretranslate.py`، بلا إنترنت): موافقة، طلب JSON صحيح، كشف تلقائي، اتجاه صريح، رفض المدخلات الخاطئة والروابط الممنوعة، خطأ الخادم، stdin، JSON، تدفق `config.json`، سطر doctor
+- [x] `scripts/test-translate.sh` → PASS=26 FAIL=0 مقابل خادم LibreTranslate وهمي (`scripts/mock-libretranslate.py`، بلا إنترنت): موافقة، طلب JSON صحيح، كشف تلقائي، اتجاه صريح، رفض المدخلات الخاطئة والروابط الممنوعة، عدم تتبّع التحويل 302، فشل فوري بلا انتظار stdin عند نقص المزوّد، خطأ الخادم، stdin، JSON، تدفق `config.json`، سطر doctor
 - [ ] لوحة الترجمة في النافذة (TL-01..TL-08) والمحرك المحلي Bergamot وتنزيل النماذج (TL-11/TL-16) والمزوّدات الإضافية وbackoff/الكاش
 
 ### المرحلة 0 — إثبات الجدوى (مكتملة)
@@ -80,7 +80,7 @@
 - `bash scripts/check-product.sh` → fmt OK، clippy `-D warnings` بلا تحذيرات، اختبارات الوحدة كلها ناجحة (kibo-core 31، kibo-platform 32، kibo-app 4)، بناء `kibo` ناجح (`docs/verification/check-product.log`)
 - `bash scripts/test-m1-sway.sh` → PASS=80 FAIL=0 (`docs/verification/wsl-sway/m1-sway.log`)
 - `bash scripts/test-m1-x11.sh` → PASS=72 FAIL=0 (`docs/verification/xvfb/m1-x11.log`)
-- `bash scripts/test-translate.sh` → PASS=23 FAIL=0 (`docs/verification/translate/translate.log`)
+- `bash scripts/test-translate.sh` → PASS=26 FAIL=0 (`docs/verification/translate/translate.log`)
 - `bash scripts/check-spikes.sh` → fmt OK، clippy بلا تحذيرات، اختبارات النماذج ناجحة (`docs/verification/check-spikes.log`)
 - اختبارات المرحلة 0 التكاملية: inject 10/10، overlay 15/15، inputsrc-sway 4/4، x11-spike 25/25، sni 12/12، clip، atspi، probe (السجلات في `docs/verification/`)
 

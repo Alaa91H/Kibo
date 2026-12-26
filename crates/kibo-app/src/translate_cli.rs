@@ -43,7 +43,8 @@ pub(crate) fn run(args: TranslateArgs) -> ExitCode {
 fn run_inner(args: TranslateArgs) -> Result<(), String> {
     let config = Config::load();
     let tr = &config.translation;
-    let text = input_text(&args.text)?;
+    // Resolve and validate the provider before reading stdin, so a missing
+    // provider or a bad URL fails at once instead of waiting on input.
     let provider_id = args
         .provider
         .clone()
@@ -58,6 +59,7 @@ fn run_inner(args: TranslateArgs) -> Result<(), String> {
     let url = args.url.as_deref().or(tr.libretranslate_url.as_deref());
     let provider =
         translate::provider_from_config(&provider_id, url).map_err(|err| err.to_string())?;
+    let text = input_text(&args.text)?;
     let target = args.to.clone().unwrap_or_else(|| tr.target.clone());
     let source = args.from.clone().or_else(|| {
         if tr.source.eq_ignore_ascii_case("auto") {

@@ -1,7 +1,8 @@
-=== kibo translate CLI test (2026-12-26T14:22:01Z) ===
+=== kibo translate CLI test (2026-12-26T14:29:36Z) ===
 --- no provider configured ---
 PASS no provider configured -> clear error naming --provider options
 PASS no request sent without a configured provider
+PASS missing provider fails at once without waiting for stdin
 --- network consent (TL-17) ---
 PASS network provider refuses without consent and names --allow-network
 PASS no request is sent before consent
@@ -20,6 +21,8 @@ PASS blank input is refused
 PASS validation errors send no request
 --- endpoint rules (TL-18) ---
 PASS plain http:// to a remote host is refused (https only)
+PASS redirects are not followed: 302 is reported as a provider error
+PASS redirect target never received a request
 PASS URL with credentials is refused
 PASS libretranslate without URL reports the missing setting
 PASS unknown provider id is refused
@@ -32,4 +35,4 @@ PASS --json prints text, source, target and provider
 PASS config.json selects provider, URL, target and persistent consent
 --- doctor reports translation honestly ---
 PASS doctor shows translation partial: CLI server providers, no local engine or panel
-=== RESULT: PASS=23 FAIL=0 ===
+=== RESULT: PASS=26 FAIL=0 ===

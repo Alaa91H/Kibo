@@ -5,33 +5,35 @@ cargo 1.99.1 (5f94df478 2026-08-27)
 fmt exit: 0
 
 === clippy: kibo workspace ===
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.35s
+    Checking kibo-platform v0.1.0 (/mnt/c/Users/alahu/Desktop/Kibo/crates/kibo-platform)
+    Checking kibo-app v0.1.0 (/mnt/c/Users/alahu/Desktop/Kibo/crates/kibo-app)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.09s
 clippy exit: 0
 === test: kibo workspace ===
 test clipboard::tests::deliver_refuses_oversized_text_with_an_error ... ok
 test clipboard::tests::deliver_sends_text_and_drops_empty_text ... ok
 test doctor::tests::clipboard_watch_follows_backend_support ... ok
+test inject::tests::backend_labels ... ok
 test doctor::tests::doctor_does_not_claim_unimplemented_features ... ok
 test inject::tests::control_key_evdev_codes ... ok
 test inject::tests::control_key_names ... ok
-test inject::tests::backend_labels ... ok
 test keymap_text::tests::text_keymap_rejects_control_characters ... ok
-test probe::tests::wayland_with_virtual_keyboard_selects_vkbd ... ok
-test keymap_text::tests::text_keymap_has_one_slot_per_character ... ok
 test probe::tests::wayland_without_vkbd_is_partial_or_unsupported_with_reason ... ok
 test probe::tests::x11_needs_xtest ... ok
+test probe::tests::wayland_with_virtual_keyboard_selects_vkbd ... ok
 test translate::tests::run_detects_source_and_cleans_output ... ok
 test translate::tests::run_rejects_bad_input_and_unknown_languages ... ok
-test translate::tests::run_reports_empty_or_failed_provider_replies ... ok
 test translate::tests::provider_from_config_validates_ids_and_urls ... ok
 test translate::tests::run_requires_consent_for_network_providers ... ok
+test translate::tests::run_reports_empty_or_failed_provider_replies ... ok
 test translate::tests::url_encode_encodes_utf8_and_reserved_characters ... ok
 test translate::tests::validate_endpoint_allows_https_and_local_http_only ... ok
-test translate_libretranslate::tests::remote_plain_http_is_refused_before_any_request ... ok
 test translate_libretranslate::tests::malformed_replies_are_protocol_errors ... ok
+test translate_libretranslate::tests::posts_json_to_translate_endpoint_and_reads_text ... ok
+test translate_libretranslate::tests::remote_plain_http_is_refused_before_any_request ... ok
+test keymap_text::tests::text_keymap_has_one_slot_per_character ... ok
 test translate_libretranslate::tests::server_error_status_is_reported_with_its_message ... ok
 test translate_mymemory::tests::builds_encoded_get_request_and_reads_translated_text ... ok
-test translate_libretranslate::tests::posts_json_to_translate_endpoint_and_reads_text ... ok
 test translate_mymemory::tests::response_status_errors_are_reported ... ok
 test translate_mymemory::tests::quota_warning_text_is_treated_as_refusal ... ok
 test tray::tests::icon_is_argb_pixmap_of_expected_size ... ok
@@ -61,7 +63,8 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test exit: 0
 === build: kibo-app ===
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.26s
+   Compiling kibo-app v0.1.0 (/mnt/c/Users/alahu/Desktop/Kibo/crates/kibo-app)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.47s
 build exit: 0
 
 === SUMMARY: fmt=0 clippy+test+build_fail=0 ===

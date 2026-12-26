@@ -28,9 +28,12 @@
     `responseStatus` (رقم أو نص) ويبلغ عن أخطاء الخادم؛ نص تحذير الحصة
     (`MYMEMORY WARNING...`) يُعامل كرفض صريح ولو جاء HTTP 200.
 - النقل: `ureq 2.12` مع TLS (rustls + webpki-roots) ومهلة 8 ثوانٍ (TL-15) وحد
-  رد 256 KiB؛ `HttpTransport` seam يسمح باختبار المزوّدين بلا شبكة.
+  رد 256 KiB، و**بدون تتبّع التحويلات** (`redirects(0)`) كي لا ينقل تحويل الطلب
+  إلى مضيف آخر أو يخفض HTTPS إلى HTTP متجاوزًا TL-18؛ `HttpTransport` seam يسمح
+  باختبار المزوّدين بلا شبكة.
 - `kibo translate [TEXT...] [--from CODE] [--to CODE] [--provider ID] [--url URL]
-  [--allow-network] [--json]`: النص من الوسائط أو stdin؛ الإعدادات من
+  [--allow-network] [--json]`: النص من الوسائط أو stdin (يُتحقق من المزوّد والرابط
+  قبل قراءة stdin حتى لا ينتظر الأمر عند نقص الإعداد)؛ الإعدادات من
   `translation` في `config.json` (`provider`, `libretranslate_url`, `source`,
   `target`, `network_consent`). الموافقة (TL-17): مزوّد شبكي يرفض بدون
   `--allow-network` أو `translation.network_consent=true`، ويذكر اسم المزوّد
@@ -50,12 +53,13 @@
   `run` مع مزوّد وهمي، بناء مزوّدات من الإعداد، LibreTranslate بـ transport وهمي،
   MyMemory بتقسيم وحدود وأخطاء وحصة).
 - وحدات `kibo-app`: 4.
-- `scripts/test-translate.sh` → PASS=23 FAIL=0 (`docs/verification/translate/translate.log`)
+- `scripts/test-translate.sh` → PASS=26 FAIL=0 (`docs/verification/translate/translate.log`)
   مقابل خادم LibreTranslate وهمي محلي (`scripts/mock-libretranslate.py`): رفض عدم
-  وجود مزوّد، الموافقة قبل أي طلب (LibreTranslate وMyMemory)، ترجمة فعلية مع كشف
-  العربية تلقائيًا، تحقق من جسم الطلب (`q`, `source`, `target`, `format`)، اتجاه
-  صريح، رفض نفس اللغة/اللغة المجهولة/النص بلا حروف/الفراغ دون طلب، رفض HTTP
-  البعيد وبيانات الاعتماد في الرابط، خطأ الخادم ورسالته، القراءة من stdin،
+  وجود مزوّد (وفشله الفوري دون انتظار stdin)، الموافقة قبل أي طلب (LibreTranslate
+  وMyMemory)، ترجمة فعلية مع كشف العربية تلقائيًا، تحقق من جسم الطلب (`q`,
+  `source`, `target`, `format`)، اتجاه صريح، رفض نفس اللغة/اللغة المجهولة/النص بلا
+  حروف/الفراغ دون طلب، رفض HTTP البعيد وبيانات الاعتماد في الرابط، رفض تتبّع
+  التحويل 302 (لا يصل أي طلب إلى هدف التحويل)، خطأ الخادم ورسالته، القراءة من stdin،
   `--json`، التدفق الكامل من `config.json` (بما فيه الموافقة الدائمة)، وسطر
   `doctor` الصادق.
 - لم يُختبر اتصال شبكي حقيقي (لا MyMemory الحقيقي ولا خادم LibreTranslate منشور)؛

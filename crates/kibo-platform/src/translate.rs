@@ -36,11 +36,26 @@ pub fn validate_endpoint(url: &str) -> Result<(), TranslateError> {
     }
     let host = if let Some(stripped) = authority.strip_prefix('[') {
         match stripped.split_once(']') {
-            Some((inside, _)) => format!("[{inside}]"),
+            Some((inside, after)) => {
+                let port_ok = after.is_empty()
+                    || after.strip_prefix(':').is_some_and(|port| {
+                        !port.is_empty() && port.chars().all(|c| c.is_ascii_digit())
+                    });
+                if !port_ok {
+                    return Err(TranslateError::Config("invalid server URL".into()));
+                }
+                format!("[{inside}]")
+            }
             None => return Err(TranslateError::Config("invalid server URL".into())),
         }
     } else {
-        authority.split(':').next().unwrap_or("").to_string()
+        match authority.split_once(':') {
+            Some((_, port)) if port.is_empty() || !port.chars().all(|c| c.is_ascii_digit()) => {
+                return Err(TranslateError::Config("invalid server URL".into()));
+            }
+            Some((name, _)) => name.to_string(),
+            None => authority.to_string(),
+        }
     };
     if matches!(host.as_str(), "localhost" | "127.0.0.1" | "[::1]") {
         Ok(())
@@ -224,6 +239,9 @@ mod tests {
             "https://",
             "http://",
             "http://[::1",
+            "http://[::1].evil.com",
+            "http://[::1]x:5000",
+            "http://localhost:port",
         ] {
             assert!(validate_endpoint(bad).is_err(), "should reject {bad}");
         }

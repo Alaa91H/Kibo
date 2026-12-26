@@ -203,47 +203,68 @@ mod tests {
         assert!(!urls[0].contains(' '));
     }
 
+    fn decode_query(url: &str) -> String {
+        let raw = url
+            .split("q=")
+            .nth(1)
+            .and_then(|rest| rest.split('&').next())
+            .expect("q parameter");
+        let bytes = raw.as_bytes();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'%' && i + 2 < bytes.len() {
+                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).expect("hex");
+                out.push(u8::from_str_radix(hex, 16).expect("hex value"));
+                i += 3;
+            } else {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
+        String::from_utf8(out).expect("utf8")
+    }
+
     #[test]
     fn long_text_is_split_into_chunks_under_the_byte_limit() {
         let fake = FakeTransport::dynamic(|url| {
-            let q = url
-                .split("q=")
-                .nth(1)
-                .and_then(|rest| rest.split('&').next())
-                .unwrap_or("");
-            let len = url
-                .split("q=")
-                .nth(1)
-                .and_then(|rest| rest.split('&').next())
-                .unwrap_or("")
-                .len();
+            let q = decode_query(url);
             HttpResponse {
                 status: 200,
                 body: format!(
-                    r#"{{"responseStatus":"200","responseData":{{"translatedText":"part-{len}-{q}"}}}}"#
+                    r#"{{"responseStatus":"200","responseData":{{"translatedText":"<{q}>"}}}}"#
                 ),
             }
         });
         let provider = MyMemory::with_transport(fake.clone());
         let long = "كلمة ".repeat(120);
-        let text = provider.translate(&long, ar(), en()).expect("translation");
+        let text = provider
+            .translate(long.trim(), ar(), en())
+            .expect("translation");
         let urls = fake.urls.lock().expect("lock");
         assert!(urls.len() > 1, "expected several chunks");
-        for url in urls.iter() {
-            let q = url
-                .split("q=")
-                .nth(1)
-                .and_then(|rest| rest.split('&').next())
-                .expect("q");
-            assert!(url.len() < 2000, "request URL too large");
-            let _ = q;
+        let decoded: Vec<String> = urls.iter().map(|url| decode_query(url)).collect();
+        for chunk in &decoded {
+            assert!(!chunk.is_empty());
+            assert!(
+                chunk.len() <= MAX_CHUNK_BYTES,
+                "chunk is {} bytes: {chunk}",
+                chunk.len()
+            );
         }
-        // Recompute chunk sizes from the decoded request is not possible here,
-        // so check the provider split rule directly.
-        let chunks = split_chunks(long.trim(), MAX_CHUNK_BYTES);
-        assert!(chunks.len() > 1);
-        assert!(chunks.iter().all(|chunk| chunk.len() <= MAX_CHUNK_BYTES));
-        assert_eq!(text.matches("part-").count(), chunks.len());
+        let strip = |value: &str| {
+            value
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect::<String>()
+        };
+        let joined: String = decoded
+            .iter()
+            .map(|chunk| chunk.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(strip(&joined), strip(long.trim()));
+        assert_eq!(text.matches('<').count(), decoded.len());
         assert!(!text.contains('\n'));
     }
 
