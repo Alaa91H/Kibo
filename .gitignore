@@ -1,0 +1,12 @@
+# Rust build output
+target/
+# Spike runtime artefacts
+spikes/.run/
+*.log
+!docs/verification/**/*.log
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
