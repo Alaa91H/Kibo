@@ -78,7 +78,7 @@ for _ in $(seq 1 60); do
   sleep 0.1
 done
 if [ -z "$WD" ]; then echo "sway did not start"; cat "$RT/sway.log"; exit 1; fi
-export XDG_RUNTIME_DIR="$RT" WAYLAND_DISPLAY="$WD" XDG_CONFIG_HOME="$RT/config"
+export XDG_RUNTIME_DIR="$RT" WAYLAND_DISPLAY="$WD" XDG_CONFIG_HOME="$RT/config" XDG_DATA_HOME="$RT/data"
 unset DISPLAY WAYLAND_SOCKET
 export SWAYSOCK=$(ls "$RT"/sway-ipc.*.sock | head -1)
 sleep 0.3
@@ -102,6 +102,45 @@ cat > "$RT/config/kibo/config.json" <<JSON
   }
 }
 JSON
+
+# ---------- CLI: personal dictionary ----------
+echo "--- CLI: dictionary ---"
+DICT="$XDG_DATA_HOME/kibo/dictionary.txt"
+"$KIBO" dictionary path > "$RT/dict_path.txt" 2>&1
+[ "$(cat "$RT/dict_path.txt")" = "$DICT" ] && pass "dictionary path uses XDG_DATA_HOME (${DICT#$RT/})" || fail "dictionary path: $(cat "$RT/dict_path.txt" 2>/dev/null)"
+OUT=$("$KIBO" dictionary add "Kiboword" 2>&1)
+[ "$OUT" = "added: kiboword" ] && pass "dictionary add normalizes and stores a Latin word (kiboword)" || fail "dictionary add: $OUT"
+OUT=$("$KIBO" dictionary add "KIBOWORD" 2>&1)
+[ "$OUT" = "unchanged: kiboword" ] && pass "dictionary add is idempotent (unchanged: kiboword)" || fail "dictionary duplicate add: $OUT"
+if "$KIBO" dictionary add "bad word" > "$RT/dict_bad.out" 2>&1; then
+  fail "dictionary add accepted an invalid word"
+else
+  pass "dictionary add rejects a word with spaces with a non-zero exit"
+fi
+OUT=$("$KIBO" dictionary add "مرحبا" 2>&1)
+[ "$OUT" = "added: مرحبا" ] && pass "dictionary add accepts Arabic words" || fail "dictionary Arabic add: $OUT"
+printf '# exported words\nKiboword\nZebra\n' > "$RT/dict_import.txt"
+OUT=$("$KIBO" dictionary import "$RT/dict_import.txt" 2>&1)
+[ "$OUT" = "imported: 1 new words (total 3)" ] && pass "dictionary import merges a file and skips duplicates (total 3)" || fail "dictionary import: $OUT"
+if "$KIBO" dictionary export "$RT/dict_export.txt" > "$RT/dict_export.out" 2>&1 \
+  && [ "$(cat "$RT/dict_export.txt")" = "$(printf 'kiboword\nzebra\nمرحبا')" ]; then
+  pass "dictionary export writes sorted words, one per line"
+else
+  fail "dictionary export content: $(cat "$RT/dict_export.txt" 2>/dev/null)"
+fi
+OUT=$("$KIBO" dictionary list | tr '\n' ',')
+[ "$OUT" = "kiboword,zebra,مرحبا," ] && pass "dictionary list prints the stored words in order" || fail "dictionary list: $OUT"
+OUT=$("$KIBO" dictionary remove "Zebra" 2>&1)
+[ "$OUT" = "removed: zebra" ] && pass "dictionary remove deletes a word (removed: zebra)" || fail "dictionary remove: $OUT"
+if "$KIBO" dictionary remove "zebra" > "$RT/dict_rm.out" 2>&1; then
+  fail "dictionary remove of a missing word exited zero"
+else
+  pass "dictionary remove fails cleanly when the word is missing"
+fi
+OUT=$("$KIBO" dictionary reset 2>&1)
+[ "$OUT" = "cleared: 2 words" ] && [ -z "$("$KIBO" dictionary list)" ] && pass "dictionary reset clears all words" || fail "dictionary reset: $OUT"
+printf 'kiboword\n' > "$RT/dict_seed.txt"
+"$KIBO" dictionary import "$RT/dict_seed.txt" > /dev/null 2>&1 || fail "dictionary seed import failed"
 
 # ---------- CLI: doctor with the Sway session ----------
 echo "--- CLI: doctor --json ---"
@@ -306,6 +345,17 @@ click_key 1 1
 if wait_field "sss"; then pass "A Right arrow moved the cursor to the end (typing 's' appended -> 'sss')"; else fail "A Right arrow failed: got \"$(field_get text)\""; fi
 grep -q '^KIBO key control=right injected=true' "$RT/kibo.log" && pass "A Right arrow sent as key event (control=right)" || fail "A no right control log"
 
+echo "--- A: navigation keys (Home, End, PgUp, PgDn) ---"
+for pair in "Home:home" "PgUp:pageup" "PgDn:pagedown" "End:end"; do
+  LABEL=${pair%%:*}; NAME=${pair##*:}
+  K=$(geom find "$LABEL") || { fail "A navigation key $LABEL not in geometry"; continue; }
+  click_key "$(echo "$K" | cut -d'|' -f1)" "$(echo "$K" | cut -d'|' -f2)"
+  OK=0
+  for _ in $(seq 1 25); do grep -q "^KIBO key control=$NAME injected=true" "$RT/kibo.log" && { OK=1; break; }; sleep 0.1; done
+  [ "$OK" = "1" ] && pass "A $LABEL sent as key event (control=$NAME)" || fail "A navigation key $LABEL not logged"
+done
+if wait_field "sss"; then pass "A navigation keys left the field text unchanged ('sss')"; else fail "A navigation keys changed the field: got \"$(field_get text)\""; fi
+
 echo "--- A: translation panel (free online service, local mock) ---"
 TXT0=$(field_get text)
 click_button tr
@@ -414,6 +464,14 @@ for LAB in e l; do click_label "$LAB"; sleep 0.12; done
 click_button sugg1
 if wait_field "${TXT5}Hello"; then pass "A capitalized prefix 'Hel' + slot 1 (hello) completed to 'Hello'"; else fail "A capitalized suggestion failed: got \"$(field_get text)\" expected \"${TXT5}Hello\""; fi
 grep -q '^KIBO suggest accept word="Hello" chars=2 inserted=true' "$RT/kibo.log" && pass "A capitalized accept logged (word=Hello, 2 chars inserted)" || fail "A no capitalized accept log"
+# Personal dictionary word added by the CLI before startup: 'kib' -> 'kiboword'.
+click_label "."
+sleep 0.15
+TXT_D=$(field_get text)
+for LAB in k i b; do click_label "$LAB"; sleep 0.12; done
+click_button sugg0
+if wait_field "${TXT_D}kiboword"; then pass "A personal dictionary word 'kiboword' completed from prefix 'kib'"; else fail "A personal dictionary suggestion failed: got \"$(field_get text)\" expected \"${TXT_D}kiboword\""; fi
+grep -q '^KIBO suggest accept word="kiboword" chars=5 inserted=true' "$RT/kibo.log" && pass "A personal dictionary accept logged (word=kiboword, 5 chars inserted)" || fail "A no personal dictionary accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
 
 echo "--- A: translation target picker, persistence and swap ---"
 TXT2=$(field_get text)
@@ -435,6 +493,36 @@ assert t["target"]=="fr", t
 assert t["provider"]=="libretranslate" and t["network_consent"] is True, t
 PY
 then pass "A last target is persisted in config.json without losing provider settings"; else fail "A config.json after target pick: $(cat "$RT/config/kibo/config.json")"; fi
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+echo "--- A: translation source picker ---"
+click_button tr_source
+N=$(wait_keys "$N") || fail "A no geometry block after source button"
+if [ "$(geom page)" = "languages" ] && grep -q '^KIBO translate languages=open mode=source' "$RT/kibo.log"; then pass "A source button opens the language page in source mode"; else fail "A source picker did not open: page=$(geom page)"; fi
+if geom find "Auto" > /dev/null; then pass "A source language page includes an Auto key"; else fail "A Auto key missing from source language page"; fi
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+ES=$(geom find "Spanish") || fail "A Spanish language key not in geometry"
+click_key "$(echo "$ES" | cut -d'|' -f1)" "$(echo "$ES" | cut -d'|' -f2)"
+N=$(wait_keys "$N") || fail "A no geometry block after picking Spanish source"
+if [ "$(geom page)" = "letters" ] && grep -q '^KIBO translate source=es saved=true' "$RT/kibo.log"; then pass "A picking Spanish sets source=es, saves it and returns to the key rows"; else fail "A source pick failed: page=$(geom page) log=$(grep '^KIBO translate source' "$RT/kibo.log" | tail -1)"; fi
+if python3 - "$RT/config/kibo/config.json" <<'PY'
+import json,sys
+t=json.load(open(sys.argv[1],encoding="utf-8"))["translation"]
+assert t["source"]=="es" and t["target"]=="fr", t
+PY
+then pass "A explicit source is persisted (source=es, target=fr)"; else fail "A config.json after source pick: $(cat "$RT/config/kibo/config.json")"; fi
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+# Choose Auto again so the following swap test sees the same auto source.
+click_button tr_source
+N=$(wait_keys "$N") || fail "A no geometry block after source button (Auto)"
+click_label "Auto"
+N=$(wait_keys "$N") || fail "A no geometry block after picking Auto source"
+if [ "$(geom page)" = "letters" ] && grep -q '^KIBO translate source=auto saved=true' "$RT/kibo.log"; then pass "A picking Auto restores local source detection (source=auto)"; else fail "A Auto source pick failed: page=$(geom page) log=$(grep '^KIBO translate source' "$RT/kibo.log" | tail -1)"; fi
+if python3 - "$RT/config/kibo/config.json" <<'PY'
+import json,sys
+t=json.load(open(sys.argv[1],encoding="utf-8"))["translation"]
+assert t["source"]=="auto" and t["target"]=="fr", t
+PY
+then pass "A Auto source is persisted (source=auto, target=fr)"; else fail "A config.json after Auto pick: $(cat "$RT/config/kibo/config.json")"; fi
 META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
 # Buffer still holds 'slo' from the cancelled request: clear it, then type hello.
 for _ in 1 2 3; do click_label "⌫"; sleep 0.12; done
@@ -483,6 +571,18 @@ if [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "1" ]; 
 else
   fail "A focus changed after control keys: active=$(field_get active) cycles=$(field_get focus_cycles)"
 fi
+
+echo "--- A: vertical arrow keys (Up, Down) ---"
+BEFORE_UD=$(field_get text)
+for pair in "↑:up" "↓:down"; do
+  LABEL=${pair%%:*}; NAME=${pair##*:}
+  K=$(geom find "$LABEL") || { fail "A navigation key $LABEL not in geometry"; continue; }
+  click_key "$(echo "$K" | cut -d'|' -f1)" "$(echo "$K" | cut -d'|' -f2)"
+  OK=0
+  for _ in $(seq 1 25); do grep -q "^KIBO key control=$NAME injected=true" "$RT/kibo.log" && { OK=1; break; }; sleep 0.1; done
+  [ "$OK" = "1" ] && pass "A $LABEL sent as key event (control=$NAME)" || fail "A navigation key $LABEL not logged"
+done
+if [ "$(field_get text)" = "$BEFORE_UD" ]; then pass "A Up/Down arrows left the field text unchanged"; else fail "A Up/Down changed the field: got \"$(field_get text)\""; fi
 
 echo "--- A: drag grip by (+40,-30) ---"
 G=$(geom button grip); GX=$(echo "$G" | cut -d'|' -f1); GY=$(echo "$G" | cut -d'|' -f2)

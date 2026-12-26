@@ -63,6 +63,7 @@ echo "display=$DISPLAY xkb: $(setxkbmap -query 2>/dev/null | tr '\n' ' ')"
 echo "xdpyinfo: $(xdpyinfo -display "$DISPLAY" | grep -E 'dimensions|XTEST' | tr '\n' ' ')"
 
 export XDG_CONFIG_HOME="$RT/config"
+export XDG_DATA_HOME="$RT/data"
 export XDG_SESSION_TYPE=x11
 
 # Mock free online translation service + config for the in-window panel.
@@ -444,6 +445,23 @@ assert t["target"]=="fr", t
 assert t["provider"]=="libretranslate" and t["network_consent"] is True, t
 PY
 then pass "X11: target fr is persisted in config.json without losing provider settings"; else fail "X11 config.json after target pick: $(cat "$RT/config/kibo/config.json")"; fi
+click_button tr_source
+N=$(wait_keys "$N") || fail "no geometry block after source button"
+[ "$(geom page)" = "languages" ] && geom find "Auto" > /dev/null && pass "X11: source button opens the language page with an Auto key" || fail "X11 source page unexpected: page=$(geom page)"
+SP=$(geom find "Spanish") || fail "X11 Spanish language key not in geometry"
+click_key "$(echo "$SP" | cut -d'|' -f1)" "$(echo "$SP" | cut -d'|' -f2)"
+N=$(wait_keys "$N") || fail "no geometry block after picking Spanish source"
+if [ "$(geom page)" = "letters" ] && grep -q '^KIBO translate source=es saved=true' "$RT/kibo.log"; then pass "X11: picking Spanish sets source=es, saves it and returns to the key rows"; else fail "X11 source pick failed: page=$(geom page) log=$(grep '^KIBO translate source' "$RT/kibo.log" | tail -1)"; fi
+click_button tr_source
+N=$(wait_keys "$N") || fail "no geometry block after source button (Auto)"
+click_label "Auto"
+N=$(wait_keys "$N") || fail "no geometry block after picking Auto source"
+if python3 - "$RT/config/kibo/config.json" <<'PY'
+import json,sys
+t=json.load(open(sys.argv[1],encoding="utf-8"))["translation"]
+assert t["source"]=="auto" and t["target"]=="fr", t
+PY
+then pass "X11: picking Auto restores and persists source=auto"; else fail "X11 config.json after Auto pick: $(cat "$RT/config/kibo/config.json")"; fi
 click_button tr_swap
 grep -q '^KIBO translate swap_failed error="source unknown"' "$RT/kibo.log" && pass "X11: swapping with an empty buffer and auto source fails with a clear reason" || fail "X11 swap error log: $(grep '^KIBO translate swap' "$RT/kibo.log" | tail -2)"
 if [ "$(field_get text)" = "$TXT_TR" ]; then pass "X11: failed swap injected nothing into the app"; else fail "X11 failed swap changed the field: got \"$(field_get text)\""; fi
@@ -549,6 +567,15 @@ click_key 0 0
 EXP_R=$(python3 -c 'import sys; print(sys.argv[1] + "ض", end="")' "$EXP_C")
 if [ "$EXP_R" != "$CTRL_BASE" ] && wait_field "$EXP_R"; then pass "Right arrow moved the cursor to the end (typing a letter appended it at the end)"; else fail "Right arrow failed: got \"$(field_get text)\" expected \"$EXP_R\""; fi
 grep -q '^KIBO key control=right injected=true' "$RT/kibo.log" && pass "Right arrow sent as key event (control=right)" || fail "no right control log"
+for pair in "Home:home" "PgUp:pageup" "PgDn:pagedown" "End:end"; do
+  LABEL=${pair%%:*}; NAME=${pair##*:}
+  K=$(geom find "$LABEL") || { fail "navigation key $LABEL not in geometry"; continue; }
+  click_key "$(echo "$K" | cut -d'|' -f1)" "$(echo "$K" | cut -d'|' -f2)"
+  OK=0
+  for _ in $(seq 1 25); do grep -q "^KIBO key control=$NAME injected=true" "$RT/kibo.log" && { OK=1; break; }; sleep 0.1; done
+  [ "$OK" = "1" ] && pass "$LABEL sent as key event (control=$NAME)" || fail "navigation key $LABEL not logged"
+done
+if wait_field "$EXP_R"; then pass "navigation keys (Home, End, PgUp, PgDn) left the field text unchanged"; else fail "navigation keys changed the field: got \"$(field_get text)\""; fi
 FOCUSED=$(xdotool getwindowfocus 2>/dev/null)
 if [ "$FOCUSED" = "$FIELD_XID" ] && [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "$CTRL_CYCLES" ]; then
   pass "window focus stayed in the app through Left/Delete/Right (focus_cycles=$CTRL_CYCLES)"
@@ -568,6 +595,16 @@ if [ "$FOCUSED" = "$FIELD_XID" ] && [ "$(field_get active)" = "True" ] && [ "$(f
 else
   fail "focus changed after Tab: xfocus=$FOCUSED active=$(field_get active) cycles=$(field_get focus_cycles)/$CTRL_CYCLES"
 fi
+BEFORE_UD=$(field_get text)
+for pair in "↑:up" "↓:down"; do
+  LABEL=${pair%%:*}; NAME=${pair##*:}
+  K=$(geom find "$LABEL") || { fail "navigation key $LABEL not in geometry"; continue; }
+  click_key "$(echo "$K" | cut -d'|' -f1)" "$(echo "$K" | cut -d'|' -f2)"
+  OK=0
+  for _ in $(seq 1 25); do grep -q "^KIBO key control=$NAME injected=true" "$RT/kibo.log" && { OK=1; break; }; sleep 0.1; done
+  [ "$OK" = "1" ] && pass "$LABEL sent as key event (control=$NAME)" || fail "navigation key $LABEL not logged"
+done
+if [ "$(field_get text)" = "$BEFORE_UD" ]; then pass "Up/Down arrows left the field text unchanged"; else fail "Up/Down changed the field: got \"$(field_get text)\""; fi
 echo "--- single layout: language button reports no switch ---"
 setxkbmap -layout us
 sleep 0.5
