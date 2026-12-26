@@ -4,7 +4,8 @@ members = ["crates/kibo-core", "crates/kibo-platform", "crates/kibo-app"]
 exclude = ["spikes"]
 
 [workspace.package]
-version = "0.1.0"
+# Release versions come only from git tags (vX.Y.Z); CI sets this field in release builds.
+version = "0.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 
