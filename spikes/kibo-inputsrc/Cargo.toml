@@ -1,0 +1,17 @@
+[package]
+name = "kibo-inputsrc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Kibo Phase 0 input source spike: read and switch the active keyboard layout (Sway IPC, X11 XKB groups)."
+
+[[bin]]
+name = "kibo-inputsrc"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+swayipc = "4"
+x11rb.workspace = true

@@ -1,0 +1,21 @@
+[package]
+name = "kibo-overlay"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Kibo Phase 0 overlay spike: GTK4 overlay that stays above and never takes keyboard focus (layer-shell / X11 hints)."
+
+[[bin]]
+name = "kibo-overlay"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+gtk4 = { version = "0.11", features = ["v4_14"] }
+gdk4-x11 = "0.11"
+gtk4-layer-shell = "0.9"
+x11rb.workspace = true
+kibo-inject = { path = "../kibo-inject" }
