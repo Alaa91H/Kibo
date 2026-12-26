@@ -11,6 +11,12 @@ use crate::app::{KeyKind, KeySpec, KeyboardApp};
 /// Longest label shown on a clipboard history button.
 const CLIPBOARD_LABEL_CHARS: usize = 28;
 
+/// Language-neutral glyphs for the control row.
+const TAB_LABEL: &str = "⇥";
+const LEFT_LABEL: &str = "←";
+const RIGHT_LABEL: &str = "→";
+const DELETE_LABEL: &str = "⌦";
+
 /// Page currently shown in the key area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -46,12 +52,12 @@ fn control_key(kind: ControlKey, label: &str) -> KeySpec {
 }
 
 /// Control row at the bottom of the letters page.
-fn control_row(st: &KeyboardApp) -> Vec<KeySpec> {
+fn control_row() -> Vec<KeySpec> {
     vec![
-        control_key(ControlKey::Tab, st.strings.tab),
-        control_key(ControlKey::Left, st.strings.left),
-        control_key(ControlKey::Right, st.strings.right),
-        control_key(ControlKey::Delete, st.strings.delete),
+        control_key(ControlKey::Tab, TAB_LABEL),
+        control_key(ControlKey::Left, LEFT_LABEL),
+        control_key(ControlKey::Right, RIGHT_LABEL),
+        control_key(ControlKey::Delete, DELETE_LABEL),
     ]
 }
 
@@ -103,7 +109,7 @@ fn letters_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     );
     rows[2].push(control_key(ControlKey::Backspace, st.strings.backspace));
     rows.push(bottom_row(st));
-    rows.push(control_row(st));
+    rows.push(control_row());
     rows
 }
 

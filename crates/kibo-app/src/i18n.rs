@@ -46,10 +46,6 @@ pub struct Strings {
     pub clipboard_tooltip: &'static str,
     pub clipboard_empty: &'static str,
     pub clipboard_watch_failed: &'static str,
-    pub tab: &'static str,
-    pub left: &'static str,
-    pub right: &'static str,
-    pub delete: &'static str,
 }
 
 pub fn strings(lang: Lang) -> Strings {
@@ -75,10 +71,6 @@ pub fn strings(lang: Lang) -> Strings {
             clipboard_tooltip: "سجل الحافظة",
             clipboard_empty: "لا يوجد نص في الحافظة بعد — انسخ نصًا ليظهر هنا",
             clipboard_watch_failed: "تعذرت مراقبة الحافظة",
-            tab: "⇥",
-            left: "←",
-            right: "→",
-            delete: "⌦",
         },
         Lang::En => Strings {
             app_title: "Kibo",
@@ -101,10 +93,6 @@ pub fn strings(lang: Lang) -> Strings {
             clipboard_tooltip: "Clipboard history",
             clipboard_empty: "No clipboard text yet — copy some text and it appears here",
             clipboard_watch_failed: "Clipboard watching failed",
-            tab: "⇥",
-            left: "←",
-            right: "→",
-            delete: "⌦",
         },
     }
 }
@@ -130,10 +118,6 @@ mod tests {
             assert!(!s.clipboard_tooltip.is_empty());
             assert!(!s.clipboard_empty.is_empty());
             assert!(!s.clipboard_watch_failed.is_empty());
-            assert_eq!(s.tab, "⇥");
-            assert_eq!(s.left, "←");
-            assert_eq!(s.right, "→");
-            assert_eq!(s.delete, "⌦");
         }
     }
 }

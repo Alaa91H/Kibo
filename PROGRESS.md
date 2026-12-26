@@ -36,7 +36,7 @@
 
 ### المرحلة 2ب — مفاتيح التحكم (ADR-0006)
 - [x] `kibo-platform::inject::ControlKey`: `Tab` (15)، `Left` (105)، `Right` (106)، `Delete` (111) إضافة إلى `Backspace` (14) و`Enter` (28)، مع `name()` موحّد لسجل `KIBO key control=<name>`؛ اختبارا وحدة لأكواد evdev والأسماء، واختبار keysyms لتخطيط `us` المُصرَّف (Tab/Delete/Left/Right/BackSpace/Return)
-- [x] `kibo-app`: `KeyKind::Control(ControlKey)` بدل `Backspace`/`Enter` المنفصلين؛ صف رابع في صفحة الحروف فقط (`⇥` `←` `→` `⌦`)؛ رموز i18n جديدة؛ أحجام أزرار (Shift/Tab/Left/Right 52، Backspace/Delete 56، Enter 64، المسافة 200)
+- [x] `kibo-app`: `KeyKind::Control(ControlKey)` بدل `Backspace`/`Enter` المنفصلين؛ صف رابع في صفحة الحروف فقط (`⇥` `←` `→` `⌦`)؛ رموز المفاتيح ثوابت محايدة اللغة في `specs.rs`؛ أحجام أزرار (Shift/Tab/Left/Right 52، Backspace/Delete 56، Enter 64، المسافة 200)
 - [x] `spikes/harness/python/field_gtk.py`: الحقل داخل `Gtk.Box` مع زر تالٍ، وعدّاد `entry_focus_out` عبر `Gtk.EventControllerFocus` لملاحظة تسليم Tab
 - [x] `scripts/test-m1-sway.sh` → PASS=80 FAIL=0 (المرحلة A: Left+Delete، Right، Tab، بقاء `focus_cycles=1`)
 - [x] `scripts/test-m1-x11.sh` → PASS=72 FAIL=0 (نفس التغطية مع `getwindowfocus` و`focus_cycles` ثابت؛ توقف مالك `xclip` الكبير قبل نسخ التعافي)

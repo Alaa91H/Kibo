@@ -35,8 +35,7 @@
 
 - أحجام أزرار الصف: Shift/Tab/Left/Right 52×44، Backspace/Delete 56×44، Enter 64×44،
   المسافة 200×44 (تبقى بقية المفاتيح بحجمها الطبيعي).
-- رموز i18n الجديدة في `ar` و`en`: `tab: "⇥"`، `left: "←"`، `right: "→"`،
-  `delete: "⌦"`.
+- رموز المفاتيح `⇥` `←` `→` `⌦` ثوابت محايدة اللغة في `specs.rs` (لا تختلف بين `ar` و`en`).
 - وضع `--test-io`: الصف يظهر تلقائيًا في كتلة الهندسة (`KIBO key_geom row=4 ...`)
   لأنها تُبنى من نفس `key_specs_for`.
 
@@ -44,7 +43,7 @@
 
 - وحدات: kibo-core 20، kibo-platform 17 (اختباران جديدان: أكواد evdev والأسماء، واختبار
   keysyms لتخطيط `us`)، kibo-app 3.
-- `spawn_agents/harness` (`spikes/harness/python/field_gtk.py`): الحقل صار داخل
+- `spikes/harness/python/field_gtk.py`: الحقل صار داخل
   `Gtk.Box` مع زر `next` ثانٍ، وأُضيف `Gtk.EventControllerFocus` يعدّ `entry_focus_out`
   عند مغادرة الحقل — بهذا يصبح تسليم Tab قابلًا للملاحظة (ينتقل التركيز إلى الزر
   التالي داخل التطبيق) دون أن يتغير تركيز النافذة.

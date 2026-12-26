@@ -25,8 +25,12 @@ echo "clippy exit: $RC"
 [ "$RC" -ne 0 ] && FAIL=1
 
 echo "=== test: kibo workspace ==="
-cargo test --workspace 2>&1 | tail -45
+TEST_LOG=$(mktemp)
+cargo test --workspace 2>&1 | tee "$TEST_LOG" | tail -45
 RC=${PIPESTATUS[0]}
+echo "--- test result lines ---"
+grep 'test result' "$TEST_LOG"
+rm -f "$TEST_LOG"
 echo "test exit: $RC"
 [ "$RC" -ne 0 ] && FAIL=1
 
