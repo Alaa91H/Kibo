@@ -287,7 +287,8 @@ impl fmt::Display for TranslateError {
 impl std::error::Error for TranslateError {}
 
 /// One translation source (TL-12). Adding a source does not change the UI/CLI.
-pub trait TranslationProvider {
+/// Providers run on a worker thread in the app, so they must be `Send + Sync`.
+pub trait TranslationProvider: Send + Sync {
     /// Stable identifier used in config, CLI and logs.
     fn id(&self) -> &'static str;
     /// True when text leaves the machine to a server (needs consent, TL-17).

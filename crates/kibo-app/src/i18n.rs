@@ -46,6 +46,12 @@ pub struct Strings {
     pub clipboard_tooltip: &'static str,
     pub clipboard_empty: &'static str,
     pub clipboard_watch_failed: &'static str,
+    pub translate_tooltip: &'static str,
+    pub translate_placeholder: &'static str,
+    pub translate_run: &'static str,
+    pub translate_working: &'static str,
+    pub translate_failed: &'static str,
+    pub translate_no_provider: &'static str,
 }
 
 pub fn strings(lang: Lang) -> Strings {
@@ -71,6 +77,12 @@ pub fn strings(lang: Lang) -> Strings {
             clipboard_tooltip: "سجل الحافظة",
             clipboard_empty: "لا يوجد نص في الحافظة بعد — انسخ نصًا ليظهر هنا",
             clipboard_watch_failed: "تعذرت مراقبة الحافظة",
+            translate_tooltip: "الترجمة عبر خدمة إنترنت مجانية",
+            translate_placeholder: "اكتب نصًا للترجمة ثم اضغط ⏎",
+            translate_run: "ترجم",
+            translate_working: "جارٍ الترجمة…",
+            translate_failed: "تعذرت الترجمة",
+            translate_no_provider: "لم يُضبط مزوّد ترجمة في الإعدادات",
         },
         Lang::En => Strings {
             app_title: "Kibo",
@@ -93,6 +105,12 @@ pub fn strings(lang: Lang) -> Strings {
             clipboard_tooltip: "Clipboard history",
             clipboard_empty: "No clipboard text yet — copy some text and it appears here",
             clipboard_watch_failed: "Clipboard watching failed",
+            translate_tooltip: "Translate with a free online service",
+            translate_placeholder: "Type text to translate, then press ⏎",
+            translate_run: "Translate",
+            translate_working: "Translating…",
+            translate_failed: "Translation failed",
+            translate_no_provider: "No translation provider is configured in the settings",
         },
     }
 }
@@ -118,6 +136,12 @@ mod tests {
             assert!(!s.clipboard_tooltip.is_empty());
             assert!(!s.clipboard_empty.is_empty());
             assert!(!s.clipboard_watch_failed.is_empty());
+            assert!(!s.translate_tooltip.is_empty());
+            assert!(!s.translate_placeholder.is_empty());
+            assert!(!s.translate_run.is_empty());
+            assert!(!s.translate_working.is_empty());
+            assert!(!s.translate_failed.is_empty());
+            assert!(!s.translate_no_provider.is_empty());
         }
     }
 }

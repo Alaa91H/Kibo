@@ -102,7 +102,7 @@ fn request_rebuild(state: &Rc<RefCell<KeyboardApp>>) {
 
 /// Type text into the focused app. Line breaks become Enter key events and tabs
 /// become spaces, because control characters are not sent as text.
-fn inject_text(injector: &mut Injector, text: &str) -> anyhow::Result<()> {
+pub(crate) fn inject_text(injector: &mut Injector, text: &str) -> anyhow::Result<()> {
     let normalized = text
         .replace("\r\n", "\n")
         .replace('\r', "\n")
@@ -119,6 +119,9 @@ fn inject_text(injector: &mut Injector, text: &str) -> anyhow::Result<()> {
 }
 
 fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
+    if crate::translator::handle_key(state, kind) {
+        return;
+    }
     match kind {
         KeyKind::Shift => {
             let latched = {
@@ -236,6 +239,7 @@ fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32) {
         ("mode", &st.mode_button),
         ("emoji", &st.emoji_button),
         ("clip", &st.clip_button),
+        ("tr", &st.translate_button),
         ("lang", &st.lang_button),
     ] {
         if let Some(bounds) = button.compute_bounds(window) {

@@ -89,7 +89,7 @@ impl Capabilities {
         lines.push((
             "translation",
             "partial",
-            "CLI only: LibreTranslate (self-hosted) or MyMemory; network providers need consent, no local engine or panel yet"
+            "online services only: LibreTranslate (custom server) or MyMemory; in-window panel + CLI; network providers need consent; no local engine by design"
                 .into(),
         ));
         for (name, detail) in [
@@ -213,6 +213,11 @@ mod tests {
             .find(|(name, _, _)| *name == "translation")
             .expect("translation line present");
         assert_eq!(translation.1, "partial");
+        assert!(
+            translation.2.contains("online services only"),
+            "{}",
+            translation.2
+        );
         assert!(
             translation.2.contains("no local engine"),
             "{}",

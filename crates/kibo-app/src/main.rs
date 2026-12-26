@@ -6,6 +6,7 @@ mod i18n;
 mod rows;
 mod specs;
 mod translate_cli;
+mod translator;
 mod ui;
 mod window;
 mod x11;

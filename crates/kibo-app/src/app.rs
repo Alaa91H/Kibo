@@ -19,6 +19,7 @@ use kibo_platform::tray::{TrayCommand, spawn as spawn_tray};
 
 use crate::i18n::{Lang, Strings, strings};
 pub use crate::specs::Page;
+use crate::translator::{self, TranslatorEvent};
 pub use crate::window::{hide_window, is_shown, show_window};
 use crate::{rows, ui, window, x11};
 
@@ -50,6 +51,12 @@ pub struct KeyboardApp {
     pub mode_button: Button,
     pub emoji_button: Button,
     pub clip_button: Button,
+    pub translate_button: Button,
+    pub translate_box: gtk::Box,
+    pub translate_target: Label,
+    pub translate_text: Label,
+    pub translate_run: Button,
+    pub translate_close: Button,
     pub lang_button: Button,
     pub hide_button: Button,
     pub status_label: Label,
@@ -75,6 +82,12 @@ pub struct KeyboardApp {
     pub clipboard_items: Vec<String>,
     pub clipboard_status: Option<String>,
     pub clipboard_rx: Receiver<ClipboardEvent>,
+    pub translator_open: bool,
+    pub translator_pending: bool,
+    pub translator_text: String,
+    pub translator_seq: u64,
+    pub translator_tx: mpsc::Sender<TranslatorEvent>,
+    pub translator_rx: Receiver<TranslatorEvent>,
     pub test_io: bool,
     pub tray_rx: Receiver<TrayCommand>,
 }
@@ -181,6 +194,7 @@ impl KeyboardApp {
         if let Some(backend) = clipboard_backend {
             clipboard::spawn(backend, clipboard_tx);
         }
+        let (translator_tx, translator_rx) = mpsc::channel();
 
         // On X11, remember which window had focus so it can be re-activated
         // after the keyboard maps with its no-focus hints (openbox focusNew
@@ -212,6 +226,12 @@ impl KeyboardApp {
             mode_button: shell.mode_button,
             emoji_button: shell.emoji_button,
             clip_button: shell.clip_button,
+            translate_button: shell.translate_button,
+            translate_box: shell.translate_box,
+            translate_target: shell.translate_target,
+            translate_text: shell.translate_text,
+            translate_run: shell.translate_run,
+            translate_close: shell.translate_close,
             lang_button: shell.lang_button,
             hide_button: shell.hide_button,
             status_label: shell.status_label,
@@ -237,6 +257,12 @@ impl KeyboardApp {
             clipboard_items: Vec::new(),
             clipboard_status: None,
             clipboard_rx,
+            translator_open: false,
+            translator_pending: false,
+            translator_text: String::new(),
+            translator_seq: 0,
+            translator_tx,
+            translator_rx,
             test_io,
             tray_rx,
         }));
@@ -297,6 +323,27 @@ impl KeyboardApp {
                 }
             });
         }
+        {
+            let st = Rc::clone(&state);
+            state
+                .borrow()
+                .translate_button
+                .connect_clicked(move |_| translator::toggle(&st));
+        }
+        {
+            let st = Rc::clone(&state);
+            state
+                .borrow()
+                .translate_run
+                .connect_clicked(move |_| translator::request(&st));
+        }
+        {
+            let st = Rc::clone(&state);
+            state
+                .borrow()
+                .translate_close
+                .connect_clicked(move |_| translator::close(&st));
+        }
         window::attach_drag(&state);
 
         if kind == BackendKind::X11Xtest {
@@ -317,6 +364,7 @@ impl KeyboardApp {
 
         window::spawn_tray_poller(&state, application);
         crate::clipboard::spawn_poller(&state);
+        translator::spawn_poller(&state);
         if test_io {
             window::spawn_stdin_poller(&state, application);
         }

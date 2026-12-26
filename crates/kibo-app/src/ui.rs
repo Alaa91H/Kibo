@@ -15,6 +15,12 @@ pub(crate) struct Shell {
     pub mode_button: Button,
     pub emoji_button: Button,
     pub clip_button: Button,
+    pub translate_button: Button,
+    pub translate_box: GtkBox,
+    pub translate_target: Label,
+    pub translate_text: Label,
+    pub translate_run: Button,
+    pub translate_close: Button,
     pub lang_button: Button,
     pub hide_button: Button,
     pub status_label: Label,
@@ -38,6 +44,10 @@ window.kibo-window { background-color: #14323d; }
 .kibo-chip:hover { background: #2a7389; }
 .kibo-chip-active { background: #e0a030; color: #14323d; }
 .kibo-status { color: #ffd27d; font-size: 12px; }
+.kibo-translate { background: #0e232b; border-radius: 8px; padding: 4px 8px; }
+.kibo-translate-target { color: #e0a030; font-weight: bold; font-size: 13px; }
+.kibo-translate-text { color: #e6f4f8; font-size: 14px; }
+.kibo-translate-empty { color: #7fa3ad; }
 .kibo-grip { background: #0e232b; border-radius: 6px; color: #9fc4ce; }
 "#;
 
@@ -101,6 +111,13 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     clip_button.set_tooltip_text(Some(strings.clipboard_tooltip));
     toolbar.append(&clip_button);
 
+    let translate_button = Button::with_label("🌐");
+    translate_button.set_focus_on_click(false);
+    translate_button.set_can_focus(false);
+    translate_button.add_css_class("kibo-chip");
+    translate_button.set_tooltip_text(Some(strings.translate_tooltip));
+    toolbar.append(&translate_button);
+
     let lang_button = Button::with_label("EN ⇄");
     lang_button.set_focus_on_click(false);
     lang_button.set_can_focus(false);
@@ -123,6 +140,34 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     status_label.set_visible(false);
     root.append(&status_label);
 
+    // Translation panel (hidden unless opened from the toolbar).
+    let translate_box = GtkBox::new(Orientation::Horizontal, 6);
+    translate_box.add_css_class("kibo-translate");
+    translate_box.set_visible(false);
+    let translate_target = Label::new(Some("→ EN"));
+    translate_target.add_css_class("kibo-translate-target");
+    translate_box.append(&translate_target);
+    let translate_text = Label::new(Some(strings.translate_placeholder));
+    translate_text.add_css_class("kibo-translate-text");
+    translate_text.add_css_class("kibo-translate-empty");
+    translate_text.set_hexpand(true);
+    translate_text.set_halign(Align::Start);
+    translate_text.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    translate_text.set_max_width_chars(40);
+    translate_box.append(&translate_text);
+    let translate_run = Button::with_label(strings.translate_run);
+    translate_run.set_focus_on_click(false);
+    translate_run.set_can_focus(false);
+    translate_run.add_css_class("kibo-chip");
+    translate_box.append(&translate_run);
+    let translate_close = Button::with_label("✕");
+    translate_close.set_focus_on_click(false);
+    translate_close.set_can_focus(false);
+    translate_close.add_css_class("kibo-chip");
+    translate_close.set_tooltip_text(Some(strings.hide_tooltip));
+    translate_box.append(&translate_close);
+    root.append(&translate_box);
+
     // Key rows, rebuilt from the active layout.
     let rows_box = GtkBox::new(Orientation::Vertical, 4);
     root.append(&rows_box);
@@ -144,6 +189,12 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
         mode_button,
         emoji_button,
         clip_button,
+        translate_button,
+        translate_box,
+        translate_target,
+        translate_text,
+        translate_run,
+        translate_close,
         lang_button,
         hide_button,
         status_label,
