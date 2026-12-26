@@ -95,7 +95,7 @@ impl Capabilities {
         lines.push((
             "writing aid",
             "partial",
-            "local word suggestions from a small built-in word list (English + Arabic); no autocorrect, grammar or personal dictionary yet"
+            "local word suggestions from a small built-in word list (English + Arabic) plus an optional personal dictionary; no autocorrect or grammar checking"
                 .into(),
         ));
         lines.push((

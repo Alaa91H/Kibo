@@ -18,11 +18,11 @@ Extends the keyboard with a navigation cluster, a personal dictionary for word s
 - **Personal dictionary** (`kibo dictionary`):
   - Local dictionary at `$XDG_DATA_HOME/kibo/dictionary.txt` (default `~/.local/share/kibo/dictionary.txt`), one word per line, sorted, owner-only permissions, atomic save.
   - Commands `list`, `add`, `remove`, `import`, `export`, `reset` and `path`. Only explicit commands change the file; nothing is learned from typed text.
-  - Validation and normalization: Latin or Arabic letters plus ASCII digits, apostrophe and hyphen; 2–40 characters; Latin stored lowercase; Arabic diacritics and tatweel removed; invalid imports are rejected before anything is written.
+  - Validation and normalization: ASCII Latin or Arabic letters only; 2–40 characters; Latin stored lowercase; Arabic diacritics and tatweel removed; invalid imports are rejected before anything is written.
   - Dictionary words are merged into the suggestion bar under the same prefix, ordering and de-duplication rules. The file is re-read on each refresh so CLI edits apply without restarting the app.
 - **Translation source picker**: the panel has a source button (`Auto →` or `XX →`) that opens the language page in source mode with an `Auto` key plus the 16 languages. The choice is saved in `config.json` and cancels an in-flight request like the target picker.
 - **Desktop integration and packaging**: `.desktop` entry (`io.github.alaa91h.Kibo.desktop`), scalable SVG icon, `scripts/install.sh` user installer (binary, desktop entry, icon), and release tarballs now include `share/applications/` and `share/icons/hicolor/scalable/apps/`.
-- **Tests**: workspace unit tests now 86 (kibo-core 48, kibo-platform 32, kibo-app 6); Sway end-to-end suite 148 checks; Xvfb + Openbox suite 101 checks; translation CLI suite 28 checks.
+- **Tests**: workspace unit tests now 86 (kibo-core 48, kibo-platform 32, kibo-app 6); Sway end-to-end suite 151 checks; Xvfb + Openbox suite 101 checks; translation CLI suite 28 checks.
 
 ### Changed
 

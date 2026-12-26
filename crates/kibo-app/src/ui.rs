@@ -160,6 +160,9 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     let translate_source = Button::with_label("Auto →");
     translate_source.set_focus_on_click(false);
     translate_source.set_can_focus(false);
+    // Fixed width: the label shows the detected language while typing, and a
+    // growing label must not shift the panel buttons beside it.
+    translate_source.set_size_request(132, -1);
     translate_source.add_css_class("kibo-translate-target");
     translate_source.set_tooltip_text(Some(strings.translate_source_tooltip));
     translate_box.append(&translate_source);

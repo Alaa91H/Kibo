@@ -25,7 +25,7 @@ All results are from WSL2 Ubuntu 24.04 on a Windows host (Sway 1.9 headless, wlr
 | Suite | Command | Result | Evidence |
 |---|---|---|---|
 | Formatting, Clippy, unit tests, debug build | `scripts/check-product.sh` | Pass; 86 unit tests (kibo-core 48, kibo-platform 32, kibo-app 6) | `target/test-logs/` after a local run; CI log on GitHub |
-| Sway end-to-end | `scripts/test-m1-sway.sh` | PASS=148 FAIL=0 | `target/test-logs/sway/m1-sway.log` |
+| Sway end-to-end | `scripts/test-m1-sway.sh` | PASS=151 FAIL=0 | `target/test-logs/sway/m1-sway.log` |
 | X11 end-to-end | `scripts/test-m1-x11.sh` | PASS=101 FAIL=0, no process aborts | `target/test-logs/x11/m1-x11.log` |
 | Translation CLI | `scripts/test-translate.sh` | PASS=28 FAIL=0, against a local mock server | `target/test-logs/translate/translate.log` |
 | Phase 0 spikes | `scripts/check-spikes.sh` | Pass (fmt, Clippy, unit tests for all spike crates) | local run |
@@ -86,7 +86,7 @@ Legend: **Verified (simulated)** — tested end to end in WSL2 with a headless c
 
 - **Translation**: only 16 languages, local script detection distinguishes Arabic from Latin only, no translation history, panel ignores late replies but does not kill the worker thread, no protection for sensitive fields, no rate-limit backoff.
 - **Word suggestions**: completions come only from small built-in lists plus the personal dictionary (not Hunspell); tracked word comes from Kibo key presses only, so text pasted or translated ends the word; injection-failure logging path and extending an accepted word have no end-to-end test (the failure path cannot be disabled easily in the harness).
-- **Personal dictionary**: plain text file (not encrypted), maximum 5000 words, Latin words stored lowercase, Arabic diacritics and tatweel removed; no in-app editor (CLI only).
+- **Personal dictionary**: plain text file (not encrypted), maximum 5000 words, ASCII Latin or Arabic letters only (no digits or punctuation), Latin words stored lowercase, Arabic diacritics and tatweel removed; no in-app editor (CLI only).
 - **Control keys**: key repeat is missing; the control row appears on the letters page only.
 - **Clipboard**: history is in memory only (lost on exit); text longer than 2000 characters and X11 `INCR` transfers are refused; no direct paste, images or files.
 - **Window**: X11 depends on window manager support for `WM_HINTS.input` and `_NET_WM_STATE_ABOVE`; the first X11 map takes focus once and Kibo restores the previous window; window height follows rows on Wayland bottom anchoring.

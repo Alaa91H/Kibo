@@ -184,7 +184,7 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
                 crate::translator::set_target(state, code);
             }
         }
-        KeyKind::LanguageAuto => crate::translator::set_source(state, "auto"),
+        KeyKind::LanguageAuto => crate::translator::set_source_auto(state),
         KeyKind::Control(key) => {
             let key = *key;
             let mut st = state.borrow_mut();

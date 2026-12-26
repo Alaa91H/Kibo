@@ -7,9 +7,20 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PREFIX="${PREFIX:-$HOME/.local}"
 BIN_SRC="${KIBO_BIN:-$ROOT/target/release/kibo}"
-if [ "${1:-}" = "--binary" ] && [ -n "${2:-}" ]; then
-  BIN_SRC="$2"
-fi
+case "${1:-}" in
+  "") ;;
+  --binary)
+    if [ -z "${2:-}" ] || [ "$#" -gt 2 ]; then
+      echo "install.sh: --binary needs exactly one path" >&2
+      exit 2
+    fi
+    BIN_SRC="$2"
+    ;;
+  *)
+    echo "usage: scripts/install.sh [--binary PATH]" >&2
+    exit 2
+    ;;
+esac
 if [ ! -x "$BIN_SRC" ]; then
   echo "install.sh: binary not found at $BIN_SRC (build with: cargo build --release -p kibo-app)" >&2
   exit 1

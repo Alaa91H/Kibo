@@ -74,10 +74,10 @@ cargo build -p kibo-app
 The release tarball contains the `kibo` binary, `README.md`, `CHANGELOG.md`, `LICENSE`, the desktop entry and the SVG icon. After a release build you can also install from the repository:
 
 ```bash
-scripts/install.sh --binary target/release/kibo
+bash scripts/install.sh --binary target/release/kibo
 ```
 
-This installs `kibo` to `$PREFIX/bin` (default `~/.local/bin`), the desktop entry to `$PREFIX/share/applications/io.github.alaa91h.Kibo.desktop` and the icon to `$PREFIX/share/icons/hicolor/scalable/apps/io.github.alaa91h.Kibo.svg`. Set `PREFIX` to another prefix if needed.
+This installs `kibo` to `$PREFIX/bin` (default `~/.local/bin`), the desktop entry to `$PREFIX/share/applications/io.github.alaa91h.Kibo.desktop` and the icon to `$PREFIX/share/icons/hicolor/scalable/apps/io.github.alaa91h.Kibo.svg`. Set `PREFIX` to another prefix if needed. From a release tarball, copy `kibo` into `~/.local/bin` and the contents of its `share/` directory into `~/.local/share/`.
 
 ### Commands
 
@@ -127,7 +127,7 @@ kibo dictionary reset
 kibo dictionary path
 ```
 
-- Words may use Latin or Arabic letters plus ASCII digits, apostrophe and hyphen, and must be 2–40 characters. Latin words are stored lowercase; Arabic diacritics and tatweel are removed; imports validate every line before changing anything.
+- Words may use ASCII Latin or Arabic letters only and must be 2–40 characters, which keeps every stored word reachable by the suggestion prefix rules. Latin words are stored lowercase; Arabic diacritics and tatweel are removed; imports validate every line before changing anything.
 - Personal words are merged with the built-in lists under the same matching, ordering and duplicate rules (prefix of at least 2 characters, up to 3 suggestions, longest first).
 - The file is re-read on each suggestion refresh, so changes made with the CLI apply without restarting the app. Only explicit commands change the dictionary; Kibo never learns from typed text.
 

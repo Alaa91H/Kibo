@@ -59,7 +59,8 @@ Short record of completed development sessions. Dates use the project time zone 
 - Added `suggestions_with` / `WordTracker::suggestions_with` and merged the personal dictionary into the suggestion bar, re-reading the file on each refresh.
 - Added the translation panel source picker (`Auto →` / `XX →`), a source-mode language page with an `Auto` key, persistence of `translation.source` and cancellation on source changes.
 - Added desktop entry, SVG icon, `scripts/install.sh` and release tarball share files.
-- Verified: `scripts/check-product.sh` passed (fmt, Clippy, 86 unit tests: kibo-core 48, kibo-platform 32, kibo-app 6); Sway suite PASS=148 FAIL=0; X11 suite PASS=101 FAIL=0; translation CLI PASS=28 FAIL=0; spikes check passed; install script and desktop/icon file validation passed.
+- Verified: `scripts/check-product.sh` passed (fmt, Clippy, 86 unit tests: kibo-core 48, kibo-platform 32, kibo-app 6); Sway suite PASS=151 FAIL=0; X11 suite PASS=101 FAIL=0; translation CLI PASS=28 FAIL=0; spikes check passed; install script and desktop/icon file validation passed.
+- Follow-up fixes from review: keyboard validation now accepts only ASCII Latin or Arabic letters so every stored word is reachable by the suggestion matcher; the source button shows the locally detected language while typing; the `doctor` writing-aid line was updated; install script executable bit and argument checks fixed; Sway suite verifies a request sent with the picked explicit source.
 
 ### Hardening and release preparation
 

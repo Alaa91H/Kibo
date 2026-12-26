@@ -2,17 +2,19 @@
 //!
 //! Words are stored one per line in `$XDG_DATA_HOME/kibo/dictionary.txt`.
 //! Only explicit user actions change the file (`kibo dictionary ...`).
-//! Input is validated before saving, Latin words are stored lowercase and
-//! Arabic diacritics and tatweel are removed so completion matching stays
-//! consistent with the word tracker.
+//! Input is validated before saving: only ASCII Latin or Arabic letters are
+//! accepted, Latin words are stored lowercase and Arabic diacritics and
+//! tatweel are removed so completion matching stays consistent with the word
+//! tracker.
 
 use std::collections::BTreeSet;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
 
 use crate::suggest::{MAX_WORD_CHARS, is_arabic_mark};
-use crate::translate::{is_arabic_letter, is_latin_letter};
+use crate::translate::is_arabic_letter;
 
 /// Shortest word accepted by the personal dictionary.
 pub const MIN_WORD_CHARS: usize = 2;
@@ -20,9 +22,9 @@ pub const MIN_WORD_CHARS: usize = 2;
 pub const MAX_WORDS: usize = 5000;
 
 /// Normalize and validate one dictionary word: trim, drop Arabic diacritics
-/// and tatweel, lowercase Latin letters. Only Arabic or Latin letters plus
-/// ASCII digits, apostrophe and hyphen are accepted, and the word must contain
-/// at least one letter.
+/// and tatweel, lowercase ASCII Latin letters. Only ASCII Latin (`a-z`, `A-Z`)
+/// or Arabic letters are accepted so every accepted word can be matched by
+/// the suggestion prefix rules.
 pub fn normalize_word(input: &str) -> Result<String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
@@ -33,9 +35,9 @@ pub fn normalize_word(input: &str) -> Result<String> {
         if is_arabic_mark(ch) {
             continue;
         }
-        if is_latin_letter(ch) {
-            out.extend(ch.to_lowercase());
-        } else if is_arabic_letter(ch) || ch.is_ascii_digit() || ch == '\'' || ch == '-' {
+        if ch.is_ascii_alphabetic() {
+            out.push(ch.to_ascii_lowercase());
+        } else if is_arabic_letter(ch) && ch.is_alphabetic() {
             out.push(ch);
         } else {
             bail!("word '{trimmed}' contains unsupported character '{ch}'");
@@ -47,9 +49,6 @@ pub fn normalize_word(input: &str) -> Result<String> {
     }
     if count > MAX_WORD_CHARS {
         bail!("word '{trimmed}' is too long (maximum {MAX_WORD_CHARS} characters)");
-    }
-    if !out.chars().any(|ch| ch.is_alphabetic()) {
-        bail!("word '{trimmed}' has no letters");
     }
     Ok(out)
 }
@@ -75,23 +74,6 @@ pub struct Dictionary {
 }
 
 impl Dictionary {
-    /// Build from arbitrary words; invalid words are an error.
-    pub fn from_words<I>(words: I) -> Result<Self>
-    where
-        I: IntoIterator<Item = String>,
-    {
-        let mut set = BTreeSet::new();
-        for word in words {
-            set.insert(normalize_word(&word)?);
-            if set.len() > MAX_WORDS {
-                bail!("dictionary is limited to {MAX_WORDS} words");
-            }
-        }
-        Ok(Self {
-            words: set.into_iter().collect(),
-        })
-    }
-
     /// Parse a dictionary file: one word per line, blank lines and lines
     /// starting with `#` are ignored. Any invalid line rejects the whole file.
     pub fn from_text(text: &str) -> Result<Self> {
@@ -122,28 +104,33 @@ impl Dictionary {
     }
 
     /// Save atomically (temporary file then rename). On Unix the file is
-    /// restricted to the owner.
+    /// created with owner-only permissions (0600).
     pub fn save(&self, path: &Path) -> Result<()> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("create dictionary directory {}", parent.display()))?;
         }
-        let mut text = self.to_text();
-        if text.is_empty() {
-            text = String::new();
-        }
         let tmp = path.with_extension("txt.tmp");
-        std::fs::write(&tmp, text).with_context(|| format!("write {}", tmp.display()))?;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
         }
-        if let Err(err) = std::fs::rename(&tmp, path) {
+        let result = (|| -> Result<()> {
+            let mut file = options
+                .open(&tmp)
+                .with_context(|| format!("create {}", tmp.display()))?;
+            file.write_all(self.to_text().as_bytes())
+                .with_context(|| format!("write {}", tmp.display()))?;
+            std::fs::rename(&tmp, path).with_context(|| format!("replace {}", path.display()))?;
+            Ok(())
+        })();
+        if result.is_err() {
             let _ = std::fs::remove_file(&tmp);
-            return Err(err).with_context(|| format!("replace {}", path.display()));
         }
-        Ok(())
+        result
     }
 
     /// Serialized form: sorted words, one per line (empty when no words).
@@ -196,20 +183,20 @@ impl Dictionary {
         }
     }
 
-    /// Merge words from `text`. All lines are validated before anything is
-    /// added; returns the number of new words.
+    /// Merge words from `text`. All lines are validated and the word limit is
+    /// checked before `self` changes; returns the number of new words.
     pub fn import(&mut self, text: &str) -> Result<usize> {
         let incoming = Self::from_text(text)?;
-        let mut added = 0;
+        let mut merged: BTreeSet<String> = self.words.iter().cloned().collect();
+        let before = merged.len();
         for word in incoming.words {
-            if let Err(index) = self.words.binary_search(&word) {
-                if self.words.len() >= MAX_WORDS {
-                    bail!("dictionary is limited to {MAX_WORDS} words");
-                }
-                self.words.insert(index, word);
-                added += 1;
-            }
+            merged.insert(word);
         }
+        if merged.len() > MAX_WORDS {
+            bail!("dictionary is limited to {MAX_WORDS} words");
+        }
+        let added = merged.len() - before;
+        self.words = merged.into_iter().collect();
         Ok(added)
     }
 
@@ -237,17 +224,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn normalize_accepts_latin_arabic_digits_and_normalizes() {
+    fn normalize_accepts_only_matchable_letters() {
         assert_eq!(normalize_word("  Kibology ").unwrap(), "kibology");
-        assert_eq!(normalize_word("O'Brien-2").unwrap(), "o'brien-2");
         assert_eq!(normalize_word("مَرحبا").unwrap(), "مرحبا");
         assert_eq!(normalize_word("مــرحبا").unwrap(), "مرحبا");
         assert!(normalize_word("k").is_err());
         assert!(normalize_word("two words").is_err());
         assert!(normalize_word("😀").is_err());
         assert!(normalize_word("Привет").is_err());
-        assert!(normalize_word("--").is_err());
         assert!(normalize_word("").is_err());
+        // Words the suggestion matcher could never reach are rejected:
+        // accented Latin, digits, apostrophe and hyphen.
+        assert!(normalize_word("über").is_err());
+        assert!(normalize_word("café").is_err());
+        assert!(normalize_word("O'Brien").is_err());
+        assert!(normalize_word("covid19").is_err());
+        assert!(normalize_word("well-known").is_err());
     }
 
     #[test]
@@ -287,7 +279,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("kibo-dict-test-{}", std::process::id()));
         let path = dir.join("dictionary.txt");
         let _ = std::fs::remove_file(&path);
-        assert!(Dictionary::load(&path).unwrap().is_empty());
+        assert_eq!(Dictionary::load(&path).unwrap().len(), 0);
         let mut dict = Dictionary::default();
         dict.add("Kibology").unwrap();
         dict.add("مرحبا").unwrap();

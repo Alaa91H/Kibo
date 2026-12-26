@@ -471,7 +471,9 @@ TXT_D=$(field_get text)
 for LAB in k i b; do click_label "$LAB"; sleep 0.12; done
 click_button sugg0
 if wait_field "${TXT_D}kiboword"; then pass "A personal dictionary word 'kiboword' completed from prefix 'kib'"; else fail "A personal dictionary suggestion failed: got \"$(field_get text)\" expected \"${TXT_D}kiboword\""; fi
-grep -q '^KIBO suggest accept word="kiboword" chars=5 inserted=true' "$RT/kibo.log" && pass "A personal dictionary accept logged (word=kiboword, 5 chars inserted)" || fail "A no personal dictionary accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
+DICT_OK=0
+for _ in $(seq 1 25); do grep -q '^KIBO suggest accept word="kiboword" chars=5 inserted=true' "$RT/kibo.log" && { DICT_OK=1; break; }; sleep 0.1; done
+[ "$DICT_OK" = "1" ] && pass "A personal dictionary accept logged (word=kiboword, 5 chars inserted)" || fail "A no personal dictionary accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
 
 echo "--- A: translation target picker, persistence and swap ---"
 TXT2=$(field_get text)
@@ -511,6 +513,20 @@ assert t["source"]=="es" and t["target"]=="fr", t
 PY
 then pass "A explicit source is persisted (source=es, target=fr)"; else fail "A config.json after source pick: $(cat "$RT/config/kibo/config.json")"; fi
 META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+# The picked explicit source must be sent to the provider (TL-09).
+click_button tr_run
+for _ in $(seq 1 80); do grep -q '^KIBO translate provider=libretranslate source=es target=fr chars=13 inserted=true' "$RT/kibo.log" && break; sleep 0.1; done
+grep -q '^KIBO translate provider=libretranslate source=es target=fr chars=13 inserted=true' "$RT/kibo.log" && pass "A explicit source pick sends source=es target=fr for the buffer" || fail "A explicit source request missing: $(grep '^KIBO translate' "$RT/kibo.log" | tail -3)"
+if python3 - "$RT/tr_requests.jsonl" <<'PY'
+import json,sys
+lines=[json.loads(l) for l in open(sys.argv[1],encoding="utf-8") if l.strip()]
+body=lines[-1]["body"]
+assert body=={"q":"slo","source":"es","target":"fr","format":"text"}, body
+PY
+then pass "A translation request carried the picked explicit source (q=slo, source=es, target=fr)"; else fail "A explicit source request unexpected: $(tail -1 "$RT/tr_requests.jsonl" 2>/dev/null)"; fi
+EXP_SRC="${TXT2}EN<slo>|fr|es"
+if wait_field "$EXP_SRC"; then pass "A explicit-source result was typed into the focused app"; else fail "A explicit-source insertion: got \"$(field_get text)\" expected \"$EXP_SRC\""; fi
+TXT2=$(field_get text)
 # Choose Auto again so the following swap test sees the same auto source.
 click_button tr_source
 N=$(wait_keys "$N") || fail "A no geometry block after source button (Auto)"
@@ -524,8 +540,7 @@ assert t["source"]=="auto" and t["target"]=="fr", t
 PY
 then pass "A Auto source is persisted (source=auto, target=fr)"; else fail "A config.json after Auto pick: $(cat "$RT/config/kibo/config.json")"; fi
 META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
-# Buffer still holds 'slo' from the cancelled request: clear it, then type hello.
-for _ in 1 2 3; do click_label "⌫"; sleep 0.12; done
+# The successful explicit-source request cleared the buffer: type hello.
 for LAB in h e l l o; do click_label "$LAB"; sleep 0.12; done
 click_button tr_swap
 grep -q '^KIBO translate swap source=fr target=en saved=true' "$RT/kibo.log" && pass "A swap uses the typed text language: source=fr (old target), target=en (detected)" || fail "A swap log: $(grep '^KIBO translate swap' "$RT/kibo.log" | tail -2)"
