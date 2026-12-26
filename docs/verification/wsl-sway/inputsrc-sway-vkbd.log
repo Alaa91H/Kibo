@@ -1,0 +1,23 @@
+=== Kibo Phase 0: S5 input source on Sway IPC (headless + virtual keyboard device) ===
+date: 2026-12-26T11:28:32Z
+kernel: Linux 6.18.58.1-microsoft-standard-WSL2
+sway: sway version 1.9
+keyboard device: 0:0:wlr_virtual_keyboard_v1
+--- read (initial) ---
+adapter=sway sock="/tmp/kibo-rt-s5.4V4IdD/sway-ipc.1000.5354.sock" sway_version="1.9"
+status=supported keyboards=1
+keyboard identifier="0:0:wlr_virtual_keyboard_v1" name="wlr_virtual_keyboard_v1" active_layout="English (US)" active_index=0 layouts="English (US)|Arabic"
+PASS S5 sway read: layouts English (US)|Arabic, active English (US)
+--- switch next ---
+status=switched identifier="0:0:wlr_virtual_keyboard_v1" command="input \"0:0:wlr_virtual_keyboard_v1\" xkb_switch_layout next" before=0 after=1 changed=true active_layout="Arabic" configured_layouts="English (US)|Arabic"
+PASS S5 sway switch: group 0 -> 1 (Arabic)
+PASS S5 system state confirms active layout Arabic
+--- watch external change ---
+watch output:
+status=watching adapter=sway seconds=6
+event change=xkb_layout identifier="0:0:wlr_virtual_keyboard_v1" active_layout="English (US)" active_index=0 layouts="English (US)|Arabic"
+event change=xkb_layout identifier="0:0:wlr_virtual_keyboard_v1" active_layout="Arabic" active_index=1 layouts="English (US)|Arabic"
+status=watch-finished adapter=sway
+PASS S5 sway watch: external layout changes observed as events
+active layout after external switches: Arabic
+=== RESULT: PASS=4 FAIL=0 ===

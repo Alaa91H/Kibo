@@ -1,0 +1,31 @@
+# S8 tray spike self-test — 2026-12-26T10:17:26Z
+# env: Linux 6.18.58.1-microsoft-standard-WSL2 | Ubuntu 24.04.5 LTS | dbus-daemon Bus | ksni 0.4.0 | zbus 6
+# note: the watcher in this test is a MOCK host served in-process, not a real desktop panel.
+# command: dbus-run-session -- /home/dev/kibo-target-sni/debug/kibo-sni --self-test
+S8 self-test: ksni StatusNotifierItem against a MOCK StatusNotifierWatcher (not a real panel)
+PASS (d1) --check without watcher: tray: unsupported (no StatusNotifierWatcher)
+PASS (d2) normal run without watcher reports unsupported and exits cleanly: tray: unsupported (no StatusNotifierWatcher)
+mock-watcher: owned org.kde.StatusNotifierWatcher (mock host, not a real panel)
+tray: registered (StatusNotifierItem via ksni; mock data; AR/EN/DE/ZH sources are simulated)
+PASS (a) registration visible in watcher: RegisteredStatusNotifierItems[0] = org.kde.StatusNotifierItem-1967-1 (item path /StatusNotifierItem; watcher is a mock)
+PASS (b1) Title property: Title = "Kibo — العربية (ara)"
+PASS (b2) IconName/IconPixmap properties: IconName = "input-keyboard-symbolic", IconPixmap = 22x22 ARGB32 from a 5x7 bitmap font
+PASS (b3) ToolTip property: ToolTip = "Kibo — العربية (ara) | لوحة مفاتيح ذكية · التخطيط: ara · محرك الإدخال: —"
+PASS (b4) Menu property + dbusmenu object: Menu = Some("/MenuBar"), /MenuBar implements com.canonical.dbusmenu with GetLayout
+event kind=activate visible=false
+PASS (c) simulated host click (Activate): action logged = true, Title before = "Kibo — العربية (ara)", after = Some("Kibo — العربية (ara) · مخفي")
+PASS (d3) watcher gone after child exit: tray: unsupported (no StatusNotifierWatcher)
+event kind=unavailable reason=no StatusNotifierWatcher is available
+tray: registered (StatusNotifierItem via ksni; mock data; AR/EN/DE/ZH sources are simulated)
+PASS (e1) --wait tray stays alive without a watcher: alive = true, unavailable event logged = true
+mock-watcher: owned org.kde.StatusNotifierWatcher (mock host, not a real panel)
+event kind=available 
+tray: registered (StatusNotifierItem via ksni; mock data; AR/EN/DE/ZH sources are simulated)
+PASS (e2) late watcher: waiting tray registers when a watcher appears: item for pid 1974 present in RegisteredStatusNotifierItems = true
+event kind=unavailable reason=no StatusNotifierWatcher is available
+mock-watcher: owned org.kde.StatusNotifierWatcher (mock host, not a real panel)
+event kind=available 
+tray: registered (StatusNotifierItem via ksni; mock data; AR/EN/DE/ZH sources are simulated)
+PASS (e3) watcher restart: tray re-registers automatically (ksni backoff): item for pid 1974 re-registered = true
+S8 self-test: PASS (mock watcher; not a real panel) - 12 passed, 0 failed
+# exit code: 0

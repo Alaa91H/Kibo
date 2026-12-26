@@ -1,0 +1,67 @@
+=== Kibo Phase 0: capability probe on Xvfb + openbox ===
+date: 2026-12-26T11:49:59Z
+--- text ---
+Kibo Phase 0 probe · x11 · unknown desktop
+env: XDG_SESSION_TYPE=(unset) WAYLAND_DISPLAY=(unset) DISPLAY=127.0.0.1:91 SWAYSOCK=false HYPRLAND=false
+x11: XTEST=true XFIXES=true XKEYBOARD=true screen=1280x800
+bus: connected=true tray=no-watcher remote-desktop-portal=absent clipboard-portal=absent
+
+key injection ..... supported   (XTest)
+no focus steal .... partial     (X11 WM hints (WM_HINTS.input=False, no WM_TAKE_FOCUS, _NET_WM_STATE_ABOVE); depends on the window manager)
+clipboard watch ... supported   (XFixes)
+input source ...... supported   (X11 XKB groups)
+tray .............. unsupported (no StatusNotifierWatcher)
+--- json ---
+{
+  "session": "x11",
+  "session_type_env": null,
+  "wayland_display": null,
+  "display": "127.0.0.1:91",
+  "desktop": null,
+  "sway_ipc": false,
+  "hyprland_ipc": false,
+  "wayland_globals": [],
+  "wayland": null,
+  "wayland_error": null,
+  "x11": {
+    "xtest": true,
+    "xfixes": true,
+    "xkb": true,
+    "screen": "1280x800"
+  },
+  "x11_error": null,
+  "bus": {
+    "connected": true,
+    "error": null,
+    "tray": "no-watcher",
+    "remote_desktop_version": null,
+    "clipboard_portal_version": null
+  },
+  "capabilities": [
+    {
+      "id": "key injection",
+      "status": "supported",
+      "detail": "XTest"
+    },
+    {
+      "id": "no focus steal",
+      "status": "partial",
+      "detail": "X11 WM hints (WM_HINTS.input=False, no WM_TAKE_FOCUS, _NET_WM_STATE_ABOVE); depends on the window manager"
+    },
+    {
+      "id": "clipboard watch",
+      "status": "supported",
+      "detail": "XFixes"
+    },
+    {
+      "id": "input source",
+      "status": "supported",
+      "detail": "X11 XKB groups"
+    },
+    {
+      "id": "tray",
+      "status": "unsupported",
+      "detail": "no StatusNotifierWatcher"
+    }
+  ]
+}

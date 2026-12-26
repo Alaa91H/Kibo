@@ -1,0 +1,60 @@
+=== Kibo Phase 0: wlroots injection spike (S1/S2/S3) ===
+date: 2026-12-26T11:59:31Z
+kernel: Linux 6.18.58.1-microsoft-standard-WSL2
+sway: sway version 1.9
+wlroots: 0.17.1-2.1build1
+gtk: 4.14.5
+xkbcommon: 1.6.0
+wayland_display=wayland-1 SWAYSOCK=/tmp/kibo-rt-wlroots.dnEeGz/sway-ipc.1000.18030.sock
+sway_version: {   "human_readable": "1.9",   "variant": "sway",   "major": 1,   "minor": 9,   "patch": 0,   "loaded_config_file_name": "\/tmp\/kibo-rt-wlroots.dnEeGz\/sway.conf" } 
+globals:
+interface: 'zwlr_layer_shell_v1'
+interface: 'zwlr_data_control_manager_v1'
+interface: 'zwp_virtual_keyboard_manager_v1'
+interface: 'wl_seat'
+sway_commands_with_cursor: 
+serve: serve ready backend=vkbd
+seats_after_vkbd: [   {     "name": "seat0",     "capabilities": 2,     "focus": 4,     "devices": [       {         "identifier": "0:0:wlr_virtual_keyboard_v1",         "name": "wlr_virtual_keyboard_v1",         "vendor": 0,         "product": 0,         "type": "keyboard",         "repeat_delay": 600,         "repeat_rate": 25,         "xkb_layout_names": [           "English (US)"         ],         "xkb_active_layout_index": 0,         "xkb_active_layout_name": "English (US)"       }     ]   } ] 
+S2 strings from PROMPT.md: ar=مرحباً emoji=👩🏽‍💻 ss=ß
+--- S1: 20 x 'a' on layout us, focus must not move ---
+dbus-daemon[18012]: [session uid=1000 pid=18012] Activating service name='org.a11y.Bus' requested by ':1.0' (uid=1000 pid=18073 comm="python3 /mnt/c/Users/alahu/Desktop/Kibo/spikes/har" label="kernel")
+dbus-daemon[18012]: [session uid=1000 pid=18012] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[18091]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1000 pid=18073 comm="python3 /mnt/c/Users/alahu/Desktop/Kibo/spikes/har" label="kernel")
+dbus-daemon[18091]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+field_started {"text": "", "active": true, "focus_cycles": 1, "pid": 18073}
+PASS S1 field focused before injection
+PASS S1 20 commands acknowledged
+PASS S1 20x a text="aaaaaaaaaaaaaaaaaaaa"
+S1 field state: {"text": "aaaaaaaaaaaaaaaaaaaa", "active": true, "focus_cycles": 1, "pid": 18073}
+PASS S1 focus stayed in field (active=true, focus_cycles=1)
+--- S2: unicode text with layout us, clipboard untouched ---
+field_started {"text": "", "active": true, "focus_cycles": 1, "pid": 18258}
+serve ok 21 text chars=13 codepoints=U+0645,U+0631,U+062D,U+0628,U+0627,U+064B,U+0020,U+1F469,U+1F3FD,U+200D,U+1F4BB,U+0020,U+00DF
+PASS S2 unicode outside us layout text="مرحباً 👩🏽‍💻 ß"
+S2 codepoints sent:     U+0645 U+0631 U+062D U+0628 U+0627 U+064B U+0020 U+1F469 U+1F3FD U+200D U+1F4BB U+0020 U+00DF
+S2 codepoints received: U+0645 U+0631 U+062D U+0628 U+0627 U+064B U+0020 U+1F469 U+1F3FD U+200D U+1F4BB U+0020 U+00DF
+PASS S2 clipboard unchanged
+PASS S2 field still active
+--- S3: Arabic layout key lam-alef ---
+info layout=ara keysym=UFEFB raw=0x100fefb xkb_keycode=56 evdev=48 produced_text=Some("لا") codepoints=U+0644,U+0627
+field_started {"text": "", "active": true, "focus_cycles": 1, "pid": 18325}
+serve ok 22 raw raw=0x100fefb
+S3 raw layout key delivered: "ﻻ" codepoints: U+FEFB
+field_started {"text": "", "active": true, "focus_cycles": 1, "pid": 18370}
+serve ok 23 key raw=0x100fefb produced="لا" codepoints=U+0644,U+0627
+PASS S3 lam-alef as U+0644 U+0627 text="لا"
+S3 resolved codepoints: U+0644 U+0627
+FINDING raw ara layout lam-alef key inserts U+FEFB (presentation form); Kibo must resolve it to U+0644 U+0627
+--- S3b: Arabic diacritics (harakat) attach correctly ---
+field_started {"text": "", "active": true, "focus_cycles": 1, "pid": 18414}
+serve ok 24 text chars=9 codepoints=U+0645,U+064E,U+0631,U+0652,U+062D,U+064E,U+0628,U+064B,U+0627
+PASS S3 diacritics text text="مَرْحَبًا"
+S3b codepoints: U+0645 U+064E U+0631 U+0652 U+062D U+064E U+0628 U+064B U+0627
+--- S3c: layout shift level (Arabic_fathatan) through modifiers ---
+field_started {"text": "", "active": true, "focus_cycles": 1, "pid": 18464}
+serve ok 25 raw raw=0x5eb
+PASS S3c Arabic_fathatan text="ً"
+S3c codepoints: U+064B
+=== RESULT: PASS=10 FAIL=0 ===
+RC=0
