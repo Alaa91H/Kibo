@@ -57,19 +57,19 @@ cargo build -p kibo-app
 
 ### الترجمة (M2ج + M2د)
 
-الترجمة عبر **خدمات مجانية على الإنترنت فقط** (MyMemory أو خادم LibreTranslate بعنوان يضبطه المستخدم)، بلا مفتاح API وبلا محرك محلي (قرار المستخدم، انظر ADR-0007 وADR-0008).
+الترجمة عبر **خدمات مجانية على الإنترنت فقط** (MyMemory افتراضيًا، أو خادم LibreTranslate بعنوان يضبطه المستخدم)، بلا مفتاح API وبلا محرك محلي (قرار المستخدم، انظر ADR-0007 وADR-0008). المزوّد الافتراضي `mymemory` لكنه **لا يرسل شيئًا قبل موافقتك**: أضف `translation.network_consent=true` في الإعدادات (موافقة دائمة) أو مرّر `--allow-network` (للاستدعاء الحالي)؛ بدونها يعرض CLI/اللوحة رسالة الموافقة. `"provider": null` يعطّل الترجمة برسالة واضحة.
 
-**لوحة الترجمة في النافذة**: زر `🌐` يفتح لوحة فيها لغة الهدف ونص ومفتاحا «ترجم» و`✕`. أثناء فتح اللوحة تُكتب النقرات في اللوحة لا في التطبيق؛ `⏎` أو «ترجم» يرسل النص للخدمة المضبوطة (في خيط خلفي) ثم يُكتب النص النظيف في التطبيق المركّز بلا ضغط Enter وبلا لمس الحافظة. تحتاج اللوحة `translation.network_consent=true` في الإعدادات، وتعرض رسالة واضحة عند أي خطأ. اللغة الهدف من `translation.target`، ولا يوجد بعد اختيار لغة أو تبديل أو معاينة/تراجع.
+**لوحة الترجمة في النافذة**: زر `🌐` يفتح لوحة فيها لغة الهدف ونص ومفتاحا «ترجم» و`✕`. أثناء فتح اللوحة تُكتب النقرات في اللوحة لا في التطبيق؛ `⏎` أو «ترجم» يرسل النص للخدمة المضبوطة (في خيط خلفي) ثم يُكتب النص النظيف في التطبيق المركّز بلا ضغط Enter وبلا لمس الحافظة. تحتاج اللوحة `translation.network_consent=true` في الإعدادات، وتعرض رسالة واضحة عند أي خطأ. تعديل النص أثناء طلب جارٍ يلغي الطلب، وإغلاق اللوحة يُهمل أي رد متأخر. اللغة الهدف من `translation.target`، ولا يوجد بعد اختيار لغة أو تبديل أو معاينة/تراجع.
 
 **سطر الأوامر**:
 
 ```bash
-# خادم LibreTranslate ذاتي الاستضافة (HTTP مسموح فقط لـ localhost؛ البعيد HTTPS فقط)
-kibo translate --provider libretranslate --url http://127.0.0.1:5000 --allow-network --to en "مرحبا بالعالم"
-# MyMemory (شبكي، بلا مفتاح؛ يقسّم النص تلقائيًا إلى مقاطع ≤ 450 بايت)
-kibo translate --provider mymemory --allow-network --to ar "Hello world"
+# الخدمة المجانية الافتراضية MyMemory (بلا مفتاح؛ تقسيم تلقائي ≤ 450 بايت؛ تحتاج موافقة صريحة)
+kibo translate --allow-network --to ar "Hello world"
+# خادم LibreTranslate بعنوان تحدده (HTTPS للبعيد؛ HTTP مسموح فقط لـ localhost)
+kibo translate --provider libretranslate --url https://translate.example --allow-network --to en "مرحبا بالعالم"
 # النص من stdin، وخرج JSON بالمصدر والهدف والمزوّد
-printf 'نص من لوحة' | kibo translate --provider libretranslate --url http://127.0.0.1:5000 --allow-network --to en --json
+printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network --to en --json
 ```
 
 - المصدر `auto` يكتشف العربية مقابل اللاتينية محليًا فقط؛ أي نص آخر يحتاج `--from`.
@@ -90,8 +90,8 @@ printf 'نص من لوحة' | kibo translate --provider libretranslate --url htt
     "layout_override": null
   },
   "translation": {
-    "provider": "libretranslate",
-    "libretranslate_url": "http://127.0.0.1:5000",
+    "provider": "mymemory",
+    "libretranslate_url": null,
     "source": "auto",
     "target": "en",
     "network_consent": false
@@ -102,14 +102,14 @@ printf 'نص من لوحة' | kibo translate --provider libretranslate --url htt
 - `side_margin` / `bottom_margin`: الموضع الابتدائي (على Wayland هامش layer-shell؛ على X11 موضع البداية).
 - `always_on_top`: يُطبَّق على X11 (`_NET_WM_STATE_ABOVE`)؛ على Wayland النافذة في الطبقة `top` دائمًا.
 - `layout_override`: اسم XKB مثبّت بدل تخطيط النظام (مثل `"ara"`).
-- `translation`: إعدادات `kibo translate` — `provider` (`libretranslate` أو `mymemory`) و`libretranslate_url` و`source` (`auto` أو رمز لغة) و`target` و`network_consent` (موافقة دائمة لمزوّدات الشبكة، الافتراضي `false`).
+- `translation`: إعدادات الترجمة (CLI واللوحة) — `provider` (`mymemory` افتراضيًا أو `libretranslate`، و`null` للتعطيل) و`libretranslate_url` و`source` (`auto` أو رمز لغة) و`target` و`network_consent` (موافقة دائمة لمزوّدات الشبكة، الافتراضي `false`).
 
 ### الاختبارات التكاملية (WSL مع Sway/grim/xdotool/Xvfb/openbox)
 
 ```bash
-bash scripts/test-m1-sway.sh   # Sway headless: 90 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
+bash scripts/test-m1-sway.sh   # Sway headless: 99 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
 bash scripts/test-m1-x11.sh    # Xvfb+openbox: 82 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
-bash scripts/test-translate.sh # CLI الترجمة مع خادم وهمي محلي: 26 تأكيدًا، السجل docs/verification/translate/translate.log
+bash scripts/test-translate.sh # CLI الترجمة مع خادم وهمي محلي: 28 تأكيدًا، السجل docs/verification/translate/translate.log
 ```
 
 ## الدعم حسب البيئة (M1)

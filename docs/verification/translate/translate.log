@@ -1,7 +1,10 @@
-=== kibo translate CLI test (2026-12-26T14:39:51Z) ===
---- no provider configured ---
-PASS no provider configured -> clear error naming --provider options
-PASS no request sent without a configured provider
+=== kibo translate CLI test (2026-12-26T14:44:21Z) ===
+--- default provider: free online service MyMemory, consent required ---
+PASS default provider is MyMemory (free online service) and asks for consent first
+PASS default provider sends no request before consent
+--- no provider configured (provider=null) ---
+PASS provider=null -> clear error naming --provider options
+PASS no request sent without a provider
 PASS missing provider fails at once without waiting for stdin
 --- network consent (TL-17) ---
 PASS network provider refuses without consent and names --allow-network
@@ -35,4 +38,4 @@ PASS --json prints text, source, target and provider
 PASS config.json selects provider, URL, target and persistent consent
 --- doctor reports translation honestly ---
 PASS doctor shows translation partial: CLI server providers, no local engine or panel
-=== RESULT: PASS=26 FAIL=0 ===
+=== RESULT: PASS=28 FAIL=0 ===

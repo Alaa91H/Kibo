@@ -38,13 +38,13 @@ echo "sway: $(sway --version 2>&1 | head -1)"
 echo "gtk: $(pkg-config --modversion gtk4)"
 
 # ---------- CLI: translate stays honest (no GUI needed) ----------
-echo "--- CLI: translate without a configured provider stays honest ---"
+echo "--- CLI: default provider is the free online service MyMemory, consent first ---"
 TRANS_OUT=$(XDG_CONFIG_HOME=/tmp/kibo-empty-config "$KIBO" translate "hello" --to ar 2>&1); TRANS_RC=$?
 echo "translate rc=$TRANS_RC out=$TRANS_OUT"
-if [ "$TRANS_RC" = "2" ] && echo "$TRANS_OUT" | grep -q "no translation provider configured"; then
-  pass "translate: exits 2 naming the missing provider (no fake translation, no request)"
+if [ "$TRANS_RC" = "2" ] && echo "$TRANS_OUT" | grep -q "mymemory" && echo "$TRANS_OUT" | grep -q -- "--allow-network"; then
+  pass "translate: default MyMemory needs consent, exits 2 without any request"
 else
-  fail "translate: expected rc=2 and missing-provider message, got rc=$TRANS_RC"
+  fail "translate: expected rc=2 with consent message, got rc=$TRANS_RC"
 fi
 
 RT=$(mktemp -d /tmp/kibo-rt-m1sway.XXXXXX)
@@ -340,6 +340,40 @@ grep -q '^KIBO translate panel=closed' "$RT/kibo.log" && pass "A translate butto
 META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
 click_key 1 1
 if wait_field "${EXP_TR}s"; then pass "A after closing the panel, key clicks inject into the app again"; else fail "A injection after closing panel failed: got \"$(field_get text)\""; fi
+
+echo "--- A: translation panel errors, edit-cancel and close button ---"
+TXT1=$(field_get text)
+click_button tr
+N=$(wait_keys "$N") || fail "A no geometry block after reopening panel"
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+for LAB in b o o m; do click_label "$LAB"; sleep 0.12; done
+ACT_E0=$(field_get activations); [ -n "$ACT_E0" ] || ACT_E0=0
+click_button tr_run
+grep -q '^KIBO translate start provider=libretranslate chars=4' "$RT/kibo.log" && pass "A Translate button starts a request (chars=4)" || fail "A Translate button did not start: $(grep '^KIBO translate' "$RT/kibo.log" | tail -3)"
+ERR_OK=0
+for _ in $(seq 1 60); do grep -q '^KIBO translate error="provider error (HTTP 400): bad input"' "$RT/kibo.log" && { ERR_OK=1; break; }; sleep 0.1; done
+[ "$ERR_OK" = "1" ] && pass "A server error is reported as a clear translate error (HTTP 400: bad input)" || fail "A missing panel error log: $(grep '^KIBO translate' "$RT/kibo.log" | tail -3)"
+if [ "$(field_get text)" = "$TXT1" ]; then pass "A failed translation inserted nothing into the app"; else fail "A failed translation changed the field: got \"$(field_get text)\""; fi
+if [ "$(field_get activations)" = "$ACT_E0" ]; then pass "A failed panel request sent no Return to the app"; else fail "A activations changed on error"; fi
+for _ in 1 2 3 4; do click_label "⌫"; sleep 0.12; done
+for LAB in s l o w; do click_label "$LAB"; sleep 0.12; done
+STARTS0=$(grep -c '^KIBO translate start ' "$RT/kibo.log")
+click_button tr_run
+for _ in $(seq 1 40); do [ "$(grep -c '^KIBO translate start ' "$RT/kibo.log")" -gt "$STARTS0" ] && break; sleep 0.1; done
+click_label "⌫"
+CANCEL_OK=0
+for _ in $(seq 1 30); do grep -q '^KIBO translate cancelled=edit' "$RT/kibo.log" && { CANCEL_OK=1; break; }; sleep 0.1; done
+[ "$CANCEL_OK" = "1" ] && pass "A editing the buffer cancels the in-flight request" || fail "A no cancelled=edit log"
+sleep 0.9
+if [ "$(field_get text)" = "$TXT1" ]; then pass "A cancelled request inserted nothing when its delayed reply arrived"; else fail "A stale reply changed the field: got \"$(field_get text)\""; fi
+INSERTED=$(grep -c '^KIBO translate provider=.* inserted=true' "$RT/kibo.log")
+[ "$INSERTED" = "1" ] && pass "A only the earlier successful translation was inserted (inserted=true count=1)" || fail "A inserted=true count=$INSERTED"
+click_button tr_close
+N=$(wait_keys "$N") || fail "A no geometry block after close button"
+grep -q '^KIBO translate panel=closed' "$RT/kibo.log" && pass "A close button (✕) closes the translation panel" || fail "A close button did not close the panel"
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+click_key 1 1
+if wait_field "${TXT1}s"; then pass "A after closing with ✕, key clicks inject into the app again"; else fail "A injection after ✕ failed: got \"$(field_get text)\""; fi
 
 FO0=$(field_get entry_focus_out); [ -n "$FO0" ] || FO0=0
 TABK=$(geom find "⇥") || fail "A Tab key not in geometry"

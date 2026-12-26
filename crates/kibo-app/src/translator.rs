@@ -98,6 +98,17 @@ fn set_open(state: &Rc<RefCell<KeyboardApp>>, open: bool) {
     rows::rebuild_rows(state);
 }
 
+/// Any edit cancels an in-flight request: its stale reply must not overwrite
+/// the new text (TL-05: any edit cancels the running request).
+fn cancel_on_edit(st: &mut KeyboardApp) {
+    if st.translator_pending {
+        st.translator_seq = st.translator_seq.wrapping_add(1);
+        st.translator_pending = false;
+        st.set_status("");
+        st.emit("KIBO translate cancelled=edit");
+    }
+}
+
 /// Route a key click to the panel while it is open; returns true when consumed.
 pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bool {
     if !state.borrow().translator_open {
@@ -107,11 +118,13 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
         KeyKind::Shift => {}
         KeyKind::Text(text) => {
             let mut st = state.borrow_mut();
+            cancel_on_edit(&mut st);
             push_text(&mut st.translator_text, text);
             refresh(&mut st);
         }
         KeyKind::Control(ControlKey::Backspace) => {
             let mut st = state.borrow_mut();
+            cancel_on_edit(&mut st);
             pop_char(&mut st.translator_text);
             refresh(&mut st);
         }

@@ -52,6 +52,7 @@ pub struct Strings {
     pub translate_working: &'static str,
     pub translate_failed: &'static str,
     pub translate_no_provider: &'static str,
+    pub translate_close: &'static str,
 }
 
 pub fn strings(lang: Lang) -> Strings {
@@ -83,6 +84,7 @@ pub fn strings(lang: Lang) -> Strings {
             translate_working: "جارٍ الترجمة…",
             translate_failed: "تعذرت الترجمة",
             translate_no_provider: "لم يُضبط مزوّد ترجمة في الإعدادات",
+            translate_close: "إغلاق لوحة الترجمة",
         },
         Lang::En => Strings {
             app_title: "Kibo",
@@ -111,6 +113,7 @@ pub fn strings(lang: Lang) -> Strings {
             translate_working: "Translating…",
             translate_failed: "Translation failed",
             translate_no_provider: "No translation provider is configured in the settings",
+            translate_close: "Close the translation panel",
         },
     }
 }
@@ -142,6 +145,7 @@ mod tests {
             assert!(!s.translate_working.is_empty());
             assert!(!s.translate_failed.is_empty());
             assert!(!s.translate_no_provider.is_empty());
+            assert!(!s.translate_close.is_empty());
         }
     }
 }

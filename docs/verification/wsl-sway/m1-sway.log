@@ -1,11 +1,11 @@
 === Kibo M1: Sway end-to-end (product binary kibo) ===
-date: 2026-12-26T14:36:52Z
+date: 2026-12-26T14:44:33Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 sway: sway version 1.9
 gtk: 4.14.5
---- CLI: translate without a configured provider stays honest ---
-translate rc=2 out=kibo translate: no translation provider configured; choose one with --provider libretranslate --url http://127.0.0.1:5000 (self-hosted server) or --provider mymemory (network, needs --allow-network), or set translation.provider in config.json
-PASS translate: exits 2 naming the missing provider (no fake translation, no request)
+--- CLI: default provider is the free online service MyMemory, consent first ---
+translate rc=2 out=kibo translate: network source 'mymemory' needs your consent: pass --allow-network (for this call) or set translation.network_consent=true in config.json
+PASS translate: default MyMemory needs consent, exits 2 without any request
 wayland_display=wayland-1
 --- CLI: doctor --json ---
 doctor json: {   "session": "wayland",   "session_type_env": null,   "wayland_display": "wayland-1",   "display": null,   "desktop": null,   "sway_ipc": true,   "hyprland_ipc": false,   "wayland": {     "virtual_keyboard": true,     "layer_shell": true,     "data_control_wlr": true,     "data_control_ext": false,     "input_method_v2": true,     "fractional_scale": true   },   "wayland_error": null,   "x11": null,   "x11_error": null,   "tray": "no-watcher",   "remote_desktop_portal": null } 
@@ -64,6 +64,16 @@ PASS A translation request carried q=hello, source=en (auto-detected), target=ar
 PASS A window focus stayed in the app through the translation panel (focus_cycles=1)
 PASS A translate button closes the translation panel
 PASS A after closing the panel, key clicks inject into the app again
+--- A: translation panel errors, edit-cancel and close button ---
+PASS A Translate button starts a request (chars=4)
+PASS A server error is reported as a clear translate error (HTTP 400: bad input)
+PASS A failed translation inserted nothing into the app
+PASS A failed panel request sent no Return to the app
+PASS A editing the buffer cancels the in-flight request
+PASS A cancelled request inserted nothing when its delayed reply arrived
+PASS A only the earlier successful translation was inserted (inserted=true count=1)
+PASS A close button (✕) closes the translation panel
+PASS A after closing with ✕, key clicks inject into the app again
 PASS A Tab was delivered as a key event (Entry focus moved to the next widget: focus_out 0 -> 1)
 PASS A Tab sent as key event (control=tab)
 PASS A window focus stayed in the app through control keys and Tab (focus_cycles=1)
@@ -151,4 +161,4 @@ libEGL warning: MESA-LOADER: failed to retrieve device information
 libEGL warning: failed to get driver name for fd -1
 MESA: error: ZINK: failed to choose pdev
 libEGL warning: egl: failed to create dri2 screen
-=== RESULT: PASS=90 FAIL=0 ===
+=== RESULT: PASS=99 FAIL=0 ===

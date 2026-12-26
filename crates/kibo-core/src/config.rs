@@ -32,7 +32,8 @@ pub struct KeyboardConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TranslationConfig {
-    /// Provider id: `libretranslate` or `mymemory`; `None` means not chosen yet.
+    /// Provider id: `libretranslate` or `mymemory` (default: the free online
+    /// service MyMemory); `None` means no provider is selected.
     pub provider: Option<String>,
     /// Base URL of a self-hosted LibreTranslate server.
     pub libretranslate_url: Option<String>,
@@ -47,7 +48,8 @@ pub struct TranslationConfig {
 impl Default for TranslationConfig {
     fn default() -> Self {
         Self {
-            provider: None,
+            // Free online service by default; still needs explicit consent.
+            provider: Some("mymemory".into()),
             libretranslate_url: None,
             source: "auto".into(),
             target: "en".into(),
@@ -180,7 +182,7 @@ mod tests {
     #[test]
     fn translation_defaults_roundtrip() {
         let config = Config::default();
-        assert_eq!(config.translation.provider, None);
+        assert_eq!(config.translation.provider.as_deref(), Some("mymemory"));
         assert_eq!(config.translation.source, "auto");
         assert_eq!(config.translation.target, "en");
         assert!(!config.translation.network_consent);

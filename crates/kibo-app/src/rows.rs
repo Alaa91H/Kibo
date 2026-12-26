@@ -235,13 +235,18 @@ fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32) {
         }
     }
     let mut extra = Vec::new();
-    for (name, button) in [
+    let mut buttons: Vec<(&str, &Button)> = vec![
         ("mode", &st.mode_button),
         ("emoji", &st.emoji_button),
         ("clip", &st.clip_button),
         ("tr", &st.translate_button),
         ("lang", &st.lang_button),
-    ] {
+    ];
+    if st.translator_open {
+        buttons.push(("tr_run", &st.translate_run));
+        buttons.push(("tr_close", &st.translate_close));
+    }
+    for (name, button) in buttons {
         if let Some(bounds) = button.compute_bounds(window) {
             extra.push(format!(
                 "KIBO button name={name} x={:.0} y={:.0}",

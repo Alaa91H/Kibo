@@ -54,12 +54,21 @@ count_req() {
   fi
 }
 
-echo "--- no provider configured ---"
+echo "--- default provider: free online service MyMemory, consent required ---"
 run --to en "مرحبا"
-[ "$RC" -ne 0 ] && echo "$ERR" | grep -q "no translation provider configured" && pass "no provider configured -> clear error naming --provider options" || fail "missing provider error: rc=$RC err=$ERR"
-[ "$(count_req)" = "0" ] && pass "no request sent without a configured provider" || fail "unexpected request"
+[ "$RC" -ne 0 ] && echo "$ERR" | grep -q "mymemory" && echo "$ERR" | grep -q -- "--allow-network" && pass "default provider is MyMemory (free online service) and asks for consent first" || fail "default provider: rc=$RC err=$ERR"
+[ "$(count_req)" = "0" ] && pass "default provider sends no request before consent" || fail "unexpected request"
+
+echo "--- no provider configured (provider=null) ---"
+mkdir -p "$RT/noprov/kibo"
+printf '{"translation":{"provider":null,"network_consent":false}}\n' > "$RT/noprov/kibo/config.json"
+OUT=$(XDG_CONFIG_HOME="$RT/noprov" "$BIN" translate --to en "مرحبا" 2>"$RT/err")
+RC=$?
+ERR=$(cat "$RT/err")
+[ "$RC" -ne 0 ] && echo "$ERR" | grep -q "no translation provider configured" && pass "provider=null -> clear error naming --provider options" || fail "missing provider error: rc=$RC err=$ERR"
+[ "$(count_req)" = "0" ] && pass "no request sent without a provider" || fail "unexpected request"
 # Without a provider the command must fail before waiting for stdin.
-sleep 5 | timeout 3 "$BIN" translate >/dev/null 2>"$RT/err"
+sleep 5 | XDG_CONFIG_HOME="$RT/noprov" timeout 3 "$BIN" translate >/dev/null 2>"$RT/err"
 HANG_RC=$?
 [ "$HANG_RC" = "2" ] && grep -q "no translation provider configured" "$RT/err" && pass "missing provider fails at once without waiting for stdin" || fail "missing provider with open stdin: rc=$HANG_RC err=$(cat "$RT/err")"
 

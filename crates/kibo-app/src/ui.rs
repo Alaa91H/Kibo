@@ -164,7 +164,7 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     translate_close.set_focus_on_click(false);
     translate_close.set_can_focus(false);
     translate_close.add_css_class("kibo-chip");
-    translate_close.set_tooltip_text(Some(strings.hide_tooltip));
+    translate_close.set_tooltip_text(Some(strings.translate_close));
     translate_box.append(&translate_close);
     root.append(&translate_box);
 

@@ -6,6 +6,7 @@ Listens on 127.0.0.1 with an ephemeral port and writes the port to port-file.
 """
 import json
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LOG = sys.argv[1]
@@ -47,6 +48,9 @@ class Handler(BaseHTTPRequestHandler):
         if body.get("q") == "boom":
             self.reply(400, {"error": "bad input"})
             return
+        if body.get("q") == "slow":
+            # Delayed reply so the test can edit the panel while it is pending.
+            time.sleep(0.6)
         text = "EN<{}>|{}|{}".format(
             body.get("q", ""), body.get("target", ""), body.get("source", "")
         )

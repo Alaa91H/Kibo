@@ -11,9 +11,13 @@
 
 - لا محرك ترجمة محلي، ولا تنزيل نماذج، ولا كاش نماذج.
 - المصادر: خدمات مجانية عبر الإنترنت بلا مفتاح API:
-  - `mymemory` (شبكي مجاني، حصة يومية محدودة، تقسيم ≤450 بايت) — الافتراضي المقترح.
+  - `mymemory` (شبكي مجاني، حصة يومية محدودة، تقسيم ≤450 بايت) — **الافتراضي في
+    `translation.provider`**؛ يحتاج موافقة صريحة قبل أول طلب (شاشة أول تشغيل:/اللوحة
+    تعرض رسالة الموافقة، و`--allow-network` أو `translation.network_consent=true`
+    يمنحانها).
   - `libretranslate` عبر عنوان خادم يضبطه المستخدم (`translation.libretranslate_url`)؛
-    HTTPS دائمًا وHTTP فقط لـ localhost.
+    HTTPS دائمًا وHTTP فقط لـ localhost؛ هذا عميل لخادم خارجي وليس محركًا محليًا.
+  - يمكن تعطيل المزوّد بـ `"provider": null` فيعرض CLI/اللوحة خطأ واضحًا.
 - `doctor` يعرض `translation` = `partial` بالسبب: «online services only: LibreTranslate
   (custom server) or MyMemory; in-window panel + CLI; network providers need consent;
   no local engine by design». يبقى `partial` لأن المصادر شبكية وتحتاج موافقة، ولا
@@ -43,11 +47,18 @@
   تظهر رسالة واضحة في شريط الحالة، ويُسجَّل `KIBO translate error="..."` (لا نجاح
   وهمي).
 - إغلاق اللوحة يزيد `translator_seq` فيُهمل أي نتيجة طلب قديم عند وصولها (لا إدراج
-  متأخر في تطبيق آخر). إعادة الفتح تبدأ بمخزن فارغ بعد نجاح سابق أو بما تبقى بعد فشل.
+  متأخر في تطبيق آخر)؛ خيط الطلب نفسه لا يُلغى (يكمل حتى المهلة/الرد) لكن نتيجته تُهمل.
+  أي تعديل على المخزن أثناء طلب جارٍ يُلغيه أيضًا (`KIBO translate cancelled=edit`)
+  فلا يستبدل ردّ قديم النص الجديد (TL-05). إعادة الفتح تُبقي النص غير المُرسل بعد
+  إغلاق يدوي، والمخزن يكون فارغًا بعد نجاح سابق.
 - كل فتح/إغلاق يعيد بناء الصفوف ويطلق كتلة هندسة جديدة لأن ارتفاع النافذة يتغير
-  ويتحرك الصفان لأعلى/لأسفل؛ زر `tr` مُعلن في `KIBO button name=tr` داخل الكتلة.
+  ويتحرك الصفان لأعلى/لأسفل؛ زر `tr` مُعلن في `KIBO button name=tr` داخل الكتلة،
+  وأزرار اللوحة `tr_run` و`tr_close` تُعلن أيضًا **أثناء فتح اللوحة فقط**.
+- زر الإغلاق `✕` له تلميحه الخاص (`translate_close`: «إغلاق لوحة الترجمة») وليس
+  تلميح زر إخفاء لوحة المفاتيح.
 - سجلّات جديدة: `KIBO translate panel=open|closed`، `KIBO translate start
   provider=<id> chars=<n>`، `KIBO translate provider=... inserted=true|false`،
+  `KIBO translate cancelled=edit`، `KIBO translate key=<name> ignored=true`،
   `KIBO translate error="..."`.
 
 ## 3. حدود ما نُفِّذ (غير مُدَّعى)
@@ -65,17 +76,23 @@
 ## 4. الاختبارات
 
 - وحدات `kibo-app`: 6 (منها اختبارا `push_text` بالسقف و`pop_char` لمحارف يونيكود).
-- `scripts/test-m1-sway.sh` → PASS=90 FAIL=0: المرحلة A تغطي فتح اللوحة، أن النقرات
+- `scripts/test-m1-sway.sh` → PASS=99 FAIL=0: المرحلة A تغطي فتح اللوحة، أن النقرات
   تكتب في اللوحة لا التطبيق، أن `⏎` يبدأ طلبًا واحدًا، أن نتيجة الخادم الوهمي
   (auto-detect: en→ar) أُدرجت بعد النص الموجود، أن activations لم تتغير (لا Return
   للتطبيق)، تحقق من جسم الطلب (`q=hello, source=en, target=ar, format=text`)،
-  بقاء التركيز (`focus_cycles=1`)، إغلاق اللوحة، وعودة الحقن المباشر.
+  بقاء التركيز (`focus_cycles=1`)، إغلاق اللوحة، وعودة الحقن المباشر؛ ثم مسار
+  الخطأ: زر «ترجم» يبدأ الطلب، خطأ الخادم (400: bad input) يظهر في السجل ولا يحقن
+  شيئًا ولا يرسل Return، تعديل المخزن أثناء طلب بطيء يلغيه (`cancelled=edit`) فلا
+  يصل الرد المتأخر، عدد `inserted=true` يبقى 1، زر `✕` يغلق اللوحة والحقن المباشر
+  يعود بعده.
 - `scripts/test-m1-x11.sh` → PASS=82 FAIL=0: نفس التغطية على X11 بمصدر عربي
   (`مرحبا`، auto-detect: ar→en) مع التحقق من `getwindowfocus` وبقاء `focus_cycles`،
   و0 انهيار Openbox.
+- `scripts/test-translate.sh` → PASS=28 FAIL=0: يضيف أن المزوّد الافتراضي هو
+  MyMemory وأنه يطلب الموافقة قبل أي طلب، واختبار `provider: null`.
 - الخدمة «المجانية عبر الإنترنت» مُحاكاة بخادم LibreTranslate وهمي محلي في
   الاختبارين (`scripts/mock-libretranslate.py`)؛ MyMemory مغطّى باختبارات وحدة
-  واختبار CLI للموافقة فقط، بلا اتصال شبكي حقيقي في الاختبارات.
+  واختبارات CLI/اللوحة للموافقة فقط، بلا اتصال شبكي حقيقي في الاختبارات.
 
 ## 5. غير منفَّذ بعد
 
