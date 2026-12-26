@@ -46,9 +46,10 @@ cargo build -p kibo-app
 
 شريط الأدوات فيه أزرار إضافية: `123`/`abc` (صفحة الأرقام والرموز)، `😀` (32 إيموجي في 4 صفوف)، `📋` (سجل الحافظة). النقر على زر مفتوح مرة أخرى يعيد إلى صفحة الحروف.
 
-- **الحافظة**: تُراقَب بلا تركيز عبر `wlr-data-control` على Wayland أو XFixes على X11؛ يُحفظ آخر 8 نصوص (الأحدث أولًا، بلا تكرار، حد 2000 حرف). النقر على عنصر يكتب نصه في التطبيق النشط. السجل في الذاكرة فقط؛ لا لصق مباشر ولا صور؛ X11 لا يدعم `INCR` (نصوص كبيرة).
+- **الحافظة**: تُراقَب بلا تركيز عبر `wlr-data-control` على Wayland أو XFixes على X11؛ يُحفظ آخر 8 نصوص (الأحدث أولًا، بلا تكرار). النص > 2000 حرف يُرفض برسالة، ونقل X11 الكبير (`INCR`) يُرفض برسالة صريحة. النقر على عنصر يكتب نصه في التطبيق النشط؛ النصوص متعددة الأسطر تُكتب بإرسال Enter بين الأسطر و`tab` يصير مسافة. السجل في الذاكرة فقط؛ لا لصق مباشر ولا صور.
 - **الإيموجي**: قائمة ثابتة مختارة (بلا بحث أو تصنيفات بعد).
-- **123**: أرقام غربية ورموز ASCII مع `⌫` ومسافة و`⏎`.
+- **123**: أرقام غربية ورموز ASCII مع `⌫` (في الصف الثالث فقط) ومسافة و`⏎`.
+- عرض النافذة ثابت كحد أدنى عبر الصفحات؛ الارتفاع يتبع عدد الصفوف.
 
 ### الإعداد
 
@@ -72,8 +73,8 @@ cargo build -p kibo-app
 ### الاختبارات التكاملية (WSL مع Sway/grim/xdotool/Xvfb/openbox)
 
 ```bash
-bash scripts/test-m1-sway.sh   # Sway headless: 67 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
-bash scripts/test-m1-x11.sh    # Xvfb+openbox: 57 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
+bash scripts/test-m1-sway.sh   # Sway headless: 72 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
+bash scripts/test-m1-x11.sh    # Xvfb+openbox: 63 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
 ```
 
 ## الدعم حسب البيئة (M1)
@@ -81,7 +82,7 @@ bash scripts/test-m1-x11.sh    # Xvfb+openbox: 57 تأكيدًا، السجل do
 | البيئة | الحقن | النافذة بلا تركيز | تبديل اللغة | الصينية | الحافظة | الحالة |
 |---|---|---|---|---|---|---|
 | Sway / wlroots Wayland | `zwp_virtual_keyboard_v1` | layer-shell (top, keyboard_mode=none) | Sway IPC | StatusNotifierItem (اختُبر مع watcher وهمي) | `wlr-data-control` (آخر 8 نصوص) | **مُتحقَّق (محاكاة)** |
-| X11 | XTest | WM_HINTS.input=False + ABOVE + UTILITY؛ أول map يستعيد التركيز تلقائيًا؛ الإخفاء عبر ICCCM iconify | XKB groups | StatusNotifierItem (اختُبر مع watcher وهمي) | XFixes CLIPBOARD (بلا INCR) | **مُتحقَّق (محاكاة)** |
+| X11 | XTest | WM_HINTS.input=False + ABOVE + UTILITY؛ أول map يستعيد التركيز تلقائيًا؛ الإخفاء عبر ICCCM iconify | XKB groups | StatusNotifierItem (اختُبر مع watcher وهمي) | XFixes CLIPBOARD (INCR يُرفض برسالة) | **مُتحقَّق (محاكاة)** |
 | GNOME Wayland | غير منفَّذ (يلزم RemoteDesktop portal) | — | — | — | **partial** |
 | KDE Wayland / Hyprland | غير منفَّذ | — | — | — | غير مُتحقَّق |
 

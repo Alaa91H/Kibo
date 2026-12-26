@@ -27,12 +27,12 @@
 ### المرحلة 2أ — الصفحات والإيموجي والحافظة (ADR-0005)
 - [x] `kibo-core::pages`: صفحة أرقام/رموز (3×10 مفاتيح ASCII) و32 إيموجي (4×8) كبيانات ثابتة + اختبارات
 - [x] `kibo-core::history`: `push_history` (آخر 8، بلا تكرار، الأحدث أولًا) و`summarize` لعنوان الزر + اختبارات
-- [x] `kibo-platform::clipboard`: مراقب بلا تركيز في خيط مستقل — Wayland `zwlr_data_control_manager_v1`، X11 XFixes؛ أحداث `Text`/`Error`؛ حد 2000 حرف ورفض الأكبر برسالة؛ X11 `INCR` يُبلَّغ كخطأ
-- [x] `kibo-app`: صفحات `letters`/`symbols`/`emoji`/`clipboard` وأزرار `123`/`abc` و`😀` و`📋` في شريط الأدوات؛ بناء الصفوف حسب الصفحة (`specs.rs`)؛ سجل حافظة حي يُحدَّث من حلقة GLib؛ أخطاء المراقبة/الفراغ في شريط الحالة؛ أوامر i18n جديدة
+- [x] `kibo-platform::clipboard`: مراقب بلا تركيز في خيط مستقل — Wayland `zwlr_data_control_manager_v1`، X11 XFixes؛ أحداث `Text`/`Error`؛ `choose()` مصدر وحيد لقرار الـ backend (يستخدمه التطبيق و`doctor`)؛ حد 2000 حرف ورفض الأكبر برسالة؛ Wayland يقرأ حتى 8001 بايت فقط ثم يرفض ويُسقط عروض primary selection؛ X11 يكتشف `INCR` من نوع الخاصية المُسترجَعة ويرفضه برسالة، ويعيد المحاولة عند وصول نسخ أثناء الجلب
+- [x] `kibo-app`: صفحات `letters`/`symbols`/`emoji`/`clipboard` وأزرار `123`/`abc` و`😀` و`📋` في شريط الأدوات؛ بناء الصفوف حسب الصفحة (`specs.rs`)؛ وحدة `clipboard.rs` لفريق الأحداث والسجل؛ أخطاء المراقبة/الفراغ في شريط الحالة؛ النصوص متعددة الأسطر تُكتب بإرسال Enter بين الأسطر وtab→مسافة؛ عرض أدنى ثابت للنافذة (768) كي لا تضيق الصفحات؛ أوامر i18n جديدة
 - [x] `--test-io`: سطر `KIBO page name=<page>` وأزرار `mode`/`emoji`/`clip` في كتلة الهندسة؛ `scripts/m1-geom.py` يدعم الوضع `page`
 - [x] `KIBO ready ... clipboard=<wlr-data-control|x11-xfixes|unavailable>`؛ `doctor`: `clipboard watch` و`emoji panel` صادقان حسب البيئة
-- [x] `scripts/test-m1-sway.sh` → PASS=67 FAIL=0 (المرحلة D: صفحات، إيموجي، حافظة عبر `wl-copy`)
-- [x] `scripts/test-m1-x11.sh` → PASS=57 FAIL=0 (صفحات، إيموجي، حافظة عبر `xclip`)
+- [x] `scripts/test-m1-sway.sh` → PASS=72 FAIL=0 (المرحلة D: صفحات، إيموجي، حافظة عبر `wl-copy`، متعدد الأسطر، حدّ الحجم، `⌫` واحد في صفحة الرموز)
+- [x] `scripts/test-m1-x11.sh` → PASS=63 FAIL=0 (صفحات، إيموجي، حافظة عبر `xclip`، خطأ >2000 حرف، رفض INCR 1.2MB والتعافي بعده، متعدد الأسطر)
 
 ### المرحلة 0 — إثبات الجدوى (مكتملة)
 - [x] تهيئة بيئة WSL2 Ubuntu 24.04 (Rust 1.99.1، Sway 1.9 headless، Xvfb+openbox، gtk4-layer-shell 1.3.0 من المصدر)
@@ -61,9 +61,9 @@
 - [ ] لوحة صينية حقيقية (KDE/waybar/امتداد GNOME)
 
 ## آخر أوامر ونتائجها
-- `bash scripts/check-product.sh` → fmt OK، clippy `-D warnings` بلا تحذيرات، اختبارات الوحدة كلها ناجحة (kibo-core 20، kibo-platform 14، kibo-app 3)، بناء `kibo` ناجح (`docs/verification/check-product.log`)
-- `bash scripts/test-m1-sway.sh` → PASS=67 FAIL=0 (`docs/verification/wsl-sway/m1-sway.log`)
-- `bash scripts/test-m1-x11.sh` → PASS=57 FAIL=0 (`docs/verification/xvfb/m1-x11.log`)
+- `bash scripts/check-product.sh` → fmt OK، clippy `-D warnings` بلا تحذيرات، اختبارات الوحدة كلها ناجحة (kibo-core 20، kibo-platform 15، kibo-app 3)، بناء `kibo` ناجح (`docs/verification/check-product.log`)
+- `bash scripts/test-m1-sway.sh` → PASS=72 FAIL=0 (`docs/verification/wsl-sway/m1-sway.log`)
+- `bash scripts/test-m1-x11.sh` → PASS=63 FAIL=0 (`docs/verification/xvfb/m1-x11.log`)
 - `bash scripts/check-spikes.sh` → fmt OK، clippy بلا تحذيرات، اختبارات النماذج ناجحة (`docs/verification/check-spikes.log`)
 - اختبارات المرحلة 0 التكاملية: inject 10/10، overlay 15/15، inputsrc-sway 4/4، x11-spike 25/25، sni 12/12، clip، atspi، probe (السجلات في `docs/verification/`)
 
@@ -84,7 +84,8 @@
 - X11: أول map على Openbox (`focusNew=yes`) قد يأخذ التركيز للنافذة لحظيًا ثم يعيد Kibo التركيز للنافذة السابقة تلقائيًا (`KIBO x11 focus_restored`)؛ النقرات اللاحقة (وحتى بعد hide/show) لا تسحب التركيز.
 - X11/Openbox 3.6.1: تغيير `WM_HINTS` على نافذة أُعيد ربطها (بعد unmap) يسبب انهيار Openbox (SIGSEGV)؛ لذلك الإخفاء عبر iconify (نفس النافذة تُعاد) ولا يُغيَّر `WM_HINTS` عند إعادة الـ map. الإظهار/الإخفاء يعتمدان دعم مدير النوافذ لـ `WM_CHANGE_STATE` (مُتحقَّق على Openbox فقط).
 - X11: `hide` ثم `show` مع تغيّر حجم النافذة (مثل ظهور شريط الحالة) يُبقي الموضع المطلق للنافذة؛ الهندسة تُعاد قراءتها من `KIBO keys_*` عند تغيّر التخطيط فقط.
-- الحافظة (M2أ): السجل في الذاكرة فقط (8 عناصر، يزول مع إغلاق التطبيق)؛ لا لصق مباشر (النقر يكتب النص)؛ لا صور/ملفات ولا `PRIMARY`؛ X11 لا يدعم `INCR` (نصوص كبيرة) ويُبلّغ خطأً؛ `ext-data-control` غير منفَّذ؛ Wayland لا يعرض النص الموجود قبل تشغيل Kibo.
+- الحافظة (M2أ): السجل في الذاكرة فقط (8 عناصر، يزول مع إغلاق التطبيق)؛ لا لصق مباشر (النقر يكتب النص)؛ لا صور/ملفات ولا `PRIMARY`؛ X11: نقل `INCR` (نصوص كبيرة) يُرفض برسالة خطأ صريحة (يُكتشف من نوع الخاصية)، والنص > 2000 حرف يُرفض برسالة؛ النصوص متعددة الأسطر تُكتب بإرسال Enter بين الأسطر وtab→مسافة؛ `ext-data-control` غير منفَّذ؛ Wayland لا يعرض النص الموجود قبل تشغيل Kibo.
+- النافذة: عرض أدنى ثابت (768 + الهوامش) كي لا تضيق صفحات الإيموجي/الحافظة؛ الارتفاع يتبع المحتوى (على Sway المثبّت من الأسفل يتحرك الحد العلوي).
 - Sway: بعد حقن نص يستبدل keymap جهاز kibo الافتراضي؛ في بيئة بلا لوحة حقيقية (headless) لا يمكن تبديل التخطيط بعد أول حقن (الاختبار يستخدم مثيلًا جديدًا للمرحلة العربية). على سطح مكتب بلوحة حقيقية يستهدف المحوّل اللوحة الفعلية.
 - تبديل تخطيط غير معروف الاسم (خارج خريطة `from_system_name`) يبقي الصفوف الحالية مع رسالة «تخطيط غير مدعوم».
 - الصينية تتطلب `StatusNotifierWatcher` + مضيف؛ وإلا `tray=unavailable` (لا تعطيل). تسجيل المنتج اختُبر مع watcher وهمي (`kibo-sni --mock-watcher`) فقط، وليس مع لوحة حقيقية.
