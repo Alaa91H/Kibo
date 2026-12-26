@@ -272,6 +272,10 @@ impl Capabilities {
     }
 
     /// Doctor-style capability lines: `(name, status, detail)`.
+    ///
+    /// The status describes what THIS build of Kibo supports, not only what
+    /// the platform offers: capabilities the product does not implement yet
+    /// are reported as `unsupported` with `not implemented in this build`.
     pub fn report_lines(&self) -> Vec<(&'static str, &'static str, String)> {
         let backend = self.backend();
         let mut lines = vec![("key injection", backend.status, backend.detail.clone())];
@@ -286,7 +290,21 @@ impl Capabilities {
                     "no zwlr_layer_shell_v1; no verified no-focus overlay path".into(),
                 ));
             }
-            let dc = self.wayland.as_ref().and_then(|w| {
+        } else if self.session == "x11" {
+            lines.push((
+                "no focus steal",
+                "partial",
+                "X11 WM hints (WM_HINTS.input=False, no WM_TAKE_FOCUS); the first map takes focus once and Kibo restores the previous window; depends on the window manager"
+                    .into(),
+            ));
+        } else {
+            lines.push(("no focus steal", "unsupported", "no session".into()));
+        }
+
+        // Clipboard watching exists in the Phase 0 platform layer only; the
+        // product does not wire it yet, so doctor says so instead of claiming it.
+        let clipboard_offer = match self.session.as_str() {
+            "wayland" => self.wayland.as_ref().and_then(|w| {
                 if w.data_control_ext {
                     Some("ext-data-control-v1")
                 } else if w.data_control_wlr {
@@ -294,30 +312,23 @@ impl Capabilities {
                 } else {
                     None
                 }
-            });
-            match dc {
-                Some(name) => lines.push(("clipboard watch", "supported", name.into())),
-                None => lines.push((
-                    "clipboard watch",
-                    "unsupported",
-                    "no data-control manager offered".into(),
-                )),
-            }
-        } else if self.session == "x11" {
-            lines.push((
-                "no focus steal",
-                "partial",
-                "X11 WM hints (WM_HINTS.input=False, no WM_TAKE_FOCUS); depends on the window manager"
-                    .into(),
-            ));
-            if self.x11.as_ref().is_some_and(|x| x.xfixes) {
-                lines.push(("clipboard watch", "supported", "XFixes".into()));
-            } else {
-                lines.push(("clipboard watch", "unsupported", "XFixes missing".into()));
-            }
-        } else {
-            lines.push(("no focus steal", "unsupported", "no session".into()));
-            lines.push(("clipboard watch", "unsupported", "no session".into()));
+            }),
+            "x11" if self.x11.as_ref().is_some_and(|x| x.xfixes) => Some("XFixes"),
+            _ => None,
+        };
+        let clipboard_detail = match clipboard_offer {
+            Some(name) => format!("not implemented in this build; the platform offers {name}"),
+            None => "not implemented in this build".into(),
+        };
+        lines.push(("clipboard watch", "unsupported", clipboard_detail));
+
+        for (name, detail) in [
+            ("translation", "not implemented in this build"),
+            ("emoji panel", "not implemented in this build"),
+            ("writing aid", "not implemented in this build"),
+            ("voice input", "not implemented in this build"),
+        ] {
+            lines.push((name, "unsupported", detail.into()));
         }
 
         if self.sway_ipc {
@@ -354,6 +365,13 @@ impl Capabilities {
         };
         lines.push(tray);
         lines
+    }
+
+    /// True when the doctor lines mark a feature as supported.
+    pub fn feature_supported(&self, name: &str) -> bool {
+        self.report_lines()
+            .iter()
+            .any(|(feature, status, _)| *feature == name && *status == "supported")
     }
 
     /// Multi-line `kibo doctor` output.
@@ -445,5 +463,35 @@ mod tests {
             screen: "1280x800".into(),
         });
         assert_eq!(c.backend().kind, Some(BackendKind::X11Xtest));
+    }
+
+    #[test]
+    fn doctor_does_not_claim_unimplemented_features() {
+        let mut c = caps("x11");
+        c.x11 = Some(X11Caps {
+            xtest: true,
+            xfixes: true,
+            xkb: true,
+            screen: "1280x800".into(),
+        });
+        let lines = c.report_lines();
+        for feature in [
+            "clipboard watch",
+            "translation",
+            "emoji panel",
+            "voice input",
+        ] {
+            let line = lines
+                .iter()
+                .find(|(name, _, _)| *name == feature)
+                .expect("feature line present");
+            assert_eq!(
+                line.1, "unsupported",
+                "{feature} must not be reported as supported"
+            );
+            assert!(line.2.contains("not implemented"), "{feature}: {}", line.2);
+        }
+        assert!(c.feature_supported("key injection"));
+        assert!(!c.feature_supported("clipboard watch"));
     }
 }

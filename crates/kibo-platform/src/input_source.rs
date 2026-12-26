@@ -16,7 +16,7 @@ use x11rb::protocol::xproto::{ConnectionExt as _, ModMask};
 use x11rb::rust_connection::RustConnection;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AdapterKind {
+enum AdapterKind {
     Sway,
     X11,
 }
@@ -47,10 +47,6 @@ impl InputSource {
         None
     }
 
-    pub fn kind(&self) -> AdapterKind {
-        self.kind
-    }
-
     pub fn describe(&self) -> &'static str {
         match self.kind {
             AdapterKind::Sway => "sway IPC",
@@ -66,9 +62,11 @@ impl InputSource {
         }
     }
 
-    /// Ask the system to switch to the next layout, then return the new
-    /// active layout name read back from system state (IN-01).
-    pub fn next_layout(&self) -> Result<String> {
+    /// Ask the system to switch to the next layout and return
+    /// `(before, after)` names read back from system state (IN-01).
+    /// `before == after` means the session has no other layout to switch to
+    /// (or the switch did not take effect); callers must not report success.
+    pub fn next_layout(&self) -> Result<(String, String)> {
         match self.kind {
             AdapterKind::Sway => sway_next_layout(),
             AdapterKind::X11 => x11_next_layout(),
@@ -123,7 +121,8 @@ fn sway_command_arg(value: &str) -> String {
     value.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
-fn sway_next_layout() -> Result<String> {
+fn sway_next_layout() -> Result<(String, String)> {
+    let before = sway_active_layout()?;
     let mut conn = sway_connect()?;
     let keyboards = sway_keyboards(&mut conn)?;
     // Prefer a real keyboard; Kibo's own virtual keyboard only controls its
@@ -150,7 +149,8 @@ fn sway_next_layout() -> Result<String> {
     if !failures.is_empty() {
         bail!("sway rejected \"{command}\": {}", failures.join("; "));
     }
-    sway_active_layout()
+    let after = sway_active_layout()?;
+    Ok((before, after))
 }
 
 // -------------------------------- X11 -------------------------------------
@@ -237,11 +237,12 @@ fn x11_active_layout() -> Result<String> {
     Ok(x11_read_state(&conn)?.active_name())
 }
 
-fn x11_next_layout() -> Result<String> {
+fn x11_next_layout() -> Result<(String, String)> {
     let conn = x11_connect_xkb()?;
     let before = x11_read_state(&conn)?;
+    let before_name = before.active_name();
     if before.num_groups <= 1 {
-        return Ok(before.active_name());
+        return Ok((before_name.clone(), before_name));
     }
     let target = (before.group + 1) % before.num_groups;
     let no_mods = ModMask::from(0u8);
@@ -273,5 +274,5 @@ fn x11_next_layout() -> Result<String> {
             target
         );
     }
-    Ok(after.active_name())
+    Ok((before_name, after.active_name()))
 }

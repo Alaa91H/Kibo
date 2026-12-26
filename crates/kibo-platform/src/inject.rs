@@ -46,7 +46,6 @@ enum Inner {
 }
 
 pub struct Injector {
-    kind: BackendKind,
     inner: Inner,
 }
 
@@ -56,11 +55,7 @@ impl Injector {
             BackendKind::WaylandVkbd => Inner::Wayland(Box::new(Vkbd::connect()?)),
             BackendKind::X11Xtest => Inner::X11(Box::new(Xtest::connect()?)),
         };
-        Ok(Self { kind, inner })
-    }
-
-    pub fn kind(&self) -> BackendKind {
-        self.kind
+        Ok(Self { inner })
     }
 
     /// Type text into the focused application.
