@@ -32,6 +32,7 @@ class FieldApp(Gtk.Application):
         self.entry = None
         self.active = False
         self.focus_events = 0
+        self.activations = 0
 
     def dump(self) -> None:
         if self.entry is None:
@@ -46,6 +47,7 @@ class FieldApp(Gtk.Application):
                 "codepoints": [f"U+{ord(c):04X}" for c in text],
                 "active": bool(self.active),
                 "focus_cycles": self.focus_events,
+                "activations": self.activations,
                 "pid": os.getpid(),
             },
         )
@@ -57,6 +59,7 @@ class FieldApp(Gtk.Application):
         self.entry.set_text(self.initial)
         self.entry.set_hexpand(True)
         self.entry.connect("changed", lambda *_: self.dump())
+        self.entry.connect("activate", self.on_activate)
         self.window.set_child(self.entry)
         self.window.connect("notify::is-active", self.on_active)
         self.window.connect("close-request", lambda *_: self.dump() or False)
@@ -65,6 +68,12 @@ class FieldApp(Gtk.Application):
         self.dump()
         print(f"FIELD ready pid={os.getpid()}", flush=True)
         GLib.timeout_add(150, self.watch)
+
+    def on_activate(self, *_args) -> None:
+        # Fired by GTK when the Entry receives Enter/Return.
+        self.activations += 1
+        print(f"FIELD activate count={self.activations}", flush=True)
+        self.dump()
 
     def on_active(self, *_args) -> None:
         self.active = bool(self.window.get_property("is-active"))

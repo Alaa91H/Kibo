@@ -47,8 +47,9 @@ fi
 
 RT=$(mktemp -d /tmp/kibo-rt-m1sway.XXXXXX)
 chmod 700 "$RT"
-SWAY_PID=""; FIELD_PID=""; KIBO_PID=""
+SWAY_PID=""; FIELD_PID=""; KIBO_PID=""; SNI_PID=""
 cleanup() {
+  [ -n "$SNI_PID" ] && kill "$SNI_PID" 2>/dev/null
   [ -n "$KIBO_PID" ] && kill "$KIBO_PID" 2>/dev/null
   [ -n "$FIELD_PID" ] && kill "$FIELD_PID" 2>/dev/null
   [ -n "$SWAY_PID" ] && kill "$SWAY_PID" 2>/dev/null
@@ -244,8 +245,15 @@ click_key 2 12
 EXP=$(python3 -c 'print("sss",end="")')
 if wait_field "$EXP"; then pass "A Backspace removed the last character"; else fail "A after backspace expected \"$EXP\" got \"$(field_get text)\""; fi
 grep -q '^KIBO key control=backspace injected=true' "$RT/kibo.log" && pass "A Backspace sent as key event (control=backspace)" || fail "A no backspace control log"
+ACT0=$(field_get activations); [ -n "$ACT0" ] || ACT0=0
 click_key 3 3
-sleep 0.4
+ACT_OK=0
+for _ in $(seq 1 40); do
+  ACT=$(field_get activations)
+  if [ "${ACT:-0}" -gt "$ACT0" ]; then ACT_OK=1; break; fi
+  sleep 0.1
+done
+[ "$ACT_OK" = "1" ] && pass "A Enter was delivered as Return to the GTK app (Entry activate fired: $ACT0 -> $ACT)" || fail "A Enter not delivered (activations stayed $ACT0)"
 grep -q '^KIBO key control=enter injected=true' "$RT/kibo.log" && pass "A Enter sent as key event (control=enter)" || fail "A no enter control log"
 [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "1" ] && pass "A focus stayed in the app after Backspace/Enter" || fail "A focus changed after control keys"
 
@@ -348,7 +356,32 @@ fi
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "B quit closed the second instance"; KIBO_PID=""; else fail "B second instance still running"; fi
 
-echo "kibo log errors (stderr lines, phase B):"
+# =====================================================================
+# Phase C — tray icon registration with the Phase 0 mock watcher
+# =====================================================================
+echo ""
+echo "=== Phase C: tray icon with mock StatusNotifierWatcher ==="
+SNI="$HOME/kibo-target-sni/debug/kibo-sni"
+if [ -x "$SNI" ]; then
+  "$SNI" --mock-watcher --run-for 40 > "$RT/mock-sni.log" 2>&1 &
+  SNI_PID=$!
+  sleep 1.5
+  echo "mock watcher: $(head -2 "$RT/mock-sni.log" | tr '\n' '|')"
+  start_kibo
+  if echo "$READY" | grep -q 'tray=registered'; then
+    pass "C product tray registered against watcher + host (tray=registered)"
+  else
+    fail "C product tray not registered: $READY"
+  fi
+  "$KIBO" quit > "$RT/quit_c.out" 2>&1
+  for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
+  if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "C quit closed the tray session instance"; KIBO_PID=""; else fail "C tray session instance still running"; fi
+  kill "$SNI_PID" 2>/dev/null; SNI_PID=""
+else
+  echo "SKIP Phase C: $SNI is not built"
+fi
+
+echo "kibo log errors (stderr lines, phase C):"
 grep -vE '^(KIBO |$)' "$RT/kibo.log" | head -10
 echo "=== RESULT: PASS=$PASS FAIL=$FAIL ==="
 [ "$FAIL" = "0" ]

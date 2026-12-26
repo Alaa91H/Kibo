@@ -1,5 +1,5 @@
 === Kibo M1: Sway end-to-end (product binary kibo) ===
-date: 2026-12-26T12:43:33Z
+date: 2026-12-26T13:13:12Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 sway: sway version 1.9
 gtk: 4.14.5
@@ -43,6 +43,7 @@ PASS A shifted key typed 'Q'
 --- A: Backspace and Enter ---
 PASS A Backspace removed the last character
 PASS A Backspace sent as key event (control=backspace)
+PASS A Enter was delivered as Return to the GTK app (Entry activate fired: 0 -> 1)
 PASS A Enter sent as key event (control=enter)
 PASS A focus stayed in the app after Backspace/Enter
 --- A: drag grip by (+40,-30) ---
@@ -85,10 +86,16 @@ PASS B shifted Arabic key typed fatha U+064E
 PASS B key log confirms fatha codepoint U+064E
 PASS B focus stayed in the app through Arabic typing (active=true, focus_cycles=1)
 PASS B quit closed the second instance
-kibo log errors (stderr lines, phase B):
+
+=== Phase C: tray icon with mock StatusNotifierWatcher ===
+mock watcher: mock-watcher: owned org.kde.StatusNotifierWatcher (mock host, not a real panel)|tray: registered (StatusNotifierItem via ksni; mock data; AR/EN/DE/ZH sources are simulated)|
+kibo: KIBO ready backend=wayland-vkbd layout=us layout_name="English (US)" tray=registered input_source="sway IPC"
+PASS C product tray registered against watcher + host (tray=registered)
+PASS C quit closed the tray session instance
+kibo log errors (stderr lines, phase C):
 libEGL warning: failed to get driver name for fd -1
 libEGL warning: MESA-LOADER: failed to retrieve device information
 libEGL warning: failed to get driver name for fd -1
 MESA: error: ZINK: failed to choose pdev
 libEGL warning: egl: failed to create dri2 screen
-=== RESULT: PASS=44 FAIL=0 ===
+=== RESULT: PASS=47 FAIL=0 ===

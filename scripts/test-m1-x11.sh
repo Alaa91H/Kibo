@@ -193,13 +193,21 @@ case "$HINTS" in *'Client accepts input or input focus: False'*) pass "WM_HINTS.
 case "$STATE" in *'_NET_WM_STATE_ABOVE'*) pass "_NET_WM_STATE_ABOVE set";; *) fail "_NET_WM_STATE_ABOVE missing";; esac
 case "$WTYPE" in *'_NET_WM_WINDOW_TYPE_UTILITY'*) pass "window type UTILITY";; *) fail "window type not UTILITY";; esac
 
+# ---------- Focus restoration after the keyboard maps ----------
+echo "--- focus restored automatically after keyboard map ---"
+RESTORED=0
+for _ in $(seq 1 40); do
+  [ "$(xdotool getwindowfocus 2>/dev/null)" = "$FIELD_XID" ] && { RESTORED=1; break; }
+  sleep 0.1
+done
+sleep 0.3
+if grep -q '^KIBO x11 focus_restored window=' "$RT/kibo.log"; then pass "Kibo requested the previous window back ($(grep -m1 '^KIBO x11 focus_restored' "$RT/kibo.log"))"; else fail "no KIBO x11 focus_restored log"; fi
+if [ "$RESTORED" = "1" ] && [ "$(field_get active)" = "True" ]; then pass "first map focus went back to the app automatically (no manual refocus)"; else fail "focus not restored automatically: xfocus=$(xdotool getwindowfocus) active=$(field_get active)"; fi
+BASE_CYCLES=$(field_get focus_cycles)
+echo "focus baseline after restore: active=$(field_get active) cycles=$BASE_CYCLES xfocus=$(xdotool getwindowfocus 2>/dev/null) expected=$FIELD_XID"
+
 # ---------- 20 pointer clicks on 'a' ----------
 echo "--- 20 real pointer clicks on 'a' (row1 col0) ---"
-[ -n "$FIELD_XID" ] && xdotool windowactivate --sync "$FIELD_XID" 2>/dev/null
-[ -n "$FIELD_XID" ] && xdotool windowfocus --sync "$FIELD_XID" 2>/dev/null
-sleep 0.6
-BASE_CYCLES=$(field_get focus_cycles)
-echo "focus baseline: active=$(field_get active) cycles=$BASE_CYCLES xfocus=$(xdotool getwindowfocus 2>/dev/null) expected=$FIELD_XID"
 for _ in $(seq 1 20); do click_key 1 0; sleep 0.22; done
 sleep 0.5
 EXP=$(python3 -c 'print("a"*20,end="")')
@@ -228,8 +236,15 @@ click_key 2 12
 EXP=$(python3 -c 'print("a"*20,end="")')
 if wait_field "$EXP"; then pass "Backspace removed the last character"; else fail "after backspace expected 20a got \"$(field_get text)\""; fi
 grep -q '^KIBO key control=backspace injected=true' "$RT/kibo.log" && pass "Backspace sent as key event (control=backspace)" || fail "no backspace control log"
+ACT0=$(field_get activations); [ -n "$ACT0" ] || ACT0=0
 click_key 3 3
-sleep 0.4
+ACT_OK=0
+for _ in $(seq 1 40); do
+  ACT=$(field_get activations)
+  if [ "${ACT:-0}" -gt "$ACT0" ]; then ACT_OK=1; break; fi
+  sleep 0.1
+done
+[ "$ACT_OK" = "1" ] && pass "Enter was delivered as Return to the GTK app (Entry activate fired: $ACT0 -> $ACT)" || fail "Enter not delivered (activations stayed $ACT0)"
 grep -q '^KIBO key control=enter injected=true' "$RT/kibo.log" && pass "Enter sent as key event (control=enter)" || fail "no enter control log"
 
 echo "--- drag grip by (+40,-30) ---"
@@ -298,13 +313,55 @@ MAP=$(xwininfo -id "$OV_XID" 2>/dev/null | sed -n 's/.*Map State: *//p')
 echo "map state after hide: $MAP"
 [ "$MAP" = "IsUnMapped" ] && pass "remote 'kibo hide' unmapped the keyboard window" || fail "map state after hide: $MAP"
 "$KIBO" show > "$RT/show.out" 2>&1
-VIEW="" 
-for _ in $(seq 1 40); do
+VIEW=""
+for _ in $(seq 1 60); do
   VIEW=$(xwininfo -id "$OV_XID" 2>/dev/null | sed -n 's/.*Map State: *//p')
   [ "$VIEW" = "IsViewable" ] && break
   sleep 0.1
 done
+sleep 0.6
 [ "$VIEW" = "IsViewable" ] && pass "remote 'kibo show' mapped the keyboard window again (single instance)" || fail "map state after show: $VIEW"
+win_geometry "$OV_XID"
+if [ "$GX0" = "$OX" ] && [ "$GY0" = "$OY" ] && [ "$GW" = "$M_W" ]; then
+  pass "hide/show kept the dragged window position ($OX,$OY) and size (${GW}x${GH})"
+else
+  fail "hide/show lost the dragged position: got ($GX0,$GY0) expected ($OX,$OY)"
+fi
+XF=$(xdotool getwindowfocus 2>/dev/null)
+if [ "$XF" = "$FIELD_XID" ] && [ "$(field_get active)" = "True" ]; then
+  pass "after hide/show the app still has focus (restored automatically)"
+else
+  fail "focus after hide/show: xfocus=$XF expected=$FIELD_XID active=$(field_get active)"
+fi
+# No focus steal after re-map: clicking a key must type into the app and keep its focus.
+post_show_cycles=$(field_get focus_cycles)
+before_text=$(field_get text)
+click_key 0 0
+EXP_POST=$(python3 -c 'import sys; print(sys.argv[1] + "\u0636", end="")' "$before_text")
+if wait_field "$EXP_POST"; then pass "after hide/show a key click typed ض into the app"; else fail "after hide/show typing failed: got \"$(field_get text)\" expected \"$EXP_POST\""; fi
+XF=$(xdotool getwindowfocus 2>/dev/null)
+if [ "$XF" = "$FIELD_XID" ] && [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "$post_show_cycles" ]; then
+  pass "after hide/show clicks do not take focus (focus_cycles stayed $post_show_cycles)"
+else
+  fail "focus changed after hide/show click: xfocus=$XF active=$(field_get active) cycles=$(field_get focus_cycles)/$post_show_cycles"
+fi
+echo "--- single layout: language button reports no switch ---"
+setxkbmap -layout us
+sleep 0.5
+SW_BEFORE=$(grep -c '^KIBO layout switched' "$RT/kibo.log")
+click_button lang
+NOOP=0
+for _ in $(seq 1 40); do
+  grep -q '^KIBO layout switch_failed error="single layout"' "$RT/kibo.log" && { NOOP=1; break; }
+  sleep 0.1
+done
+SW_AFTER=$(grep -c '^KIBO layout switched' "$RT/kibo.log")
+if [ "$NOOP" = "1" ] && [ "$SW_AFTER" = "$SW_BEFORE" ]; then
+  pass "single-layout session: no fake switch (switch_failed single layout, $SW_AFTER switched logs unchanged)"
+else
+  fail "single-layout session reported wrong result (noop=$NOOP switched $SW_BEFORE->$SW_AFTER)"
+fi
+
 "$KIBO" quit > "$RT/quit.out" 2>&1
 QUIT_OK=0
 for _ in $(seq 1 40); do
