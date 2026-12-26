@@ -30,7 +30,9 @@ pub(crate) struct TranslatorEvent {
 }
 
 /// Append typed text to the panel buffer, capped at `MAX_INPUT_CHARS` chars.
+/// Arabic digits become Latin digits (ADR-0015).
 pub(crate) fn push_text(buffer: &mut String, text: &str) {
+    let text = kibo_core::digits::latin_digits(text);
     let room = MAX_INPUT_CHARS.saturating_sub(buffer.chars().count());
     for ch in text.chars().take(room) {
         buffer.push(ch);
@@ -437,6 +439,16 @@ mod tests {
         assert_eq!(full.chars().count(), MAX_INPUT_CHARS);
         push_text(&mut full, "more");
         assert_eq!(full.chars().count(), MAX_INPUT_CHARS);
+    }
+
+    #[test]
+    fn push_text_converts_arabic_digits() {
+        let mut buffer = String::new();
+        push_text(&mut buffer, "رقم ١٢٣ و ۴۵");
+        assert_eq!(buffer, "رقم 123 و 45");
+        push_text(&mut buffer, "٦");
+        assert_eq!(buffer, "رقم 123 و 456");
+        assert!(!kibo_core::digits::has_forbidden_digit(&buffer));
     }
 
     #[test]

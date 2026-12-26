@@ -1,5 +1,7 @@
 //! Key injection backend abstraction (ADR-0001).
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
@@ -100,11 +102,12 @@ impl Injector {
         Ok(Self { inner })
     }
 
-    /// Type text into the focused application.
-    pub fn type_text(&mut self, text: &str) -> Result<()> {
+    /// Type text into the focused application. `cancelled` is checked between
+    /// characters; when it returns true the call fails with `cancelled`.
+    pub fn type_text<F: Fn() -> bool>(&mut self, text: &str, cancelled: &F) -> Result<()> {
         match &mut self.inner {
-            Inner::Wayland(vkbd) => vkbd.type_text(text, Duration::from_millis(1)),
-            Inner::X11(xtest) => xtest.type_text(text, Duration::from_millis(10)),
+            Inner::Wayland(vkbd) => vkbd.type_text(text, Duration::from_millis(1), cancelled),
+            Inner::X11(xtest) => xtest.type_text(text, Duration::from_millis(10), cancelled),
         }
     }
 
@@ -119,18 +122,21 @@ impl Injector {
 
     /// Type a block of text: normalize line endings, turn tabs into spaces and
     /// send Enter between lines (control characters are never sent as text).
-    pub fn type_block(&mut self, text: &str) -> Result<()> {
+    pub fn type_block<F: Fn() -> bool>(&mut self, text: &str, cancelled: &F) -> Result<()> {
         let normalized = text
             .replace("\r\n", "\n")
             .replace('\r', "\n")
             .replace('\t', " ");
         let mut lines = normalized.split('\n');
         if let Some(first) = lines.next() {
-            self.type_text(first)?;
+            self.type_text(first, cancelled)?;
         }
         for line in lines {
+            if cancelled() {
+                bail!("cancelled");
+            }
             self.tap_control(ControlKey::Enter)?;
-            self.type_text(line)?;
+            self.type_text(line, cancelled)?;
         }
         Ok(())
     }
@@ -155,21 +161,34 @@ pub struct InjectDone {
     pub result: std::result::Result<(), String>,
 }
 
+/// Error message of an action stopped by [`InjectHandle::cancel`].
+const CANCELLED: &str = "cancelled";
+
+/// True when a job was queued before the latest cancel request: every queued
+/// action carries the cancel generation it was queued in, and [`InjectHandle::cancel`]
+/// advances the generation, so actions queued afterwards still run.
+fn job_cancelled(generation: &AtomicU64, job: u64) -> bool {
+    generation.load(Ordering::SeqCst) != job
+}
+
 /// Handle to the key-injection worker thread.
 ///
 /// The backend connection lives on its own thread, so typing long text (a long
 /// clipboard entry or a translation result) never blocks the GTK main loop.
 pub struct InjectHandle {
-    tx: Sender<(u64, InjectAction)>,
+    tx: Sender<(u64, u64, InjectAction)>,
+    cancel_generation: Arc<AtomicU64>,
 }
 
 impl InjectHandle {
     /// Connect the requested backend and start its worker thread. The returned
     /// receiver gets one [`InjectDone`] for every queued action, in order.
     pub fn spawn(kind: BackendKind) -> Result<(Self, Receiver<InjectDone>)> {
-        let (job_tx, job_rx) = mpsc::channel::<(u64, InjectAction)>();
+        let (job_tx, job_rx) = mpsc::channel::<(u64, u64, InjectAction)>();
         let (done_tx, done_rx) = mpsc::channel::<InjectDone>();
         let (ready_tx, ready_rx) = mpsc::channel::<std::result::Result<(), String>>();
+        let cancel_generation = Arc::new(AtomicU64::new(0));
+        let worker_generation = Arc::clone(&cancel_generation);
         thread::Builder::new()
             .name("kibo-inject".into())
             .spawn(move || {
@@ -183,18 +202,27 @@ impl InjectHandle {
                         return;
                     }
                 };
-                while let Ok((id, action)) = job_rx.recv() {
-                    let result = match action {
-                        InjectAction::TypeText(text) => injector.type_block(&text),
-                        InjectAction::TapControl(key) => injector.tap_control(key),
-                        InjectAction::Replace { backspaces, text } => (|| {
-                            for _ in 0..backspaces {
-                                injector.tap_control(ControlKey::Backspace)?;
-                            }
-                            injector.type_block(&text)
-                        })(),
-                    }
-                    .map_err(|err| format!("{err:#}"));
+                while let Ok((id, generation, action)) = job_rx.recv() {
+                    let cancelled = || job_cancelled(&worker_generation, generation);
+                    let result = if cancelled() {
+                        Err(CANCELLED.to_string())
+                    } else {
+                        match action {
+                            InjectAction::TypeText(text) => injector.type_block(&text, &cancelled),
+                            InjectAction::TapControl(key) => injector.tap_control(key),
+                            InjectAction::Replace { backspaces, text } => (|| {
+                                for _ in 0..backspaces {
+                                    if cancelled() {
+                                        bail!("cancelled");
+                                    }
+                                    injector.tap_control(ControlKey::Backspace)?;
+                                }
+                                injector.type_block(&text, &cancelled)
+                            })(
+                            ),
+                        }
+                        .map_err(|err| format!("{err:#}"))
+                    };
                     if done_tx.send(InjectDone { id, result }).is_err() {
                         break;
                     }
@@ -205,16 +233,30 @@ impl InjectHandle {
             .recv()
             .context("key injection thread stopped before it was ready")?
         {
-            Ok(()) => Ok((Self { tx: job_tx }, done_rx)),
+            Ok(()) => Ok((
+                Self {
+                    tx: job_tx,
+                    cancel_generation,
+                },
+                done_rx,
+            )),
             Err(message) => bail!("{message}"),
         }
     }
 
     /// Queue one action. Returns an error string when the worker has stopped.
     pub fn send(&self, id: u64, action: InjectAction) -> std::result::Result<(), String> {
+        let generation = self.cancel_generation.load(Ordering::SeqCst);
         self.tx
-            .send((id, action))
+            .send((id, generation, action))
             .map_err(|_| "key injection thread is not running".to_string())
+    }
+
+    /// Stop the action being executed and drop every action queued before this
+    /// call. Actions queued afterwards run normally. Stopped actions report
+    /// `Err("cancelled")` on the done receiver.
+    pub fn cancel(&self) {
+        self.cancel_generation.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -258,5 +300,16 @@ mod tests {
     fn backend_labels() {
         assert_eq!(BackendKind::WaylandVkbd.label(), "wayland-vkbd");
         assert_eq!(BackendKind::X11Xtest.label(), "x11-xtest");
+    }
+
+    #[test]
+    fn cancel_generation_only_stops_jobs_queued_before_the_cancel() {
+        let generation = AtomicU64::new(0);
+        let first = generation.load(Ordering::SeqCst);
+        assert!(!job_cancelled(&generation, first));
+        generation.fetch_add(1, Ordering::SeqCst);
+        assert!(job_cancelled(&generation, first));
+        let second = generation.load(Ordering::SeqCst);
+        assert!(!job_cancelled(&generation, second));
     }
 }

@@ -79,7 +79,7 @@ cat > "$RT/config/kibo/config.json" <<JSON
     "provider": "libretranslate",
     "libretranslate_url": "http://127.0.0.1:$TR_PORT",
     "source": "auto",
-    "target": "en",
+    "target": "arabic",
     "network_consent": true
   }
 }
@@ -128,6 +128,11 @@ wait_log() { # pattern [tries] -> 0 when the log contains a matching line
 field_get() { python3 - "$RT/field.json" "$1" <<'PY'
 import json,sys
 print(json.load(open(sys.argv[1],encoding="utf-8")).get(sys.argv[2],""))
+PY
+}
+field_len() { python3 - "$RT/field.json" <<'PY'
+import json,sys
+print(len(json.load(open(sys.argv[1],encoding="utf-8")).get("text","")))
 PY
 }
 wait_field() { # expected -> 0 when the field text equals expected
@@ -205,6 +210,11 @@ if echo "$READY" | grep -q 'clipboard=x11-xfixes'; then
   pass "ready: clipboard watcher active (clipboard=x11-xfixes)"
 else
   fail "ready line missing clipboard=x11-xfixes: $READY"
+fi
+if wait_log '^KIBO config warnings=1 fields=translation.target$' 40; then
+  pass "config: invalid value translation.target=arabic reported (warnings=1 fields=translation.target)"
+else
+  fail "config warning line missing: $(grep '^KIBO config' "$RT/kibo.log" | head -2)"
 fi
 X11LINE=$(grep -m1 '^KIBO x11 xid=' "$RT/kibo.log")
 echo "x11 line: $X11LINE"
@@ -597,6 +607,63 @@ LONG_MS=$(( ($(date +%s%N) - LONG_T0) / 1000000 ))
 echo "long entry typing: ${LONG_MS}ms"
 if [ "$LONG_OK" = "1" ] && [ "$LONG_MS" -lt 5000 ]; then pass "clicking the 300-char clipboard entry typed it into the app in ${LONG_MS}ms (under 5s)"; else fail "long clipboard typing failed: ok=$LONG_OK ${LONG_MS}ms len=$(field_get text | wc -m) expected_len=$(printf '%s' "$EXP_LONG" | wc -m)"; fi
 EXP_P="$EXP_LONG"
+echo "--- 5000-char translation result: UI stays responsive while typing ---"
+click_button clip
+N=$(wait_keys "$N") || fail "no geometry block after returning to the letters page (5000-char test)"
+TXT5_BASE=$(field_get text)
+TXT5_BASE_LEN=$(field_len)
+TYP5_EXPECTED=$((TXT5_BASE_LEN + 5000))
+click_button tr
+N=$(wait_keys "$N") || fail "no geometry block after opening the panel for the 5000-char test"
+for LAB in ط و ي ل; do click_label "$LAB"; sleep 0.12; done
+ENT5=$(geom find "⏎") || fail "Enter key not in geometry (5000-char test)"
+click_key "$(echo "$ENT5" | cut -d'|' -f1)" "$(echo "$ENT5" | cut -d'|' -f2)"
+wait_log '^KIBO translate start provider=libretranslate chars=4' 60 && pass "panel translation of 'طويل' started (mock replies with 5000 chars)" || fail "long translation did not start: $(grep '^KIBO translate' "$RT/kibo.log" | tail -2)"
+TYP5_T0=$(date +%s%N)
+MID5=0
+for _ in $(seq 1 200); do
+  L=$(field_len)
+  if [ "$L" -gt "$TXT5_BASE_LEN" ] && [ "$L" -lt "$TYP5_EXPECTED" ]; then MID5=1; break; fi
+  [ "$L" = "$TYP5_EXPECTED" ] && break
+  sleep 0.03
+done
+RESP_T0=$(date +%s%N)
+click_button mode
+N=$(wait_keys "$N") || fail "no geometry block after page click during 5000-char typing"
+RESP_MS=$(( ($(date +%s%N) - RESP_T0) / 1000000 ))
+LEN_AT=$(field_len)
+PAGE_AT=$(geom page)
+if [ "$MID5" = "1" ] && [ "$LEN_AT" -lt "$TYP5_EXPECTED" ] && [ "$RESP_MS" -lt 1500 ] && [ "$PAGE_AT" = "symbols" ]; then
+  pass "UI answered a page click in ${RESP_MS}ms while the text was still arriving (field $LEN_AT/$TYP5_EXPECTED chars, page=symbols)"
+else
+  fail "UI blocked or page wrong during typing: mid=$MID5 resp=${RESP_MS}ms len=$LEN_AT/$TYP5_EXPECTED page=$PAGE_AT"
+fi
+TYP5_OK=0
+for _ in $(seq 1 200); do
+  [ "$(field_len)" = "$TYP5_EXPECTED" ] && { TYP5_OK=1; break; }
+  sleep 0.1
+done
+TYP5_MS=$(( ($(date +%s%N) - TYP5_T0) / 1000000 ))
+FULL5=0
+if python3 - "$RT/field.json" "$TXT5_BASE" <<'PY'
+import json,sys
+data=json.load(open(sys.argv[1],encoding="utf-8"))
+expected=sys.argv[2] + "\u0645\u0631\u062d\u0628\u0627" * 1000
+assert data.get("text","") == expected, (len(data.get("text","")), len(expected))
+PY
+then FULL5=1; fi
+echo "5000-char translation insertion: ${TYP5_MS}ms total, UI response ${RESP_MS}ms"
+if [ "$TYP5_OK" = "1" ] && [ "$FULL5" = "1" ] && [ "$TYP5_MS" -lt 20000 ]; then
+  pass "worker typed the whole 5000-char translation result in ${TYP5_MS}ms"
+else
+  fail "5000-char translation insertion failed: ok=$TYP5_OK full=$FULL5 ${TYP5_MS}ms len=$(field_len) expected=$TYP5_EXPECTED"
+fi
+wait_log '^KIBO translate provider=libretranslate source=ar target=fr chars=5000 inserted=true' 40 && pass "5000-char translation insertion logged inserted=true" || fail "no inserted=true log for the 5000-char translation: $(grep '^KIBO translate provider' "$RT/kibo.log" | tail -2)"
+EXP_P=$(python3 -c 'import sys; print(sys.argv[1] + "\u0645\u0631\u062d\u0628\u0627" * 1000, end="")' "$EXP_P")
+click_button tr
+N=$(wait_keys "$N") || fail "no geometry block after closing the panel (5000-char test)"
+click_button clip
+N=$(wait_keys "$N") || fail "no geometry block after reopening the clipboard page (5000-char test)"
 echo "--- clipboard password-manager hint (X11 TARGETS) ---"
 CLIP_COUNT0=$(grep -c '^KIBO clipboard text' "$RT/kibo.log" || true)
 python3 "$ROOT/spikes/harness/python/clip_hint_owner.py" --text "hunter2-secret" --hint > "$RT/hint_owner.log" 2>&1 &
@@ -689,6 +756,66 @@ for pair in "↑:up" "↓:down"; do
   [ "$OK" = "1" ] && pass "$LABEL sent as key event (control=$NAME)" || fail "navigation key $LABEL not logged"
 done
 if [ "$(field_get text)" = "$BEFORE_UD" ]; then pass "Up/Down arrows left the field text unchanged"; else fail "Up/Down changed the field: got \"$(field_get text)\""; fi
+echo "--- hide cancels long typing in progress ---"
+# The Tab test above moved widget focus from the Entry to the next button.
+# Shift+Tab moves widget focus back to the Entry (GTK selects all its text),
+# then a single key makes a clean one-character baseline for the cancel check.
+xdotool key shift+Tab
+sleep 0.3
+xdotool type --delay 20 z
+sleep 0.3
+TXT_C_LEN=$(field_len)
+TXT_C_FULL=$((TXT_C_LEN + 5000))
+click_button tr
+N=$(wait_keys "$N") || fail "no geometry block after opening the panel for the cancel test"
+for LAB in ط و ي ل; do click_label "$LAB"; sleep 0.12; done
+ENTC=$(geom find "⏎") || fail "Enter key not in geometry (cancel test)"
+STARTS_BEFORE=$(grep -c '^KIBO translate start' "$RT/kibo.log" || true)
+click_key "$(echo "$ENTC" | cut -d'|' -f1)" "$(echo "$ENTC" | cut -d'|' -f2)"
+START_C=0
+for _ in $(seq 1 60); do
+  NOW_STARTS=$(grep -c '^KIBO translate start' "$RT/kibo.log" || true)
+  [ "${NOW_STARTS:-0}" -gt "$STARTS_BEFORE" ] && { START_C=1; break; }
+  sleep 0.05
+done
+GREW=0
+for _ in $(seq 1 200); do L=$(field_len); [ "$L" -gt "$TXT_C_LEN" ] && { GREW=1; break; }; sleep 0.03; done
+"$KIBO" hide > "$RT/hide-cancel.out" 2>&1
+CANCEL_OK=0
+for _ in $(seq 1 80); do grep -q '^KIBO translate provider=libretranslate source=ar target=fr chars=5000 inserted=false error="cancelled"' "$RT/kibo.log" && { CANCEL_OK=1; break; }; sleep 0.1; done
+if [ "$START_C" = "1" ] && [ "$GREW" = "1" ] && [ "$CANCEL_OK" = "1" ]; then
+  pass "hide cancelled the 5000-char translation typing in progress (worker reported cancelled)"
+else
+  fail "cancel not reported: started=$START_C grew=$GREW cancel_log=$CANCEL_OK log=$(grep '^KIBO translate provider' "$RT/kibo.log" | tail -1)"
+fi
+# Key events delivered before the cancel are still processed by the field app
+# (which is slow at this size), so wait until its text stops changing.
+sleep 0.3
+LEN_C1=$(field_len)
+STABLE=0
+STATUS=""
+for _ in $(seq 1 100); do
+  sleep 0.25
+  LEN_C2=$(field_len)
+  if [ "$LEN_C2" = "$LEN_C1" ]; then
+    STABLE=$((STABLE + 1))
+    [ "$STABLE" -ge 2 ] && break
+  else
+    STABLE=0
+  fi
+  LEN_C1=$LEN_C2
+done
+STATUS=$(grep '^KIBO translate provider=libretranslate source=ar target=fr chars=5000' "$RT/kibo.log" | tail -1)
+case "$STATUS" in *'inserted=false error="cancelled"'*) STOPPED=1;; *) STOPPED=0;; esac
+if [ "$STOPPED" = "1" ] && [ "$STABLE" -ge 2 ] && [ "$LEN_C2" -lt "$TXT_C_FULL" ] && [ "$LEN_C2" -gt "$TXT_C_LEN" ]; then
+  pass "typing stopped early: field settled at $LEN_C2 chars (start $TXT_C_LEN, a full run would be $TXT_C_FULL)"
+else
+  fail "typing did not stop early: stable=$STABLE len=$LEN_C2 (start $TXT_C_LEN, full $TXT_C_FULL) status=$STATUS"
+fi
+"$KIBO" show > "$RT/show-cancel.out" 2>&1
+sleep 0.4
+click_button tr
+N=$(wait_keys "$N") || fail "no geometry block after closing the panel (cancel test)"
 echo "--- single layout: language button reports no switch ---"
 setxkbmap -layout us
 sleep 0.5

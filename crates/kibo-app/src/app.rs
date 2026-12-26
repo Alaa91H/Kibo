@@ -190,7 +190,7 @@ impl KeyboardApp {
         let (injector, injection_rx) = InjectHandle::spawn(kind)
             .with_context(|| format!("cannot start {} key injection", kind.label()))?;
 
-        let config = Config::load();
+        let (config, config_warnings) = Config::load_report();
         let lang = Lang::detect();
         let strings = strings(lang);
         let (layout, layout_name) = resolve_initial_layout(&config)?;
@@ -396,6 +396,24 @@ impl KeyboardApp {
             );
         }
 
+        // One rejected config value is reported instead of silently resetting
+        // the settings: the status line shows a warning and the log lists the
+        // rejected fields, while every valid value stays in use.
+        if !config_warnings.is_empty() {
+            let mut st = state.borrow_mut();
+            let message = format!(
+                "{}: {}",
+                st.strings.config_invalid_values,
+                config_warnings.join(", ")
+            );
+            st.set_status(&message);
+            st.emit(&format!(
+                "KIBO config warnings={} fields={}",
+                config_warnings.len(),
+                config_warnings.join(",")
+            ));
+        }
+
         // Present only after the map handler is connected: on X11 the map
         // signal fires synchronously inside present(), and the handler borrows
         // the state, so no borrow may be held here.
@@ -407,6 +425,11 @@ impl KeyboardApp {
     pub fn set_status(&mut self, text: &str) {
         self.status_label.set_label(text);
         self.status_label.set_visible(!text.is_empty());
+    }
+
+    /// Stop the action being typed and drop queued actions (hide and quit).
+    pub fn cancel_injection(&mut self) {
+        self.injector.cancel();
     }
 
     pub(crate) fn emit(&self, line: &str) {

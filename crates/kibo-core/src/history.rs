@@ -3,18 +3,20 @@
 /// Add `text` to the front of `history`, removing an older copy first.
 ///
 /// Returns true when the history changed. Empty and whitespace-only text is
-/// ignored, and a repeat of the newest entry does not add a duplicate.
+/// ignored, and a repeat of the newest entry does not add a duplicate. Arabic
+/// digits are converted to Latin digits on save (ADR-0015).
 pub fn push_history(history: &mut Vec<String>, text: &str, limit: usize) -> bool {
     if limit == 0 || text.is_empty() || text.trim().is_empty() {
         return false;
     }
-    if let Some(index) = history.iter().position(|entry| entry == text) {
+    let text = crate::digits::latin_digits(text);
+    if let Some(index) = history.iter().position(|entry| entry == &text) {
         if index == 0 {
             return false;
         }
         history.remove(index);
     }
-    history.insert(0, text.to_string());
+    history.insert(0, text);
     history.truncate(limit);
     true
 }
@@ -46,6 +48,21 @@ mod tests {
         assert_eq!(history, vec!["second", "first"]);
         assert!(push_history(&mut history, "first", 8));
         assert_eq!(history, vec!["first", "second"]);
+    }
+
+    #[test]
+    fn history_saves_latin_digits_only() {
+        let mut history = Vec::new();
+        assert!(push_history(&mut history, "رقم ١٢٣ و ۴۵۶", 8));
+        assert_eq!(history, vec!["رقم 123 و 456"]);
+        // The same text with Latin digits is the same entry (no duplicate).
+        assert!(!push_history(&mut history, "رقم 123 و 456", 8));
+        assert_eq!(history, vec!["رقم 123 و 456"]);
+        assert!(!crate::digits::has_forbidden_digit(&history[0]));
+        // An older entry copied again with Arabic digits moves to the front.
+        assert!(push_history(&mut history, "أول ١", 8));
+        assert!(push_history(&mut history, "رقم ١٢٣ و ٤٥٦", 8));
+        assert_eq!(history, vec!["رقم 123 و 456", "أول 1"]);
     }
 
     #[test]

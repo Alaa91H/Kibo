@@ -166,8 +166,15 @@ impl Vkbd {
         self.tap_evdev(evdev, delay)
     }
 
-    /// Inject arbitrary text through a temporary keymap generated for its code points.
-    pub fn type_text(&mut self, text: &str, delay: Duration) -> Result<()> {
+    /// Inject arbitrary text through a temporary keymap generated for its code
+    /// points. `cancelled` is checked before every character; when it returns
+    /// true the call fails with `cancelled`.
+    pub fn type_text<F: Fn() -> bool>(
+        &mut self,
+        text: &str,
+        delay: Duration,
+        cancelled: &F,
+    ) -> Result<()> {
         if text.is_empty() {
             return Ok(());
         }
@@ -178,6 +185,9 @@ impl Vkbd {
                     ch as u32
                 );
             }
+        }
+        if cancelled() {
+            bail!("cancelled");
         }
 
         let mut unique: Vec<char> = Vec::new();
@@ -201,6 +211,9 @@ impl Vkbd {
 
         let mut current_batch: Option<usize> = None;
         for ch in text.chars() {
+            if cancelled() {
+                bail!("cancelled");
+            }
             let batch_index =
                 batch_of(ch).ok_or_else(|| anyhow!("character U+{:04X} has no slot", ch as u32))?;
             if current_batch != Some(batch_index) {

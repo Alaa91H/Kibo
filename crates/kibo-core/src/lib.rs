@@ -1,5 +1,6 @@
 //! Kibo domain logic.
 //!
+//! * [`digits`]: fixed digits rule (ADR-0015): only Latin digits `0`–`9`.
 //! * [`keys`]: keysym -> text resolution (KB-02, KB-04) and physical key rows.
 //! * [`layout`]: keyboard rows built from the system XKB layout (KB-01).
 //! * [`config`]: user configuration (`$XDG_CONFIG_HOME/kibo/config.json`).
@@ -11,6 +12,7 @@
 
 pub mod config;
 pub mod dictionary;
+pub mod digits;
 pub mod history;
 pub mod keys;
 pub mod layout;

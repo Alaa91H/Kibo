@@ -21,16 +21,18 @@ Current release: **0.2.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 | M3a | Writing aid: local word-completion suggestions (English + Arabic) | Complete |
 | M3b | Writing aid: personal dictionary (`kibo dictionary`) merged into suggestions | Complete |
 | 0.2.0 | Desktop entry, SVG icon, install script and release tarball integration | Complete |
-| M2/M3 remaining work, voice input | Settings, autocorrect/grammar, key repeat, voice input, more desktops | Planned |
+| Completion plan Phase 0 | Fixed digits rule, injection cancellation on hide/quit, visible warnings for rejected config values | Complete |
+| Completion plan Phases 1–9 | Settings window and number row, long-press and modifiers, text-editing panel, persistent clipboard history, Hunspell dictionaries, emoji and kaomoji, translation extras, packaging and desktops, voice input | Planned; see [docs/ROADMAP.md](docs/ROADMAP.md) |
 
 ## Features
 
 - **Virtual keyboard window** — GTK4 window built from the active XKB layout, with a Shift latch, Backspace/Enter, a drag handle, and `show` / `hide` / `toggle` / `quit` commands over D-Bus (single instance).
 - **No focus stealing** — Wayland layer-shell (`keyboard_mode=none`) on wlroots; on X11, `WM_HINTS.input=False`, no `WM_TAKE_FOCUS`, utility/above hints, and the previously focused window is restored after the first map.
-- **Text injection** — `zwp_virtual_keyboard_v1` on Wayland, XTest on X11. Typing runs on a background worker thread, so long text does not freeze the window. On X11, characters the active layout produces as a single character are sent directly with their key codes; other characters (other scripts, dead keys, ligatures) fall back to a temporary key-code remap. Arabic presentation forms (lam-alef) are decomposed to logical characters, and harakat are sent with Shift.
+- **Text injection** — `zwp_virtual_keyboard_v1` on Wayland, XTest on X11. Typing runs on a background worker thread, so long text does not freeze the window. `kibo hide` and `kibo quit` stop the running injection and drop queued actions. On X11, characters the active layout produces as a single character are sent directly with their key codes; other characters (other scripts, dead keys, ligatures) fall back to a temporary key-code remap. Arabic presentation forms (lam-alef) are decomposed to logical characters, and harakat are sent with Shift.
 - **Layout switching** — Sway IPC and X11 XKB groups; the language button switches the system layout, and rows rebuild for the new layout.
-- **Pages** — `123` numbers and symbols, an emoji picker (32 emoji), and clipboard history (last 8 text entries, in memory only).
-- **Control keys** — Tab, Left, Right, Delete, Up, Down, Home, End, PageUp and PageDown on a fourth row of the letters page.
+- **Digits** — Kibo types and displays only the Latin digits `0`–`9`. Arabic-Indic (٠–٩) and Extended Arabic-Indic/Persian digits are converted before text is stored, shown or typed: keys, suggestions, the translation panel, translation results, the dictionary and clipboard history (on save and on paste). There is no toggle.
+- **Pages** — `123` numbers and symbols (fixed Latin digit row `1234567890`), an emoji picker (32 emoji), and clipboard history (last 8 text entries, in memory only).
+- **Control keys** — Tab, Left, Right, Delete, Up, Down, Home, End, PageUp and PageDown on a fourth row of the letters page. Long-press alternates, more keys and key repeat are planned for completion-plan Phase 2.
 - **Translation (online only)** — MyMemory (default) or a LibreTranslate server URL you configure. Network use requires explicit consent. No local translation engine and no model downloads.
 - **Translation panel** — toolbar button opens an in-window panel with editable text, target-language and source-language pickers, direction swap, Translate and Close buttons. The result is typed into the focused application.
 - **Word suggestions** — a fixed three-slot bar above the keys shows up to three completions for the word typed on Kibo, from built-in English (305 words) and Arabic (280 words) lists plus your personal dictionary. Shortest completions come first, and Arabic matching ignores hamza spelling, so `th` offers `the` and `ان` offers `أنا`. Accepting a suggestion types only the missing letters, or replaces the typed prefix when the Arabic spelling differs.
@@ -94,7 +96,7 @@ This installs `kibo` to `$PREFIX/bin` (default `~/.local/bin`), the desktop entr
 
 The toolbar has buttons for `123` (numbers and symbols), `😀` (32 emoji) and `📋` (clipboard history); pressing an open page button returns to the letters page.
 
-- **Clipboard** — watched without focus through `wlr-data-control` on Wayland or XFixes on X11. The last 8 text entries are kept in memory, newest first, without duplicates. Offers that carry the KDE password-manager hint (`x-kde-passwordManagerHint`) are skipped and never stored or shown (checked in the Wayland MIME list and the X11 `TARGETS` list). Text longer than 2000 characters is refused with a message; X11 large transfers (`INCR`) are refused with an explicit error. Clicking an entry types its text in the background; multi-line text sends Enter between lines and turns tabs into spaces.
+- **Clipboard** — watched without focus through `wlr-data-control` on Wayland or XFixes on X11. The last 8 text entries are kept in memory, newest first, without duplicates; Arabic digits are stored and typed as Latin digits. Offers that carry the KDE password-manager hint (`x-kde-passwordManagerHint`) are skipped and never stored or shown (checked in the Wayland MIME list and the X11 `TARGETS` list). Text longer than 2000 characters is refused with a message; X11 large transfers (`INCR`) are refused with an explicit error. Clicking an entry types its text in the background; multi-line text sends Enter between lines and turns tabs into spaces. A persistent, protected history is planned for completion-plan Phase 4.
 - **Emoji** — a fixed curated list, without search or categories yet.
 - **123** — Western digits and ASCII symbols with `⌫` on the third row, plus space and `⏎`.
 
@@ -186,7 +188,7 @@ printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network
 - `suggestions` — show the word-suggestion bar (default `true`).
 - `translation` — settings for the CLI and the panel: `provider` (`mymemory`, `libretranslate`, or `null` to disable), `libretranslate_url`, `source` (`auto` or a language code), `target`, and `network_consent` (default `false`).
 
-Loading is lenient per field: an invalid value (for example `"target": "arabic"` or a negative margin) falls back to the default for that field while every valid field is kept; a file that is not valid JSON still reports an error. Saving is atomic (temporary file then rename), validates values, keeps unknown top-level fields, and refuses to overwrite a corrupt configuration file.
+Loading is lenient per field: an invalid value (for example `"target": "arabic"` or a negative margin) falls back to the default for that field while every valid field is kept; a file that is not valid JSON still reports an error. The keyboard shows a warning in its status line that names the rejected fields and logs `KIBO config warnings=<count> fields=<list>`; `kibo translate` prints the same warnings on stderr. Saving is atomic (temporary file then rename), validates values, keeps unknown top-level fields, and refuses to overwrite a corrupt configuration file.
 
 ## Testing
 

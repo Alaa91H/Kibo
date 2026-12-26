@@ -204,6 +204,10 @@ type EnsureFn<'a> =
 fn apply_action(app: &Application, runtime: &Runtime, action: &str, ensure: EnsureFn<'_>) -> i32 {
     match action {
         "quit" => {
+            let existing = runtime.borrow().as_ref().map(Rc::clone);
+            if let Some(state) = existing {
+                state.borrow_mut().cancel_injection();
+            }
             app.quit();
             0
         }

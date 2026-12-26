@@ -192,9 +192,11 @@ pub fn show_window(state: &Rc<RefCell<KeyboardApp>>) {
     }
 }
 
-/// Hide the keyboard window (quit keeps running in the tray).
+/// Hide the keyboard window (quit keeps running in the tray). Hiding also
+/// stops the action being typed and drops queued injections.
 pub fn hide_window(state: &Rc<RefCell<KeyboardApp>>) {
     let mut s = state.borrow_mut();
+    s.injector.cancel();
     if s.backend == BackendKind::X11Xtest {
         // Iconify instead of un-mapping through GTK: the window manager maps
         // the same window again later and the no-focus WM_HINTS written on the
@@ -245,7 +247,10 @@ pub(crate) fn spawn_tray_poller(state: &Rc<RefCell<KeyboardApp>>, app: &Applicat
                         show_window(&st);
                     }
                 }
-                TrayCommand::Quit => quit(&app),
+                TrayCommand::Quit => {
+                    st.borrow().injector.cancel();
+                    quit(&app);
+                }
             }
         }
         ControlFlow::Continue
@@ -255,7 +260,10 @@ pub(crate) fn spawn_tray_poller(state: &Rc<RefCell<KeyboardApp>>, app: &Applicat
 fn handle_test_command(state: &Rc<RefCell<KeyboardApp>>, app: &Application, line: &str) {
     match line {
         "" => {}
-        "quit" => quit(app),
+        "quit" => {
+            state.borrow().injector.cancel();
+            quit(app);
+        }
         "hide" => hide_window(state),
         "show" => show_window(state),
         "toggle" => {

@@ -1,6 +1,6 @@
 # Design Decisions
 
-This file records the design decisions behind Kibo. Records use identifiers `ADR-0001` to `ADR-0014`; earlier milestones tracked them as separate files and they are consolidated here.
+This file records the design decisions behind Kibo. Records use identifiers `ADR-0001` to `ADR-0018`; earlier milestones tracked them as separate files and they are consolidated here. ADR-0015 to ADR-0018 come from the completion plan (`docs/ROADMAP.md`) and supersede parts of ADR-0005, ADR-0006 and ADR-0009.
 
 | ID | Decision | Status |
 |---|---|---|
@@ -8,16 +8,20 @@ This file records the design decisions behind Kibo. Records use identifiers `ADR
 | ADR-0002 | UI toolkit: GTK4 with gtk4-layer-shell and x11rb hints | Accepted |
 | ADR-0003 | License: GPL-3.0-or-later | Accepted |
 | ADR-0004 | Product architecture and M1 scope | Accepted |
-| ADR-0005 | Pages, emoji picker and clipboard history | Accepted |
-| ADR-0006 | Control keys: Tab, Left, Right, Delete; navigation cluster | Accepted (extended in 0.2.0) |
+| ADR-0005 | Pages, emoji picker and clipboard history | Superseded by ADR-0016 for clipboard history (pages and password-hint rules stay) |
+| ADR-0006 | Control keys: Tab, Left, Right, Delete; navigation cluster | Superseded by ADR-0017 (extended in 0.2.0) |
 | ADR-0007 | Translation engine and `kibo translate` CLI | Accepted (extended by ADR-0008) |
 | ADR-0008 | In-window translation panel; free online services only | Accepted (source picker added in 0.2.0) |
-| ADR-0009 | Writing aid: local word-completion suggestions | Accepted |
-| ADR-0010 | Personal dictionary storage, CLI and suggestion merging | Accepted |
-| ADR-0011 | Background injection worker, direct XTest layout typing and Shift in the panel | Accepted |
-| ADR-0012 | Lenient per-field config loading | Accepted |
+| ADR-0009 | Writing aid: local word-completion suggestions | Superseded by ADR-0018 (extended by ADR-0013) |
+| ADR-0010 | Personal dictionary storage, CLI and suggestion merging | Accepted (extended by ADR-0018) |
+| ADR-0011 | Background injection worker, direct XTest layout typing and Shift in the panel | Accepted (extended in Phase 0: cancellation on hide/quit) |
+| ADR-0012 | Lenient per-field config loading | Accepted (extended in Phase 0: visible warnings for rejected values) |
 | ADR-0013 | Suggestion order, Arabic hamza folding and replacement acceptance | Accepted (supersedes parts of ADR-0009) |
 | ADR-0014 | Skip clipboard offers marked as passwords | Accepted |
+| ADR-0015 | Fixed digits rule: Kibo types and displays Latin digits only | Accepted |
+| ADR-0016 | Persistent clipboard history on disk and revised privacy rule | Accepted (supersedes clipboard parts of ADR-0005) |
+| ADR-0017 | Long-press alternates, extended key set, modifiers and key repeat | Accepted (supersedes ADR-0006) |
+| ADR-0018 | Data-file dictionaries, emoji data and learned frequency | Accepted (supersedes ADR-0009 and the constant-array rule) |
 
 ## ADR-0001 — Key injection paths and backend selection
 
@@ -68,6 +72,8 @@ This file records the design decisions behind Kibo. Records use identifiers `ADR
 
 ## ADR-0005 — Pages, emoji picker and clipboard history
 
+**Status.** The clipboard parts (memory-only 8 items, 2000-character limit, X11 `INCR` refused) are superseded by ADR-0016. Pages, the shared watcher backend rule and the password-hint rule stay in force.
+
 **Context.** M2a adds pages beyond the letters layout: numbers and symbols, an emoji picker and clipboard history, while keeping the no-focus, no-root constraints.
 
 **Decision.**
@@ -81,6 +87,8 @@ This file records the design decisions behind Kibo. Records use identifiers `ADR
 **Consequences.** Clipboard handling stays private and bounded. Large X11 transfers and content copied before Kibo starts on Wayland are not available.
 
 ## ADR-0006 — Control keys
+
+**Status.** Superseded by ADR-0017 from the completion plan Phase 2 (extended key set, one-shot and locked modifiers, key repeat for selected keys). The existing control keys and their codes stay.
 
 **Context.** M2b adds editing keys beyond Backspace and Enter.
 
@@ -126,6 +134,8 @@ This file records the design decisions behind Kibo. Records use identifiers `ADR
 
 ## ADR-0009 — Writing aid: local word-completion suggestions
 
+**Status.** Superseded by ADR-0018 from the completion plan Phase 5 (dictionary data files, frequency ranking, optional learning that stores words and counts only). The local-only privacy rule and the `WordTracker` design stay.
+
 **Context.** Kibo is an external keyboard: it does not read the focused field or access its text through assistive technology. Writing aid (WA-01 to WA-08) starts with a local, optional, non-blocking feature that is fully testable.
 
 **Decision.**
@@ -165,6 +175,8 @@ This file records the design decisions behind Kibo. Records use identifiers `ADR
 
 **Consequences.** Long clipboard entries and translation results no longer block the window; clicks made during typing wait in the queue behind the current action. X11 typing corrects characters pressed after a layout switch and avoids one keymap change per character. Keysyms that produce no single character (dead keys, modifiers, ligatures) are not in the map and use the remap fallback; if the X server lacks XKB, the mapping is read as a single group. The panel supports shifted characters (uppercase Latin, harakat and other shifted keys).
 
+**Extended in the completion plan Phase 0 (cancellation).** Each queued action carries the cancel generation it was queued in; `InjectHandle::cancel()` advances the generation, so the running action stops between key events and every action queued before the cancel fails with `cancelled`, while actions queued afterwards run normally. `hide` and `quit` call it. XTest flushes queued direct key events every 32 characters so a cancel takes effect quickly, and it flushes already queued events and restores the spare key mapping before returning `cancelled`; Wayland checks before every character and between block lines. Key events already delivered to the X server before the cancel are still processed by the focused application, so a cancelled X11 action may leave a short suffix in the field. Tested in the X11 suite (5000-character translation result stopped by `hide`) and the Sway suite.
+
 ## ADR-0012 — Lenient per-field config loading
 
 **Context.** `Config::from_json` rejected the whole file when one value was invalid. A typo such as `"target": "arabic"` made the app load defaults (provider MyMemory, no LibreTranslate URL), and the next save wrote those defaults over the user's working settings.
@@ -174,7 +186,9 @@ This file records the design decisions behind Kibo. Records use identifiers `ADR
 - Unknown fields are still ignored on load. Malformed JSON or a non-object root remains an error; `Config::load` reports it and uses defaults without overwriting the file.
 - `Config::save_to` still validates the configuration and still refuses to overwrite an existing file that is not a valid JSON object.
 
-**Consequences.** One bad value no longer wipes unrelated settings. An invalid field is replaced by its default without a separate warning line, and the corrected value is written on the next save.
+**Consequences.** One bad value no longer wipes unrelated settings. An invalid field is replaced by its default, and the corrected value is written on the next save.
+
+**Extended in the completion plan Phase 0 (warnings).** `Config::from_json_report` and `Config::load_report` return the path of every rejected value (for example `translation.target`), including a section that is not an object. The GUI shows a status-line warning that names the rejected fields and logs `KIBO config warnings=<count> fields=<list>`; `Config::load` (used by the CLI) prints one warning per rejected field on stderr. A missing file, an unreadable file or malformed JSON produces no field warnings. The X11 suite starts with `"target": "arabic"` and valid provider settings to prove that the warning names `translation.target`, the default target is used, and the provider, URL and consent survive the next save.
 
 ## ADR-0013 — Suggestion order, Arabic hamza folding and replacement acceptance
 
@@ -198,3 +212,54 @@ This file records the design decisions behind Kibo. Records use identifiers `ADR
 - The skipped selection is not read, stored, logged or shown.
 
 **Consequences.** KDE-style password copies never reach the history. Password managers that do not set this hint, and applications that mark fields without using it, are not detected. X11 copies take one extra `TARGETS` round trip; when the owner does not answer `TARGETS`, the watcher proceeds with the text request. The rule is covered by unit tests and by the X11 suite with a helper selection owner that advertises the hint (and a control owner without it).
+
+## ADR-0015 — Fixed digits rule: Latin digits only
+
+**Context.** Arabic keyboard layouts, clipboard text and online translations can carry Arabic-Indic digits (٠–٩, U+0660–U+0669) or Extended Arabic-Indic/Persian digits (۰–۹, U+06F0–U+06F9). Some `ara` XKB variants produce Arabic-Indic digits on the digit row, so building digit keys from the layout would leak them. The completion plan makes Western digits a single fixed rule with no toggle.
+
+**Decision.**
+- Add `kibo_core::digits` with one conversion function `latin_digits(&str) -> String` that maps all 20 forbidden digits to the matching Latin digit `0`–`9` and leaves every other character unchanged (so it is idempotent), plus `is_forbidden_digit` and `has_forbidden_digit` for tests.
+- Every text path calls it before Kibo stores, displays or types text: key labels (`specs::text_key`), key clicks (`rows`), the translation panel buffer (`translator::push_text`), translation input and output (`translation::clean_input`, `clean_output`), clipboard history on save (`history::push_history`) and on paste (the click path), the personal dictionary input (`dictionary::normalize_word`, before validation), suggestion labels and acceptance (`assist`).
+- Digit keys never come from the XKB layout: the `123` page keeps the fixed row `1234567890`, and the Phase 1 number row will use the same fixed Latin row.
+- Tests cover the 20 forbidden digits, idempotence, untouched neighbours (U+065F, U+066A, U+06EF, U+06FA), each applied path, and a check that all Arabic and English UI strings contain no forbidden digit.
+
+**Consequences.** Kibo never types or shows Arabic-Indic digits, and pasted or translated numbers are Western digits. Clipboard entries copied with Arabic digits are stored with Latin digits, so they dedupe with a later copy that already uses Latin digits. Later phases (long-press alternates, clipboard edit and manual items, emoji/kaomoji text, the paste button, voice input) must call `latin_digits` before the text enters Kibo or the clipboard is pasted.
+
+## ADR-0016 — Persistent clipboard history on disk and revised privacy rule
+
+**Context.** ADR-0005 kept the last 8 clipboard entries in memory with a 2000-character limit and refused X11 `INCR` transfers, and the privacy rule forbade any clipboard history on disk. The completion plan (Phase 4) requires a persistent, protected, searchable history with pinning and privacy controls. This supersedes the clipboard parts of ADR-0005 and the "no clipboard history on disk" privacy rule.
+
+**Decision.**
+- Store the history under `$XDG_DATA_HOME/kibo/` with owner-only permissions (0600). SQLite is allowed if its use is justified in the phase report.
+- No item count or length limit; each item shows its size; optional user limits. Remove the Wayland read cap and the X11 `INCR` refusal (support `INCR`); reads run in the background. Long paste uses the clipboard with Ctrl+V and then restores the previous clipboard. The paste path converts digits with `latin_digits` before Ctrl+V.
+- Pin/unpin, ordering, edit, delete single or multiple, clear unpinned with confirmation, search, manual pinned text, export and import. Pinned items are never deleted automatically. A ListView shows items; editing uses a focusable window.
+- Privacy: a clear hint in the window, a pause switch, optional expiry, optional encryption, and no logging of clipboard content in logs or test output. The fixed digits rule (ADR-0015) applies on save, display, edit and paste.
+- The rule "no keystroke log, no translation log on disk" stays.
+
+**Consequences.** Clipboard content is kept across restarts on disk, protected by file permissions and the listed privacy controls. Until Phase 4 is implemented, the current product behaviour stays as described in ADR-0005 (8 items in memory, 2000-character limit, `INCR` refused).
+
+## ADR-0017 — Long-press alternates, extended key set, modifiers and key repeat
+
+**Context.** ADR-0006 limited the control keys and deferred key repeat. The completion plan (Phase 2) asks for alternate symbols per key, a fuller key set, clear modifier behaviour and repeat for selected keys. This supersedes ADR-0006; the existing control key codes stay.
+
+**Decision.**
+- Long-press on mouse or touch opens an alternate-symbol bubble without taking focus; a small corner hint marks keys that have alternates. Options: `long_press.enabled` and `long_press.delay_ms` (default 400, range 150–1500). Each key's alternate symbol can be edited, and the defaults can be reset.
+- Default alternates include `ا ← أ إ آ`, `ي ← ى ئ`, `و ← ؤ`, `. ← ، ؟ !`. When the number row is hidden, digits move to the top row of the letters page (Latin digits per ADR-0015).
+- Add the missing keys: Ctrl, Alt, Super, Esc, F1–F12, next to Up, Down, Home, End, PageUp, PageDown.
+- Modifiers are one-shot by default and lock on a double press; a double Shift is Caps Lock. Key repeat applies only to space, Backspace, Delete and the arrow keys. No modifier may stay stuck after hiding or closing the keyboard.
+- Tests cover long-press timing and focus, alternates and reset, each new key, one-shot and locked modifiers, Caps Lock, repeat scope and modifier cleanup on hide/close.
+
+**Consequences.** All text produced by alternates passes through `latin_digits`. Modifier state lives in one place with an explicit reset on hide, close and layout change.
+
+## ADR-0018 — Data-file dictionaries, emoji data and learned frequency
+
+**Context.** ADR-0009 embedded small built-in lists (305 English, 280 Arabic words) in source and the repository rule folded long tables into compact constant arrays. The completion plan (Phases 5 and 6) needs Hunspell dictionaries, frequency lists, the full Unicode emoji set and at least 200 kaomoji. This supersedes ADR-0009 and the constant-array rule; ADR-0010 (personal dictionary) stays and is extended.
+
+**Decision.**
+- Put dictionaries, frequency lists, emoji data and kaomoji in data files loaded at runtime (`data/` in the repository, installed with the application). Check GPL-3.0-or-later compatibility of every data file's license before adding it (in particular Hunspell dictionaries and frequency lists).
+- Phase 5: Hunspell dictionaries for Arabic and English plus frequency lists; suggestions rank by frequency and usage, not by length; Arabic matching ignores `أ إ آ ا`, `ى ي`, `ة ه` and acceptance inserts the correct spelling; optional autocorrect off by default with immediate Backspace undo; cancel the tracked word when the active window changes or after a timeout; personal dictionary, profanity filter, tashkeel help and non-blocking grammar hints.
+- Optional learning stores words and counts only (never keystroke text or sentences) in the user data directory with owner-only permissions, and can be turned off.
+- Phase 6: all fully-qualified emoji from the latest stable Unicode emoji data (`emoji-test.txt`, Emoji 18.0 to be checked), with categories, Arabic and English search (CLDR), skin tones, recent and favorites, hiding emoji the system font cannot show, and at least 200 kaomoji in categories with add, edit and delete. ZWJ sequences are tested in GTK, Qt and Chromium with the paste fallback.
+- Acceptance numbers are measured and reported: at least 98 % coverage on an independent English test text and 95 % on an Arabic test text, and suggestion time under 20 ms.
+
+**Consequences.** Repository size grows with data files and their licenses must be tracked. Until Phases 5–6 land, the built-in lists from ADR-0009 with the ADR-0013 ordering remain in use. All text loaded from data files and all user edits pass through `latin_digits` (ADR-0015).

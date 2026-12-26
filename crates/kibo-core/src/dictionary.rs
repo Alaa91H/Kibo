@@ -26,7 +26,10 @@ pub const MAX_WORDS: usize = 5000;
 /// or Arabic letters are accepted so every accepted word can be matched by
 /// the suggestion prefix rules.
 pub fn normalize_word(input: &str) -> Result<String> {
-    let trimmed = input.trim();
+    // Digits are converted first (ADR-0015) and then rejected like any other
+    // non-letter, so no Arabic digit can enter the personal dictionary.
+    let converted = crate::digits::latin_digits(input);
+    let trimmed = converted.trim();
     if trimmed.is_empty() {
         bail!("word is empty");
     }

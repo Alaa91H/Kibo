@@ -48,9 +48,11 @@ impl Page {
 }
 
 fn text_key(text: &str) -> KeySpec {
+    // Fixed digits rule (ADR-0015): a key never shows or types an Arabic digit.
+    let text = kibo_core::digits::latin_digits(text);
     KeySpec {
-        kind: KeyKind::Text(text.to_string()),
-        label: display_label(text),
+        kind: KeyKind::Text(text.clone()),
+        label: display_label(&text),
     }
 }
 

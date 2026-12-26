@@ -1,12 +1,12 @@
 # Roadmap
 
-This roadmap lists completed work and the remaining planned items. Completed items are recorded in [CHANGELOG.md](../CHANGELOG.md); decisions are recorded in [DECISIONS.md](DECISIONS.md).
+This roadmap lists completed work, the completion plan (Phases 0–9) and the quality work that runs with every phase. Completed items are recorded in [CHANGELOG.md](../CHANGELOG.md); decisions are recorded in [DECISIONS.md](DECISIONS.md).
 
 ## Completed
 
 | Milestone | Scope | Result |
 |---|---|---|
-| Phase 0 | Feasibility spikes: virtual-keyboard and XTest injection, overlay window, capability probe, tray icon, clipboard watcher, input source adapters, AT-SPI check | Go for all wlroots and X11 paths; GNOME/KDE portal path left as `partial` |
+| Phase 0 (spikes) | Feasibility spikes: virtual-keyboard and XTest injection, overlay window, capability probe, tray icon, clipboard watcher, input source adapters, AT-SPI check | Go for all wlroots and X11 paths; GNOME/KDE portal path left as `partial` |
 | M1 | Product core: GTK4 keyboard, Wayland/X11 backends, no-focus window, layout switching, CLI, `doctor`, tray, config | Working on Sway (headless) and Xvfb + Openbox |
 | M2a | Numbers/symbols page, emoji picker, clipboard history | Working |
 | M2b | Control keys Tab, Left, Right, Delete; navigation keys Up/Down, Home/End, PageUp/PageDown (0.2.0) | Working |
@@ -15,50 +15,112 @@ This roadmap lists completed work and the remaining planned items. Completed ite
 | M3a | Writing aid: local word-completion suggestions (English + Arabic), case-aware acceptance, config toggle | Working |
 | M3b | Writing aid: personal dictionary file and `kibo dictionary` CLI merged into suggestions (0.2.0) | Working |
 | 0.2.0 | Desktop integration: `.desktop` entry, SVG icon, `scripts/install.sh`, tarball share files | Working |
-| Post-0.2.0 fixes (unreleased) | Background injection worker, direct X11 layout typing, lenient per-field config, shortest-first suggestions with Arabic hamza matching and replacement, clipboard password-hint skip, Shift in the translation panel | Working |
+| Post-0.2.0 fixes | Background injection worker, direct X11 layout typing, lenient per-field config, shortest-first suggestions with Arabic hamza matching and replacement, clipboard password-hint skip, Shift in the translation panel | Working |
+| Completion plan Phase 0 | Fixed digits rule (single conversion, applied to key labels, keys, suggestions, panel, translation, clipboard and dictionary input), injection cancellation on hide/quit, visible warning for rejected config values | Complete; Sway PASS=159, X11 PASS=116, 100 unit tests |
 
-## Planned
+## Roadmap rules
 
-### Writing aid (M3b–M3d)
+- Work goes one phase at a time: finish a phase, run its checks, commit, report (done, tested where, unverified, open issues), then wait for approval before the next phase.
+- Every phase adds integration tests to the existing suites (and to CI where the environment allows) and keeps `check-product.sh` green.
+- Hard limits stay: no root, `uinput`, udev or system extensions; no focus stealing; no fake success; no network request without explicit consent; no keystroke log.
+- Interface text is Arabic and English. Repository documents are in English.
 
-- Autocorrect and suggestions beyond the built-in lists (optional Hunspell/Enchant integration).
-- Arabic tashkeel help and common-typo rules.
-- Grammar and spelling hints that never block typing.
-- Optional profanity filter and an in-app personal dictionary editor.
-- End-to-end tests for suggestion injection failure and for extending an accepted word.
+## Fixed digits rule (applies to every phase)
 
-### Keyboard and window
+Kibo types and displays only the Latin digits `0123456789`. Arabic-Indic digits (U+0660–U+0669) and Extended Arabic-Indic/Persian digits (U+06F0–U+06F9) never leave Kibo and are never shown in its window. There is no toggle.
 
-- Key repeat when holding a key.
-- Settings window: margins, always-on-top, suggestions toggle, translation settings.
-- Themes, font size and opacity.
-- External layout-change watcher that refreshes rows and the tray icon.
+- One conversion function in `kibo-core::digits` (`latin_digits`) converts the 20 forbidden digits to `0`–`9` and is idempotent.
+- Every text path passes through it before Kibo writes, stores, shows or types text: key labels and key clicks, long-press alternates, suggestions, personal dictionary input, translation input and output, the translation panel buffer, clipboard history on save and on paste, text emoji and kaomoji, user-added clipboard items and voice input.
+- The paste button (Phase 3/4) converts clipboard digits before it sends Ctrl+V, so the pasted text carries Latin digits.
+- Digit keys are never built from the XKB layout (some `ara` variants yield Arabic-Indic digits); the number row (Phase 1) and the `123` page use the fixed Latin row `1 2 3 4 5 6 7 8 9 0`.
+- Tests: all 20 forbidden digits, every path listed above, and a check that all Arabic and English UI strings contain no forbidden digit (ADR-0015).
 
-### Translation
+## Superseded decisions (recorded in [DECISIONS.md](DECISIONS.md))
 
-- Language search and favorites.
-- Preview before insertion, undo of the inserted text.
-- Check that the focused window is unchanged between request and insertion.
-- First-use consent screen inside the panel.
-- Rate-limit (HTTP 429) backoff, response cache and true cancellation of the worker request.
-- Protection for sensitive fields (password fields).
-- Additional free online providers.
+| Earlier decision | Now superseded by |
+|---|---|
+| ADR-0005: clipboard history in memory only, 8 items, 2000-character limit, X11 `INCR` refused | ADR-0016 (Phase 4): persistent protected local history with no item count or length limit, `INCR` support, pinning, search, export/import and privacy controls |
+| "No clipboard history on disk" (privacy rule) | ADR-0016: a local protected clipboard history is allowed; still no keystroke log and no translation log on disk |
+| ADR-0009: small built-in word lists (305 English, 280 Arabic) | ADR-0018 (Phase 5): dictionary data files, frequency-ranked suggestions, optional learning that stores words and counts only |
+| "Long tables as compact constant arrays" (repository rule) | ADR-0018: dictionaries, emoji and kaomoji are data files loaded at runtime |
+| ADR-0006: limited control keys, key repeat deferred | ADR-0017 (Phase 2): long-press alternates, extended key set, one-shot and locked modifiers, key repeat for selected keys, no stuck modifiers |
 
-### Voice input
+## Completion plan — Phases 0 to 9
 
-- Offline voice dictation with explicit model download and no network use by default.
-- Push-to-talk flow, partial results and insertion into the focused application.
+### Phase 0 — Three known bugs (complete)
 
-### Platform and packaging
+1. Shift swallowed by the translation panel → fixed: the key rows handle Shift first, the panel consumes the latch on its next key.
+2. GTK main loop frozen during injection → fixed: one worker thread with a queue; the active layout is typed directly on X11, other text uses the remap path. Cancellation: `hide` and `quit` stop the running action and drop actions queued before the cancel; the worker reports `cancelled`. Acceptance test: 5000-character translation result arrives while a page click is answered in under 1.5 s (measured 376 ms on X11).
+3. One invalid config value reset the whole file and was written back → fixed: only the bad value falls back to its default; the rest of the file is kept; a warning names the rejected fields in the status line (`KIBO config warnings=... fields=...`) and the X11 suite starts with `"target": "arabic"` to prove provider settings survive and the warning is shown.
 
-- Wayland injection for GNOME/KDE through the RemoteDesktop portal and libei.
-- Hyprland input-source adapter and verification on Hyprland.
-- Desktop integration packages: `.deb`, AppImage, optional Flatpak (`.desktop` file and SVG icon are done).
-- AT-SPI accessibility verification with Orca.
-- Verification on physical Linux desktops: Sway/KDE/GNOME, real tray hosts, Qt and Chromium on Wayland, touch screens.
+### Phase 1 — Focusable settings window and number row
 
-### Quality
+- Focusable settings window; every change applies at once: side and bottom margins, always-on-top, themes, font size, opacity, options.
+- `keyboard.number_row` option (disabled by default): a top row `1 2 3 4 5 6 7 8 9 0` built from the fixed digit row (not from XKB).
 
-- Optional CI job for headless integration suites.
+### Phase 2 — Long-press, more keys and modifiers
+
+- Long-press on mouse and touch opens an alternate-symbol bubble without taking focus; a small corner hint marks keys that have alternates.
+- Config: `long_press.enabled`, `long_press.delay_ms` (default 400, range 150–1500). Per-key alternate symbol editing and reset.
+- Missing keys: Ctrl, Alt, Super, Esc, F1–F12, Up, Down, Home, End, PageUp, PageDown (the last four groups exist already; add the rest).
+- Modifiers: one-shot by default, locked on double press; double Shift = Caps Lock. Key repeat only for space, Backspace, Delete and the arrows. No modifier may stay stuck after hide or close (ADR-0017).
+- Default alternates include `ا ← أ إ آ`, `ي ← ى ئ`, `و ← ؤ`, `. ← ، ؟ !`; digits on the top row when the number row is hidden.
+
+### Phase 3 — Text-editing panel
+
+Toolbar button opens a focusable panel with: arrows, selection mode, select all, copy, cut, paste, start/end of line, Backspace, Delete, undo, redo, word jumps, and terminal mode (Ctrl+Shift+C / Ctrl+Shift+V). Paste converts clipboard digits to Latin digits before Ctrl+V.
+
+### Phase 4 — Persistent clipboard history
+
+- History on disk in `$XDG_DATA_HOME/kibo/` with owner-only permissions (0600); SQLite is allowed with a written justification. No item count or length limit; each item shows its size; optional user limits.
+- X11 `INCR` support and removal of the Wayland read cap; reading runs in the background. Long paste uses the clipboard with Ctrl+V, then restores the previous clipboard.
+- Pin/unpin, ordering, edit, delete one or many, clear unpinned with confirmation, search, manual pinned text, export/import. Pinned items are never deleted automatically. ListView with an editable, focusable edit window.
+- Privacy: clear hint in the window, pause switch, optional expiry, optional encryption, no logging of clipboard content (ADR-0016).
+
+### Phase 5 — Spelling and dictionaries
+
+- Hunspell dictionaries for Arabic and English plus frequency lists (check GPL-3.0-or-later compatibility first). Suggestions rank by frequency and usage, not by length.
+- Arabic matching ignores `أ إ آ ا`, `ى ي`, `ة ه` and inserts the correct spelling when a suggestion is accepted.
+- Optional autocorrect, off by default; Backspace right after a correction undoes it. Cancel the tracked word when the active window changes or after a timeout. Personal dictionary, profanity filter, tashkeel help, non-blocking grammar hints (ADR-0018).
+- Acceptance: at least 98 % coverage on an English test text and 95 % on an Arabic test text, suggestions in under 20 ms; report the measured numbers.
+
+### Phase 6 — Emoji and kaomoji
+
+- All fully-qualified emoji from the latest stable Unicode emoji data (`emoji-test.txt`, Emoji 18.0 to be checked), with categories, Arabic and English search (CLDR names), skin-tone long-press, recent and favorites, and hiding emoji the system font cannot show.
+- Test ZWJ sequences in GTK, Qt and Chromium with the paste fallback.
+- At least 200 kaomoji/emoticons in categories, with add, edit and delete. Show Latin text left-to-right inside the Arabic interface.
+
+### Phase 7 — Translation extras
+
+- Source picker, language search and favorites, preview and undo, check that the target window did not change, first-use consent screen, HTTP 429 handling, in-memory cache only, real request cancellation, password-field protection through AT-SPI when available, extra free providers, external layout watcher.
+
+### Phase 8 — Packaging and desktops
+
+- `.desktop` file, icon, `.deb`, AppImage, optional Flatpak.
+- KDE and GNOME through the RemoteDesktop portal and libei; Hyprland; GNOME layer-shell spike first; real hardware, touch screens and Orca.
+
+### Phase 9 — Offline voice input
+
+- Offline voice input with an explicit model download, push-to-talk and partial results.
+
+## Quality (every phase)
+
+- Integration tests in the Sway/X11 suites, and in CI where the environment allows.
 - `cargo-deny` configuration and license/dependency review.
-- Broader property tests for text cleaning, chunking and word tracking.
+- Property tests for text cleaning, chunking, word tracking and the digits rule.
+- Phase report: what is done, where it was tested, what is not verified yet, open issues.
+
+## Phase status
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Three known bugs, digits rule, config warning, cancellation | Complete (2026-12-26) |
+| 1 | Focusable settings window, number row | Planned (next; waits for approval) |
+| 2 | Long-press alternates, more keys, modifiers, repeat | Planned |
+| 3 | Text-editing panel | Planned |
+| 4 | Persistent clipboard history | Planned |
+| 5 | Hunspell dictionaries, frequency ranking, autocorrect, hints | Planned |
+| 6 | Emoji 18.0, kaomoji, search, skins, ZWJ | Planned |
+| 7 | Translation extras and layout watcher | Planned |
+| 8 | Packaging, portal/libei, Hyprland, real hardware | Planned |
+| 9 | Offline voice input | Planned |

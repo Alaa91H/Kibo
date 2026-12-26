@@ -25,6 +25,9 @@ use crate::keymap_text::XKB_EVDEV_OFFSET;
 const DEFAULT_SHIFT_KEYCODE: u8 = 50;
 /// X11 keysym for Shift_L.
 const XK_SHIFT_L: u32 = 0xffe1;
+/// Direct key events are flushed at least this often so the focused app gets
+/// long text while it is being typed and a cancel request takes effect quickly.
+const DIRECT_SYNC_EVERY: usize = 32;
 /// X11 key code to XTest `detail` are the same XKB key codes.
 pub struct Xtest {
     conn: RustConnection,
@@ -299,7 +302,15 @@ impl Xtest {
     /// key code per character. Other characters fall back to remapping a spare
     /// key code to their Unicode keysym with `delay` around the change so
     /// clients can process the mapping notice.
-    pub fn type_text(&mut self, text: &str, delay: Duration) -> Result<()> {
+    /// Type text with XTest. `cancelled` is checked between key events; when
+    /// it returns true the events already queued are flushed, the spare key
+    /// mapping is restored and the call fails with `cancelled`.
+    pub fn type_text<F: Fn() -> bool>(
+        &mut self,
+        text: &str,
+        delay: Duration,
+        cancelled: &F,
+    ) -> Result<()> {
         if text.is_empty() {
             return Ok(());
         }
@@ -311,21 +322,38 @@ impl Xtest {
                 );
             }
         }
+        if cancelled() {
+            bail!("cancelled");
+        }
 
         let (layout, shift_keycode) = self.layout_map()?;
         let mut spare: Option<(u8, u8, Vec<u32>)> = None;
 
         let result = (|| -> Result<()> {
             let mut direct_pending = false;
+            let mut queued_since_sync = 0usize;
             for ch in text.chars() {
+                if cancelled() {
+                    if direct_pending {
+                        self.sync()?;
+                    }
+                    bail!("cancelled");
+                }
                 if let Some(key) = layout.get(&(ch as u32)) {
                     self.queue_tap(key.keycode, key.shift, shift_keycode)?;
                     direct_pending = true;
+                    queued_since_sync += 1;
+                    if queued_since_sync >= DIRECT_SYNC_EVERY {
+                        self.sync()?;
+                        direct_pending = false;
+                        queued_since_sync = 0;
+                    }
                     continue;
                 }
                 if direct_pending {
                     self.sync()?;
                     direct_pending = false;
+                    queued_since_sync = 0;
                 }
                 if spare.is_none() {
                     let keycode = self.find_spare_keycode()?;
@@ -341,6 +369,9 @@ impl Xtest {
                 self.sync()?;
                 // Give focused clients time to process MappingNotify.
                 sleep(delay);
+                if cancelled() {
+                    bail!("cancelled");
+                }
                 self.queue_tap(*spare_code, false, shift_keycode)?;
                 self.sync()?;
                 sleep(delay);

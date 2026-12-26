@@ -126,68 +126,107 @@ impl Config {
     /// Malformed JSON or a non-object root is an error. A single invalid value
     /// (for example `"target": "arabic"` or a negative margin) falls back to
     /// that field's default instead of discarding the rest of the file, so
-    /// valid provider, URL, consent and keyboard settings are kept.
+    /// valid provider, URL, consent and keyboard settings are kept. Use
+    /// [`Config::from_json_report`] to learn which values were rejected.
     pub fn from_json(text: &str) -> Result<Self> {
+        Ok(Self::from_json_report(text)?.0)
+    }
+
+    /// Like [`Config::from_json`], also returning the path of every rejected
+    /// value (for example `translation.target`). Each rejected value falls back
+    /// to its own default; the rest of the file is kept.
+    pub fn from_json_report(text: &str) -> Result<(Self, Vec<String>)> {
         let value: Value = serde_json::from_str(text).context("invalid config JSON")?;
         let root = value
             .as_object()
             .context("invalid config JSON: root is not an object")?;
         let mut config = Self::default();
+        let mut warnings: Vec<String> = Vec::new();
+        for section in ["keyboard", "translation"] {
+            if root.contains_key(section) && !root.get(section).is_some_and(Value::is_object) {
+                warnings.push(section.to_string());
+            }
+        }
         if let Some(keyboard) = root.get("keyboard").and_then(Value::as_object) {
-            if let Some(value) = field::<i32>(keyboard, "side_margin")
-                && value >= 0
-            {
-                config.keyboard.side_margin = value;
+            if keyboard.contains_key("side_margin") {
+                match field::<i32>(keyboard, "side_margin") {
+                    Some(value) if value >= 0 => config.keyboard.side_margin = value,
+                    _ => warnings.push("keyboard.side_margin".to_string()),
+                }
             }
-            if let Some(value) = field::<i32>(keyboard, "bottom_margin")
-                && value >= 0
-            {
-                config.keyboard.bottom_margin = value;
+            if keyboard.contains_key("bottom_margin") {
+                match field::<i32>(keyboard, "bottom_margin") {
+                    Some(value) if value >= 0 => config.keyboard.bottom_margin = value,
+                    _ => warnings.push("keyboard.bottom_margin".to_string()),
+                }
             }
-            if let Some(value) = field::<bool>(keyboard, "always_on_top") {
-                config.keyboard.always_on_top = value;
+            if keyboard.contains_key("always_on_top") {
+                match field::<bool>(keyboard, "always_on_top") {
+                    Some(value) => config.keyboard.always_on_top = value,
+                    None => warnings.push("keyboard.always_on_top".to_string()),
+                }
             }
-            if let Some(value) = field::<Option<String>>(keyboard, "layout_override")
-                && valid_layout_override(value.as_deref())
-            {
-                config.keyboard.layout_override = value;
+            if keyboard.contains_key("layout_override") {
+                match field::<Option<String>>(keyboard, "layout_override") {
+                    Some(value) if valid_layout_override(value.as_deref()) => {
+                        config.keyboard.layout_override = value;
+                    }
+                    _ => warnings.push("keyboard.layout_override".to_string()),
+                }
             }
-            if let Some(value) = field::<bool>(keyboard, "suggestions") {
-                config.keyboard.suggestions = value;
+            if keyboard.contains_key("suggestions") {
+                match field::<bool>(keyboard, "suggestions") {
+                    Some(value) => config.keyboard.suggestions = value,
+                    None => warnings.push("keyboard.suggestions".to_string()),
+                }
             }
         }
         if let Some(translation) = root.get("translation").and_then(Value::as_object) {
-            if let Some(value) = field::<Option<String>>(translation, "provider") {
-                let valid = match &value {
-                    Some(id) => crate::translate::PROVIDER_IDS.contains(&id.as_str()),
-                    None => true,
-                };
-                if valid {
-                    config.translation.provider = value;
+            if translation.contains_key("provider") {
+                match field::<Option<String>>(translation, "provider") {
+                    Some(value)
+                        if value
+                            .as_deref()
+                            .is_none_or(|id| crate::translate::PROVIDER_IDS.contains(&id)) =>
+                    {
+                        config.translation.provider = value;
+                    }
+                    _ => warnings.push("translation.provider".to_string()),
                 }
             }
-            if let Some(value) = field::<Option<String>>(translation, "libretranslate_url") {
-                let valid = value.as_deref().is_none_or(valid_url);
-                if valid {
-                    config.translation.libretranslate_url = value;
+            if translation.contains_key("libretranslate_url") {
+                match field::<Option<String>>(translation, "libretranslate_url") {
+                    Some(value) if value.as_deref().is_none_or(valid_url) => {
+                        config.translation.libretranslate_url = value;
+                    }
+                    _ => warnings.push("translation.libretranslate_url".to_string()),
                 }
             }
-            if let Some(value) = field::<String>(translation, "source")
-                && valid_language_field("source", &value)
-            {
-                config.translation.source = value;
+            if translation.contains_key("source") {
+                match field::<String>(translation, "source") {
+                    Some(value) if valid_language_field("source", &value) => {
+                        config.translation.source = value;
+                    }
+                    _ => warnings.push("translation.source".to_string()),
+                }
             }
-            if let Some(value) = field::<String>(translation, "target")
-                && valid_language_field("target", &value)
-            {
-                config.translation.target = value;
+            if translation.contains_key("target") {
+                match field::<String>(translation, "target") {
+                    Some(value) if valid_language_field("target", &value) => {
+                        config.translation.target = value;
+                    }
+                    _ => warnings.push("translation.target".to_string()),
+                }
             }
-            if let Some(value) = field::<bool>(translation, "network_consent") {
-                config.translation.network_consent = value;
+            if translation.contains_key("network_consent") {
+                match field::<bool>(translation, "network_consent") {
+                    Some(value) => config.translation.network_consent = value,
+                    None => warnings.push("translation.network_consent".to_string()),
+                }
             }
         }
         config.validate()?;
-        Ok(config)
+        Ok((config, warnings))
     }
 
     pub fn to_json(&self) -> Result<String> {
@@ -248,20 +287,32 @@ impl Config {
         Ok(())
     }
 
-    /// Load from disk; a missing or invalid file yields the defaults.
+    /// Load from disk; a missing or invalid file yields the defaults. Rejected
+    /// single values are reported on stderr; the GUI shows them in the status
+    /// line and test-io log instead ([`Config::load_report`]).
     pub fn load() -> Self {
+        let (config, warnings) = Self::load_report();
+        for field in &warnings {
+            eprintln!("kibo: config: invalid value for {field} ignored (using default)");
+        }
+        config
+    }
+
+    /// Load from disk like [`Config::load`], also returning the path of every
+    /// rejected value so the caller can show a warning.
+    pub fn load_report() -> (Self, Vec<String>) {
         let Some(path) = config_path() else {
-            return Self::default();
+            return (Self::default(), Vec::new());
         };
         match std::fs::read_to_string(&path) {
-            Ok(text) => match Self::from_json(&text) {
-                Ok(config) => config,
+            Ok(text) => match Self::from_json_report(&text) {
+                Ok((config, warnings)) => (config, warnings),
                 Err(err) => {
                     eprintln!("kibo: ignoring invalid config {}: {err:#}", path.display());
-                    Self::default()
+                    (Self::default(), Vec::new())
                 }
             },
-            Err(_) => Self::default(),
+            Err(_) => (Self::default(), Vec::new()),
         }
     }
 
@@ -363,7 +414,8 @@ mod tests {
     #[test]
     fn invalid_single_field_keeps_other_fields_and_save_keeps_them() {
         let json = r#"{"keyboard":{"side_margin":10,"suggestions":false},"translation":{"provider":"libretranslate","libretranslate_url":"http://127.0.0.1:5000","source":"auto","target":"arabic","network_consent":true}}"#;
-        let parsed = Config::from_json(json).expect("lenient parse");
+        let (parsed, warnings) = Config::from_json_report(json).expect("lenient parse");
+        assert_eq!(warnings, vec!["translation.target".to_string()]);
         assert_eq!(parsed.translation.target, "en");
         assert_eq!(
             parsed.translation.provider.as_deref(),
@@ -397,6 +449,36 @@ mod tests {
         assert_eq!(saved.keyboard.side_margin, 10);
         assert!(!saved.keyboard.suggestions);
         let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+    }
+
+    #[test]
+    fn report_lists_each_rejected_field_and_keeps_the_rest() {
+        let clean = r#"{"keyboard":{"side_margin":10},"translation":{"provider":"libretranslate","libretranslate_url":"http://127.0.0.1:5000","source":"auto","target":"ar","network_consent":true}}"#;
+        let (_, warnings) = Config::from_json_report(clean).expect("valid config");
+        assert!(warnings.is_empty(), "{warnings:?}");
+
+        let json = r#"{"keyboard":{"side_margin":"big","bottom_margin":-1,"always_on_top":"yes","layout_override":"../ar","suggestions":1},"translation":{"provider":"google","libretranslate_url":"ftp://x","source":"xx","target":"arabic","network_consent":"yes"}}"#;
+        let (config, warnings) = Config::from_json_report(json).expect("lenient parse");
+        assert_eq!(
+            warnings,
+            vec![
+                "keyboard.side_margin",
+                "keyboard.bottom_margin",
+                "keyboard.always_on_top",
+                "keyboard.layout_override",
+                "keyboard.suggestions",
+                "translation.provider",
+                "translation.libretranslate_url",
+                "translation.source",
+                "translation.target",
+                "translation.network_consent",
+            ]
+        );
+        assert_eq!(config, Config::default());
+
+        let (_, section_warning) =
+            Config::from_json_report(r#"{"keyboard":[]}"#).expect("bad section");
+        assert_eq!(section_warning, vec!["keyboard".to_string()]);
     }
 
     fn temp_config_path(tag: &str) -> std::path::PathBuf {

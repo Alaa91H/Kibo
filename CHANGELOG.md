@@ -8,27 +8,38 @@ Release versions are derived only from git tags (`vMAJOR.MINOR.PATCH`).
 
 ## [Unreleased]
 
-Bug-fix batch after 0.2.0: background typing, correct X11 layout typing, lenient config loading, suggestion ordering with Arabic hamza matching, clipboard password-hint filtering and Shift inside the translation panel.
+Bug-fix batch after 0.2.0 plus completion-plan Phase 0: background typing, correct X11 layout typing, lenient config loading with visible warnings, suggestion ordering with Arabic hamza matching, clipboard password-hint filtering, Shift inside the translation panel, injection cancellation and the fixed digits rule.
+
+### Added
+
+- **Fixed digits rule**: Kibo types and displays only the Latin digits `0123456789`. A single function in `kibo-core::digits` converts Arabic-Indic (U+0660–U+0669) and Extended Arabic-Indic/Persian (U+06F0–U+06F9) digits to `0`–`9`, and every text path calls it before Kibo stores, shows or types text: key labels and clicks, suggestions, dictionary input, translation input and output, the panel buffer, and clipboard history on save and paste. There is no toggle (ADR-0015).
+- **Visible config warnings**: `Config::from_json_report` and `Config::load_report` return the path of every rejected value (for example `translation.target`). The keyboard shows a status-line warning and logs `KIBO config warnings=<count> fields=<list>`; the CLI prints one warning per rejected field on stderr.
+- **Injection cancellation**: `hide` and `quit` stop the action being typed between key events and fail every action queued before the cancel with `cancelled`; actions queued afterwards run normally (ADR-0011 extension).
 
 ### Fixed
+
+- **Hide/quit stops long typing**: a 5000-character translation result is cancelled by `kibo hide` on Wayland and X11. On X11, key events already delivered to the X server before the cancel are still processed by the application, so a cancelled action can leave a short suffix in the field.
 
 - **Shift in the translation panel**: Shift now toggles and latches while the panel is open instead of being consumed by the panel. A latched Shift is consumed by the next panel key and the shifted key edits the panel buffer.
 - **Long text no longer freezes the window**: key, control and text injection runs on a background worker thread that owns the backend connection. A long clipboard entry or translation result is typed while the GTK window stays responsive and keeps processing clicks.
 - **X11 typed the wrong characters after a layout switch**: the XTest backend did not enable the XKB extension, so it pressed US key codes under the Arabic layout. It now enables XKB, reads the active group and its key symbol map (`XkbGetMap`), converts each keysym to the Unicode character it produces (Arabic layouts store legacy keysyms), and types characters already in the layout directly with their key codes (Shift_L for level 1), queueing the events with one sync per run; characters the layout does not produce as a single character (other scripts, dead keys, ligatures) use the spare-key-code remap.
-- **One invalid config value no longer discards the config**: loading is lenient per field. An invalid value such as `"target": "arabic"` falls back to the default for that field while valid fields (provider, LibreTranslate URL, consent, keyboard settings) are kept. Malformed JSON or a non-object root still reports an error, and saving still validates.
+- **One invalid config value no longer discards the config**: loading is lenient per field. An invalid value such as `"target": "arabic"` falls back to the default for that field while valid fields (provider, LibreTranslate URL, consent, keyboard settings) are kept. Malformed JSON or a non-object root still reports an error, and saving still validates. The rejected fields are now shown as a warning instead of being replaced silently.
 - **Suggestions order and Arabic hamza matching**: suggestions are ordered shortest first, then alphabetically, so `th` shows `the` in slot 0 and `hel` shows `help`, `hello`, `helpful`. Arabic matching folds hamza forms (`أ إ آ ٱ` → `ا`, `ؤ` → `و`, `ئ` → `ي`) and ignores harakat and tatweel while returning the original spelling, so `ان` suggests `أنا`. Accepting such a suggestion erases the raw typed prefix, including any harakat (`انَ` needs 3 Backspaces), and types the correctly spelled word.
 - **Copied passwords**: clipboard offers that carry the KDE `x-kde-passwordManagerHint` type are skipped and never stored or shown, on Wayland (offer MIME list) and on X11 (`TARGETS` list queried before reading text). On X11, text fetched while a newer selection arrives is discarded and fetched again, so a hint verdict is never applied to another selection's text.
 
 ### Changed
 
 - New `InjectAction` (`TypeText`, `TapControl`, `Replace`) and `InjectDone` messages with `InjectHandle`; `Injector::type_block` normalizes CRLF/CR and tabs and sends Enter between lines. The suggestion bar and word tracker update at click time while the worker types in click order.
+- `InjectHandle::cancel` and generation-based cancellation on queued actions; `Injector::type_text` and `type_block` take a cancellation check; XTest flushes queued direct key events every 32 key taps so text arrives while it is typed and a cancel takes effect quickly.
+- New `kibo_core::digits` module (`latin_digits`, `is_forbidden_digit`, `has_forbidden_digit`); `Config::from_json_report` and `Config::load_report`; new UI string for the invalid-settings warning.
 - `suggestions_for` and `suggestions_with` sort shortest first; new `requires_replacement`, `WordTracker::raw_len` and `WordTracker::replace_with`; accepting a hamza-variant suggestion uses `InjectAction::Replace`.
 - X11 `TARGETS` is requested before the clipboard text, with a 700 ms timeout; Wayland text delay is 1 ms and the XTest remap fallback delay is 10 ms.
 
 ### Tests
 
-- Unit tests: 92 (kibo-core 50, kibo-platform 36, kibo-app 6), including config leniency, hamza matching and replacement, clipboard password hint, XKB group symbol lookup and keysym-to-Unicode conversion.
-- End-to-end suites: Sway PASS=157 FAIL=0; X11 PASS=109 FAIL=0 (includes Shift in the panel, `th` → `the`, `انَ` → `أنا`, a hinted clipboard offer skipped while a plain offer is stored, and a 300-character Arabic clipboard entry typed in about 0.3 s); translation CLI PASS=28 FAIL=0; spike check passed.
+- Unit tests: 100 (kibo-core 55, kibo-platform 37, kibo-app 8), including config leniency and rejected-field reports, the digits rule (all 20 digits, idempotence, every applied path, all Arabic and English UI strings), cancel generation, hamza matching and replacement, clipboard password hint, XKB group symbol lookup and keysym-to-Unicode conversion.
+- End-to-end suites: Sway PASS=159 FAIL=0 (adds Wayland cancellation of a 5000-character translation result with `kibo hide`); X11 PASS=116 FAIL=0 (includes Shift in the panel, `th` → `the`, `انَ` → `أنا`, a hinted clipboard offer skipped while a plain offer is stored, a 300-character Arabic clipboard entry typed in about 0.3 s, the invalid-config warning with provider settings kept, a page click answered in 376 ms while a 5000-character translation result was still arriving, and `kibo hide` cancelling a second 5000-character result); translation CLI PASS=28 FAIL=0; spike check passed.
+- The mock LibreTranslate server returns a 5000-character reply for the input `طويل` (and `long`) for the responsiveness and cancellation checks; the Sway and X11 field harness helpers measure field text length.
 - The test field harness (`spikes/harness/python/field_gtk.py`) now coalesces burst text changes into one state dump so its file writes do not throttle timing checks.
 - Test-mode geometry blocks wait for the key layout to settle (all keys with real bounds inside the window and distinct centers on two consecutive checks), and the X11 suite re-reads the window origin before each click because Openbox moves the window when it grows.
 - The X11 Left/Delete/Right checks now run on plain Latin text (the late checks keep Home/End/PgUp/PgDn and Tab on mixed-direction text): GTK Entry moves the caret visually, so in mixed Arabic/Latin text Left jumps to the edge of the Arabic run.

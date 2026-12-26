@@ -45,6 +45,10 @@ class Handler(BaseHTTPRequestHandler):
         record["body"] = body
         with open(LOG, "a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        if body.get("q") in ("طويل", "long"):
+            # Long reply (5000 chars) for the UI-responsiveness and cancel tests.
+            self.reply(200, {"translatedText": "مرحبا" * 1000})
+            return
         if body.get("q") == "boom":
             self.reply(400, {"error": "bad input"})
             return

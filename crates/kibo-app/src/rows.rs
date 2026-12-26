@@ -250,11 +250,13 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
     }
     match kind {
         KeyKind::Shift => {}
-        KeyKind::Text(text) => {
+        KeyKind::Text(raw) => {
+            // Fixed digits rule (ADR-0015): keys never type Arabic digits.
+            let text = kibo_core::digits::latin_digits(raw);
             let was_shift = {
                 let mut st = state.borrow_mut();
-                let label = display_label(text);
-                st.tracker.on_text(text);
+                let label = display_label(&text);
+                st.tracker.on_text(&text);
                 crate::assist::refresh(&mut st);
                 let was_shift = st.shift_latched;
                 if was_shift {

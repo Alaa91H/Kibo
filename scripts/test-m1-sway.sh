@@ -195,6 +195,11 @@ import json,sys
 print(json.load(open(sys.argv[1],encoding="utf-8")).get(sys.argv[2],""))
 PY
 }
+field_len() { python3 - "$RT/field.json" <<'PY'
+import json,sys
+print(len(json.load(open(sys.argv[1],encoding="utf-8")).get("text","")))
+PY
+}
 wait_field() { # expected -> 0 when the field text equals expected
   local want=$1
   for _ in $(seq 1 60); do
@@ -735,6 +740,40 @@ click_button sugg0
 EXP_HAMZA=$(python3 -c 'import sys; print(sys.argv[1][:-2] + "\u0623\u0646\u0627", end="")' "$TXT_HAMZA")
 if wait_field "$EXP_HAMZA"; then pass "B hamza-insensitive suggestion: 'ان' -> slot 0 'أنا' replaced the typed prefix"; else fail "B hamza suggestion failed: got \"$(field_get text)\" expected \"$EXP_HAMZA\""; fi
 wait_log '^KIBO suggest accept word="أنا" chars=3 inserted=true' && pass "B 'أنا' accept logged (word=أنا, 3 chars replaced)" || fail "B no أنا accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
+echo "--- B: hide cancels long typing in progress (Wayland vkbd) ---"
+TY_C_LEN=$(field_len)
+TY_C_FULL=$((TY_C_LEN + 5000))
+click_button tr
+N=$(wait_keys "$N") || fail "B no geometry block after opening panel (cancel test)"
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+for LAB in ط و ي ل; do click_label "$LAB"; sleep 0.12; done
+TY_STARTS_BEFORE=$(grep -c '^KIBO translate start' "$RT/kibo.log" || true)
+click_label "⏎"
+TY_STARTED=0
+for _ in $(seq 1 60); do
+  TY_NOW=$(grep -c '^KIBO translate start' "$RT/kibo.log" || true)
+  [ "${TY_NOW:-0}" -gt "$TY_STARTS_BEFORE" ] && { TY_STARTED=1; break; }
+  sleep 0.05
+done
+TY_GREW=0
+for _ in $(seq 1 200); do TY_L=$(field_len); [ "$TY_L" -gt "$TY_C_LEN" ] && { TY_GREW=1; break; }; sleep 0.03; done
+"$KIBO" hide > "$RT/hide_cancel.out" 2>&1
+TY_CANCEL=0
+for _ in $(seq 1 80); do grep -q '^KIBO translate provider=libretranslate source=.* target=.* chars=5000 inserted=false error="cancelled"' "$RT/kibo.log" && { TY_CANCEL=1; break; }; sleep 0.1; done
+sleep 0.3
+TY_L1=$(field_len)
+sleep 0.6
+TY_L2=$(field_len)
+if [ "$TY_STARTED" = "1" ] && [ "$TY_GREW" = "1" ] && [ "$TY_CANCEL" = "1" ]; then
+  pass "B hide cancelled the 5000-char translation typing in progress (worker reported cancelled)"
+else
+  fail "B cancel not reported: started=$TY_STARTED grew=$TY_GREW cancel=$TY_CANCEL log=$(grep '^KIBO translate provider' "$RT/kibo.log" | tail -1)"
+fi
+if [ "$TY_L1" = "$TY_L2" ] && [ "$TY_L2" -lt "$TY_C_FULL" ] && [ "$TY_L2" -gt "$TY_C_LEN" ]; then
+  pass "B typing stopped after hide (field settled at $TY_L2 chars, start $TY_C_LEN, a full run would be $TY_C_FULL)"
+else
+  fail "B typing did not stop after hide: $TY_L1 -> $TY_L2 (start $TY_C_LEN, full $TY_C_FULL)"
+fi
 "$KIBO" quit > "$RT/quit_b.out" 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "B quit closed the second instance"; KIBO_PID=""; else fail "B second instance still running"; fi

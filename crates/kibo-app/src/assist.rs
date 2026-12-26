@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk4::prelude::*;
+use kibo_core::digits::latin_digits;
 use kibo_core::suggest::{completion_suffix, requires_replacement};
 use kibo_platform::inject::InjectAction;
 
@@ -41,6 +42,11 @@ pub(crate) fn refresh(st: &mut KeyboardApp) {
         } else {
             Vec::new()
         };
+    // Fixed digits rule (ADR-0015): a suggestion is never shown with Arabic digits.
+    let suggestions: Vec<String> = suggestions
+        .into_iter()
+        .map(|word| latin_digits(&word))
+        .collect();
     for (index, button) in st.suggest_buttons.iter().enumerate() {
         let label = suggestions.get(index).map(String::as_str).unwrap_or("");
         button.set_label(label);
@@ -58,6 +64,7 @@ pub(crate) fn accept(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
     let Some(word) = st.suggestions.get(index).cloned() else {
         return;
     };
+    let word = latin_digits(&word);
     let typed = st.tracker.word().to_string();
     if requires_replacement(&typed, &word) {
         // Arabic hamza variants (`ان` + `أنا`): erase everything typed for the

@@ -59,6 +59,7 @@ pub struct Strings {
     pub translate_source_tooltip: &'static str,
     pub language_auto: &'static str,
     pub suggestion_tooltip: &'static str,
+    pub config_invalid_values: &'static str,
 }
 
 pub fn strings(lang: Lang) -> Strings {
@@ -97,6 +98,7 @@ pub fn strings(lang: Lang) -> Strings {
             translate_source_tooltip: "اختيار لغة المصدر",
             language_auto: "تلقائي",
             suggestion_tooltip: "إكمال الكلمة (مساعد الكتابة المحلي)",
+            config_invalid_values: "قيم إعدادات غير صالحة تم تجاهلها",
         },
         Lang::En => Strings {
             app_title: "Kibo",
@@ -132,6 +134,7 @@ pub fn strings(lang: Lang) -> Strings {
             translate_source_tooltip: "Choose the source language",
             language_auto: "Auto",
             suggestion_tooltip: "Complete the word (local writing aid)",
+            config_invalid_values: "Invalid settings ignored",
         },
     }
 }
@@ -170,6 +173,56 @@ mod tests {
             assert!(!s.translate_source_tooltip.is_empty());
             assert!(!s.language_auto.is_empty());
             assert!(!s.suggestion_tooltip.is_empty());
+            assert!(!s.config_invalid_values.is_empty());
+        }
+    }
+
+    #[test]
+    fn every_ui_string_uses_latin_digits_only() {
+        for lang in [Lang::Ar, Lang::En] {
+            let s = strings(lang);
+            let all = [
+                s.app_title,
+                s.space,
+                s.shift,
+                s.backspace,
+                s.enter,
+                s.hide,
+                s.hide_tooltip,
+                s.switch_layout,
+                s.drag,
+                s.injection_failed,
+                s.layout_switch_failed,
+                s.layout_load_failed,
+                s.no_input_source,
+                s.unsupported_layout,
+                s.single_layout,
+                s.symbols_tooltip,
+                s.emoji_tooltip,
+                s.clipboard_tooltip,
+                s.clipboard_empty,
+                s.clipboard_watch_failed,
+                s.translate_tooltip,
+                s.translate_placeholder,
+                s.translate_run,
+                s.translate_working,
+                s.translate_failed,
+                s.translate_no_provider,
+                s.translate_close,
+                s.translate_language_tooltip,
+                s.translate_swap_tooltip,
+                s.translate_swap_unavailable,
+                s.translate_source_tooltip,
+                s.language_auto,
+                s.suggestion_tooltip,
+                s.config_invalid_values,
+            ];
+            for text in all {
+                assert!(
+                    !kibo_core::digits::has_forbidden_digit(text),
+                    "{lang:?} string has an Arabic digit: {text}"
+                );
+            }
         }
     }
 }

@@ -199,7 +199,8 @@ pub fn swap_direction(source: &str, target: &str, text: &str) -> Result<SwapPlan
 }
 
 /// Normalize user input before it leaves the process: line endings become
-/// `\n`, tabs become spaces, other control characters are dropped.
+/// `\n`, tabs become spaces, other control characters are dropped and Arabic
+/// digits become Latin digits (ADR-0015).
 pub fn clean_input(text: &str) -> String {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
     let mut out = String::with_capacity(normalized.len());
@@ -211,13 +212,13 @@ pub fn clean_input(text: &str) -> String {
             c => out.push(c),
         }
     }
-    out.trim().to_string()
+    crate::digits::latin_digits(out.trim())
 }
 
 /// Clean a provider reply, which is untrusted data (TL-19): whitespace
 /// (including newlines) becomes one space, non-whitespace control characters
-/// are removed, runs of spaces collapse, the result is trimmed and cut at
-/// `max_chars` characters.
+/// are removed, runs of spaces collapse, Arabic digits become Latin digits
+/// (ADR-0015), the result is trimmed and cut at `max_chars` characters.
 pub fn clean_output(raw: &str, max_chars: usize) -> String {
     let mut out = String::new();
     let mut count = 0usize;
@@ -241,7 +242,7 @@ pub fn clean_output(raw: &str, max_chars: usize) -> String {
         out.push(ch);
         count += 1;
     }
-    out.trim_end().to_string()
+    crate::digits::latin_digits(out.trim_end())
 }
 
 /// Split `text` into chunks of at most `max_bytes` bytes without cutting a
@@ -382,6 +383,16 @@ mod tests {
         assert_eq!(language("  Fr ").map(|l| l.code), Some("fr"));
         assert_eq!(language("xx"), None);
         assert_eq!(language(""), None);
+    }
+
+    #[test]
+    fn clean_input_and_output_use_latin_digits_only() {
+        assert_eq!(clean_input("  الساعة ١٢:٣٠ و ۴۵ "), "الساعة 12:30 و 45");
+        assert_eq!(
+            clean_output("العدد ٠١٢٣٤٥٦٧٨٩ و ۰۱۲", 100),
+            "العدد 0123456789 و 012"
+        );
+        assert!(!crate::digits::has_forbidden_digit(&clean_input("٠٩")));
     }
 
     #[test]
