@@ -104,13 +104,14 @@ else
 fi
 
 # ---------- helpers ----------
-wait_keys() { # before_count -> echoes new count
-  local before=$1
+wait_keys() { # before_count -> echoes new count (or the old count on failure)
+  local before=${1:-0}
   for _ in $(seq 1 150); do
     local now=$(grep -c '^KIBO keys_end' "$RT/kibo.log" 2>/dev/null || true)
     if [ "${now:-0}" -gt "$before" ]; then echo "$now"; return 0; fi
     sleep 0.1
   done
+  echo "$before"
   return 1
 }
 geom() { python3 "$ROOT/scripts/m1-geom.py" "$RT/kibo.log" "$@"; }
@@ -264,6 +265,32 @@ done
 [ "$ACT_OK" = "1" ] && pass "A Enter was delivered as Return to the GTK app (Entry activate fired: $ACT0 -> $ACT)" || fail "A Enter not delivered (activations stayed $ACT0)"
 grep -q '^KIBO key control=enter injected=true' "$RT/kibo.log" && pass "A Enter sent as key event (control=enter)" || fail "A no enter control log"
 [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "1" ] && pass "A focus stayed in the app after Backspace/Enter" || fail "A focus changed after control keys"
+
+echo "--- A: control row (Left, Delete, Right, Tab) ---"
+L=$(geom find "←") || fail "A Left arrow key not in geometry"
+click_key "$(echo "$L" | cut -d'|' -f1)" "$(echo "$L" | cut -d'|' -f2)"
+DELK=$(geom find "⌦") || fail "A Delete key not in geometry"
+click_key "$(echo "$DELK" | cut -d'|' -f1)" "$(echo "$DELK" | cut -d'|' -f2)"
+if wait_field "ss"; then pass "A Left + Delete removed the character before the cursor ('sss' -> 'ss')"; else fail "A Left/Delete failed: got \"$(field_get text)\""; fi
+grep -q '^KIBO key control=left injected=true' "$RT/kibo.log" && pass "A Left arrow sent as key event (control=left)" || fail "A no left control log"
+grep -q '^KIBO key control=delete injected=true' "$RT/kibo.log" && pass "A Delete sent as key event (control=delete)" || fail "A no delete control log"
+R=$(geom find "→") || fail "A Right arrow key not in geometry"
+click_key "$(echo "$R" | cut -d'|' -f1)" "$(echo "$R" | cut -d'|' -f2)"
+click_key 1 1
+if wait_field "sss"; then pass "A Right arrow moved the cursor to the end (typing 's' appended -> 'sss')"; else fail "A Right arrow failed: got \"$(field_get text)\""; fi
+grep -q '^KIBO key control=right injected=true' "$RT/kibo.log" && pass "A Right arrow sent as key event (control=right)" || fail "A no right control log"
+FO0=$(field_get entry_focus_out); [ -n "$FO0" ] || FO0=0
+TABK=$(geom find "⇥") || fail "A Tab key not in geometry"
+click_key "$(echo "$TABK" | cut -d'|' -f1)" "$(echo "$TABK" | cut -d'|' -f2)"
+TAB_OK=0
+for _ in $(seq 1 40); do FO=$(field_get entry_focus_out); [ "${FO:-0}" -gt "$FO0" ] && { TAB_OK=1; break; }; sleep 0.1; done
+[ "$TAB_OK" = "1" ] && pass "A Tab was delivered as a key event (Entry focus moved to the next widget: focus_out $FO0 -> $FO)" || fail "A Tab not delivered (entry_focus_out stayed $FO0)"
+grep -q '^KIBO key control=tab injected=true' "$RT/kibo.log" && pass "A Tab sent as key event (control=tab)" || fail "A no tab control log"
+if [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "1" ]; then
+  pass "A window focus stayed in the app through control keys and Tab (focus_cycles=1)"
+else
+  fail "A focus changed after control keys: active=$(field_get active) cycles=$(field_get focus_cycles)"
+fi
 
 echo "--- A: drag grip by (+40,-30) ---"
 G=$(geom button grip); GX=$(echo "$G" | cut -d'|' -f1); GY=$(echo "$G" | cut -d'|' -f2)

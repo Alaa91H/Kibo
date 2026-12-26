@@ -33,6 +33,7 @@ class FieldApp(Gtk.Application):
         self.active = False
         self.focus_events = 0
         self.activations = 0
+        self.entry_focus_out = 0
 
     def dump(self) -> None:
         if self.entry is None:
@@ -48,6 +49,7 @@ class FieldApp(Gtk.Application):
                 "active": bool(self.active),
                 "focus_cycles": self.focus_events,
                 "activations": self.activations,
+                "entry_focus_out": self.entry_focus_out,
                 "pid": os.getpid(),
             },
         )
@@ -55,12 +57,19 @@ class FieldApp(Gtk.Application):
     def do_activate(self) -> None:
         self.window = Gtk.ApplicationWindow(application=self, title=self.title)
         self.window.set_default_size(520, 120)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self.entry = Gtk.Entry()
         self.entry.set_text(self.initial)
         self.entry.set_hexpand(True)
         self.entry.connect("changed", lambda *_: self.dump())
         self.entry.connect("activate", self.on_activate)
-        self.window.set_child(self.entry)
+        focus_ctrl = Gtk.EventControllerFocus()
+        focus_ctrl.connect("leave", self.on_entry_leave)
+        self.entry.add_controller(focus_ctrl)
+        next_button = Gtk.Button(label="next")
+        box.append(self.entry)
+        box.append(next_button)
+        self.window.set_child(box)
         self.window.connect("notify::is-active", self.on_active)
         self.window.connect("close-request", lambda *_: self.dump() or False)
         self.window.present()
@@ -73,6 +82,12 @@ class FieldApp(Gtk.Application):
         # Fired by GTK when the Entry receives Enter/Return.
         self.activations += 1
         print(f"FIELD activate count={self.activations}", flush=True)
+        self.dump()
+
+    def on_entry_leave(self, *_args) -> None:
+        # Fired when the Entry loses keyboard focus (for example after Tab).
+        self.entry_focus_out += 1
+        print(f"FIELD entry_focus_out count={self.entry_focus_out}", flush=True)
         self.dump()
 
     def on_active(self, *_args) -> None:

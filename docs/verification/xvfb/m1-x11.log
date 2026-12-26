@@ -1,5 +1,5 @@
 === Kibo M1: X11 end-to-end (Xvfb + openbox, product binary kibo) ===
-date: 2026-12-26T13:49:11Z
+date: 2026-12-26T14:03:43Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 xvfb: 
 openbox: Openbox 3.6.1
@@ -17,12 +17,12 @@ PASS field app focused before keyboard starts
 kibo: KIBO ready backend=x11-xtest layout=us layout_name="English (US)" tray=unavailable input_source="X11 XKB" clipboard=x11-xfixes
 PASS ready: backend=x11-xtest, layout=us (English (US)), input_source=X11 XKB
 PASS ready: clipboard watcher active (clipboard=x11-xfixes)
-x11 line: KIBO x11 xid=6291460 x=244 y=480 size=792x296
-window geometry: x=244 y=480 w=792 h=296 (logged x=244 y=480 size=792x296)
+x11 line: KIBO x11 xid=6291460 x=244 y=428 size=792x348
+window geometry: x=244 y=428 w=792 h=348 (logged x=244 y=428 size=792x348)
 PASS window x matches placement log (244 ~ 244)
-PASS window y matches placement log (480 ~ 480)
-PASS window size matches geometry log (792x296)
-meta0: us|English (US)|0|792|296
+PASS window y matches placement log (428 ~ 428)
+PASS window size matches geometry log (792x348)
+meta0: us|English (US)|0|792|348
 PASS initial rows: layout=us name="English (US)" shift=0
 PASS us row1 col0 = a
 --- X11 hints ---
@@ -42,7 +42,7 @@ focus baseline after restore: active=True cycles=2 xfocus=4194308 expected=41943
 PASS 20 real pointer clicks typed 20x 'a' into the focused app
 PASS clicks did not take keyboard focus from the app (focus_cycles stayed 2, X focus on field)
 --- Shift latch -> A ---
-meta shift: us|English (US)|1|792|296
+meta shift: us|English (US)|1|792|348
 PASS Shift click latches shift (geometry shift=1)
 PASS row1 col0 label is A at shift level
 PASS shift resets after one shifted key
@@ -53,15 +53,15 @@ PASS Backspace sent as key event (control=backspace)
 PASS Enter was delivered as Return to the GTK app (Entry activate fired: 0 -> 1)
 PASS Enter sent as key event (control=enter)
 --- drag grip by (+40,-30) ---
-move log: KIBO moved mode=x11 x=284 y=448
-PASS grip drag moved the X11 window (KIBO moved mode=x11 x=284 y=448)
+move log: KIBO moved mode=x11 x=284 y=396
+PASS grip drag moved the X11 window (KIBO moved mode=x11 x=284 y=396)
 PASS dragged window x (+40) (284 ~ 284)
-PASS dragged window y (-30) (448 ~ 450)
+PASS dragged window y (-30) (396 ~ 398)
 PASS X focus stayed in the app through drag
 --- language button: XKB group -> Arabic ---
 switch log: KIBO layout switched name="Arabic" xkb=ara via="X11 XKB"
 PASS language button switched the XKB group via X11 (name=Arabic, xkb=ara)
-meta ara: ara|Arabic|0|792|296
+meta ara: ara|Arabic|0|792|348
 PASS rows rebuilt from the Arabic layout (layout=ara shift=0)
 PASS ara row0 col0 = ض
 PASS ara row1 col0 = ش
@@ -70,7 +70,7 @@ lam-alef at row=2 col=6
 PASS lam-alef key typed U+0644 U+0627 (not U+FEFB)
 PASS key log confirms codepoints=U+0644,U+0627
 --- Arabic Shift -> fatha ---
-ara shift row0 col0 label=◌َ meta=ara|Arabic|1|792|296
+ara shift row0 col0 label=◌َ meta=ara|Arabic|1|792|348
 PASS Arabic shift level shows fatha with dotted circle (◌َ)
 PASS shifted Arabic key typed fatha U+064E
 PASS key log confirms fatha codepoint U+064E
@@ -79,7 +79,7 @@ PASS focus stayed in the app through Arabic typing (focus_cycles=2, X focus on f
 map state after hide: IsUnMapped
 PASS remote 'kibo hide' unmapped the keyboard window
 PASS remote 'kibo show' mapped the keyboard window again (single instance)
-PASS hide/show kept the dragged window position (284,448) and size (792x296)
+PASS hide/show kept the dragged window position (284,396) and size (792x348)
 PASS after hide/show the app still has focus (restored automatically)
 PASS after hide/show a key click typed ض into the app
 PASS after hide/show clicks do not take focus (focus_cycles stayed 2)
@@ -101,10 +101,20 @@ PASS symbols page: clicking '7' typed 7
 PASS symbols page: Backspace key removed the 7
 PASS mode button (abc) returns to the letters page
 PASS focus stayed in the app through pages, emoji and clipboard clicks (focus_cycles=2)
+--- control row (Left, Delete, Right, Tab) ---
+PASS Left + Delete removed the character before the cursor
+PASS Left arrow sent as key event (control=left)
+PASS Delete sent as key event (control=delete)
+PASS Right arrow moved the cursor to the end (typing a letter appended it at the end)
+PASS Right arrow sent as key event (control=right)
+PASS window focus stayed in the app through Left/Delete/Right (focus_cycles=2)
+PASS Tab was delivered as a key event (Entry focus moved to the next widget: focus_out 1 -> 2)
+PASS Tab sent as key event (control=tab)
+PASS window focus stayed in the app through Tab (focus_cycles=2)
 --- single layout: language button reports no switch ---
 PASS single-layout session: no fake switch (switch_failed single layout, 1 switched logs unchanged)
 PASS remote 'kibo quit' terminated the running instance
 kibo log errors (stderr lines):
 libEGL warning: DRI3 error: Could not get DRI3 device
 libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering
-=== RESULT: PASS=63 FAIL=0 ===
+=== RESULT: PASS=72 FAIL=0 ===

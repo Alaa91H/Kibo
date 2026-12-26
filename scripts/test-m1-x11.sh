@@ -84,13 +84,14 @@ else
 fi
 
 # ---------- helpers ----------
-wait_keys() { # before_count -> echoes new count
-  local before=$1
+wait_keys() { # before_count -> echoes new count (or the old count on failure)
+  local before=${1:-0}
   for _ in $(seq 1 150); do
     local now=$(grep -c '^KIBO keys_end' "$RT/kibo.log" 2>/dev/null || true)
     if [ "${now:-0}" -gt "$before" ]; then echo "$now"; return 0; fi
     sleep 0.1
   done
+  echo "$before"
   return 1
 }
 geom() { python3 "$ROOT/scripts/m1-geom.py" "$RT/kibo.log" "$@"; }
@@ -377,6 +378,9 @@ python3 -c 'print("z"*1200000, end="")' | xclip -selection clipboard -loops 3 2>
 INCR_OK=0
 for _ in $(seq 1 80); do grep -q '^KIBO clipboard error=.*INCR' "$RT/kibo.log" && { INCR_OK=1; break; }; sleep 0.1; done
 [ "$INCR_OK" = "1" ] && pass "large clipboard transfer (1.2 MB, INCR) refused with an explicit INCR error" || fail "no INCR error logged: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -3)"
+# Stop the large xclip owner first; the watcher must recover on a clean copy.
+pkill -x xclip 2>/dev/null || true
+sleep 0.5
 printf 'line1\nline2' | xclip -selection clipboard -loops 5 2>>"$RT/xclip.err" || fail "xclip multi-line failed"
 ML=0
 for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=11 entries=2' "$RT/kibo.log" && { ML=1; break; }; sleep 0.1; done
@@ -422,6 +426,42 @@ if [ "$PAGE_FOCUS" = "$FIELD_XID" ] && [ "$(field_get active)" = "True" ] && [ "
   pass "focus stayed in the app through pages, emoji and clipboard clicks (focus_cycles=$PAGE_CYCLES)"
 else
   fail "focus changed after page clicks: xfocus=$PAGE_FOCUS active=$(field_get active) cycles=$(field_get focus_cycles)/$PAGE_CYCLES"
+fi
+echo "--- control row (Left, Delete, Right, Tab) ---"
+CTRL_BASE=$(field_get text)
+CTRL_CYCLES=$(field_get focus_cycles)
+L=$(geom find "←") || fail "Left arrow key not in geometry"
+click_key "$(echo "$L" | cut -d'|' -f1)" "$(echo "$L" | cut -d'|' -f2)"
+DELK=$(geom find "⌦") || fail "Delete key not in geometry"
+click_key "$(echo "$DELK" | cut -d'|' -f1)" "$(echo "$DELK" | cut -d'|' -f2)"
+EXP_C=$(python3 -c 'import sys; print(sys.argv[1][:-1], end="")' "$CTRL_BASE")
+if wait_field "$EXP_C"; then pass "Left + Delete removed the character before the cursor"; else fail "Left/Delete failed: got \"$(field_get text)\" expected \"$EXP_C\""; fi
+grep -q '^KIBO key control=left injected=true' "$RT/kibo.log" && pass "Left arrow sent as key event (control=left)" || fail "no left control log"
+grep -q '^KIBO key control=delete injected=true' "$RT/kibo.log" && pass "Delete sent as key event (control=delete)" || fail "no delete control log"
+R=$(geom find "→") || fail "Right arrow key not in geometry"
+click_key "$(echo "$R" | cut -d'|' -f1)" "$(echo "$R" | cut -d'|' -f2)"
+click_key 0 0
+EXP_R=$(python3 -c 'import sys; print(sys.argv[1] + "ض", end="")' "$EXP_C")
+if [ "$EXP_R" != "$CTRL_BASE" ] && wait_field "$EXP_R"; then pass "Right arrow moved the cursor to the end (typing a letter appended it at the end)"; else fail "Right arrow failed: got \"$(field_get text)\" expected \"$EXP_R\""; fi
+grep -q '^KIBO key control=right injected=true' "$RT/kibo.log" && pass "Right arrow sent as key event (control=right)" || fail "no right control log"
+FOCUSED=$(xdotool getwindowfocus 2>/dev/null)
+if [ "$FOCUSED" = "$FIELD_XID" ] && [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "$CTRL_CYCLES" ]; then
+  pass "window focus stayed in the app through Left/Delete/Right (focus_cycles=$CTRL_CYCLES)"
+else
+  fail "focus changed after control keys: xfocus=$FOCUSED active=$(field_get active) cycles=$(field_get focus_cycles)/$CTRL_CYCLES"
+fi
+FO0=$(field_get entry_focus_out); [ -n "$FO0" ] || FO0=0
+TABK=$(geom find "⇥") || fail "Tab key not in geometry"
+click_key "$(echo "$TABK" | cut -d'|' -f1)" "$(echo "$TABK" | cut -d'|' -f2)"
+TAB_OK=0
+for _ in $(seq 1 40); do FO=$(field_get entry_focus_out); [ "${FO:-0}" -gt "$FO0" ] && { TAB_OK=1; break; }; sleep 0.1; done
+[ "$TAB_OK" = "1" ] && pass "Tab was delivered as a key event (Entry focus moved to the next widget: focus_out $FO0 -> $FO)" || fail "Tab not delivered (entry_focus_out stayed $FO0)"
+grep -q '^KIBO key control=tab injected=true' "$RT/kibo.log" && pass "Tab sent as key event (control=tab)" || fail "no tab control log"
+FOCUSED=$(xdotool getwindowfocus 2>/dev/null)
+if [ "$FOCUSED" = "$FIELD_XID" ] && [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "$CTRL_CYCLES" ]; then
+  pass "window focus stayed in the app through Tab (focus_cycles=$CTRL_CYCLES)"
+else
+  fail "focus changed after Tab: xfocus=$FOCUSED active=$(field_get active) cycles=$(field_get focus_cycles)/$CTRL_CYCLES"
 fi
 echo "--- single layout: language button reports no switch ---"
 setxkbmap -layout us
