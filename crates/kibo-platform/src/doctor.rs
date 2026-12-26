@@ -86,8 +86,13 @@ impl Capabilities {
             "supported",
             "built-in emoji picker (32 emoji, static list)".into(),
         ));
+        lines.push((
+            "translation",
+            "partial",
+            "CLI only: LibreTranslate (self-hosted) or MyMemory; network providers need consent, no local engine or panel yet"
+                .into(),
+        ));
         for (name, detail) in [
-            ("translation", "not implemented in this build"),
             ("writing aid", "not implemented in this build"),
             ("voice input", "not implemented in this build"),
         ] {
@@ -192,7 +197,7 @@ mod tests {
             screen: "1280x800".into(),
         });
         let lines = c.report_lines();
-        for feature in ["translation", "writing aid", "voice input"] {
+        for feature in ["writing aid", "voice input"] {
             let line = lines
                 .iter()
                 .find(|(name, _, _)| *name == feature)
@@ -203,10 +208,20 @@ mod tests {
             );
             assert!(line.2.contains("not implemented"), "{feature}: {}", line.2);
         }
+        let translation = lines
+            .iter()
+            .find(|(name, _, _)| *name == "translation")
+            .expect("translation line present");
+        assert_eq!(translation.1, "partial");
+        assert!(
+            translation.2.contains("no local engine"),
+            "{}",
+            translation.2
+        );
+        assert!(!c.feature_supported("translation"));
         assert!(c.feature_supported("key injection"));
         assert!(c.feature_supported("emoji panel"));
         assert!(c.feature_supported("clipboard watch"));
-        assert!(!c.feature_supported("translation"));
     }
 
     #[test]

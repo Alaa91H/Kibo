@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+serde_json.workspace = true
 gtk4.workspace = true
 gdk4-x11.workspace = true
 gtk4-layer-shell.workspace = true

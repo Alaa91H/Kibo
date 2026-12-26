@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct Config {
     pub keyboard: KeyboardConfig,
+    pub translation: TranslationConfig,
 }
 
 /// Keyboard window settings.
@@ -25,6 +26,34 @@ pub struct KeyboardConfig {
     pub always_on_top: bool,
     /// Force an XKB layout name (for example `ara`) instead of the system layout.
     pub layout_override: Option<String>,
+}
+
+/// Translation CLI settings (`kibo translate`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TranslationConfig {
+    /// Provider id: `libretranslate` or `mymemory`; `None` means not chosen yet.
+    pub provider: Option<String>,
+    /// Base URL of a self-hosted LibreTranslate server.
+    pub libretranslate_url: Option<String>,
+    /// Source language code, or `auto` for local detection.
+    pub source: String,
+    /// Default target language code.
+    pub target: String,
+    /// Persistent consent for network providers (TL-17); default is `false`.
+    pub network_consent: bool,
+}
+
+impl Default for TranslationConfig {
+    fn default() -> Self {
+        Self {
+            provider: None,
+            libretranslate_url: None,
+            source: "auto".into(),
+            target: "en".into(),
+            network_consent: false,
+        }
+    }
 }
 
 impl Default for KeyboardConfig {
@@ -94,6 +123,34 @@ impl Config {
                 anyhow::bail!("layout_override '{name}' is not a valid layout name");
             }
         }
+        let tr = &self.translation;
+        if let Some(provider) = &tr.provider
+            && !crate::translate::PROVIDER_IDS.contains(&provider.as_str())
+        {
+            anyhow::bail!(
+                "translation.provider '{provider}' is not one of: {}",
+                crate::translate::PROVIDER_IDS.join(", ")
+            );
+        }
+        for (field, value) in [("source", &tr.source), ("target", &tr.target)] {
+            let ok = if field == "source" && value == "auto" {
+                true
+            } else {
+                crate::translate::language(value).is_some()
+            };
+            if !ok {
+                anyhow::bail!("translation.{field} '{value}' is not a supported language");
+            }
+        }
+        if let Some(url) = &tr.libretranslate_url {
+            let trimmed = url.trim();
+            let scheme_ok = trimmed.starts_with("https://") || trimmed.starts_with("http://");
+            if !scheme_ok || trimmed.len() > 300 || trimmed.chars().any(char::is_whitespace) {
+                anyhow::bail!(
+                    "translation.libretranslate_url must be an http(s) URL without spaces"
+                );
+            }
+        }
         Ok(())
     }
 }
@@ -118,6 +175,36 @@ mod tests {
             .expect("unknown fields tolerated");
         assert_eq!(config.keyboard.side_margin, 10);
         assert_eq!(config.keyboard.bottom_margin, 24);
+    }
+
+    #[test]
+    fn translation_defaults_roundtrip() {
+        let config = Config::default();
+        assert_eq!(config.translation.provider, None);
+        assert_eq!(config.translation.source, "auto");
+        assert_eq!(config.translation.target, "en");
+        assert!(!config.translation.network_consent);
+        let json = config.to_json().expect("encode");
+        assert_eq!(Config::from_json(&json).expect("decode"), config);
+    }
+
+    #[test]
+    fn translation_config_is_validated() {
+        let ok = Config::from_json(
+            r#"{"translation":{"provider":"libretranslate","libretranslate_url":"http://127.0.0.1:5000","source":"auto","target":"ar","network_consent":true}}"#,
+        )
+        .expect("valid translation config");
+        assert_eq!(ok.translation.provider.as_deref(), Some("libretranslate"));
+        assert_eq!(ok.translation.target, "ar");
+        assert!(ok.translation.network_consent);
+        let bad_provider = Config::from_json(r#"{"translation":{"provider":"google"}}"#);
+        assert!(bad_provider.is_err());
+        let bad_lang = Config::from_json(r#"{"translation":{"target":"xx"}}"#);
+        assert!(bad_lang.is_err());
+        let bad_url = Config::from_json(r#"{"translation":{"libretranslate_url":"ftp://host"}}"#);
+        assert!(bad_url.is_err());
+        let auto_target = Config::from_json(r#"{"translation":{"target":"auto"}}"#);
+        assert!(auto_target.is_err());
     }
 
     #[test]

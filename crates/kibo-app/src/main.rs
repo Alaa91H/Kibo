@@ -5,6 +5,7 @@ mod clipboard;
 mod i18n;
 mod rows;
 mod specs;
+mod translate_cli;
 mod ui;
 mod window;
 mod x11;
@@ -54,13 +55,28 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Translate text (not implemented in this milestone)
+    /// Translate text with the configured provider (reads stdin when no text is given)
     Translate {
         /// Text to translate
         text: Vec<String>,
-        /// Target language
+        /// Target language code (default: translation.target or en)
         #[arg(long)]
         to: Option<String>,
+        /// Source language code (default: translation.source or auto)
+        #[arg(long)]
+        from: Option<String>,
+        /// Provider id: libretranslate | mymemory (default: translation.provider)
+        #[arg(long)]
+        provider: Option<String>,
+        /// Server URL for libretranslate (default: translation.libretranslate_url)
+        #[arg(long)]
+        url: Option<String>,
+        /// Consent to send the text to the selected network provider (this call)
+        #[arg(long)]
+        allow_network: bool,
+        /// Print the result as JSON with source, target and provider
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -70,13 +86,23 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
         Some(Command::Doctor { json }) => doctor(json),
-        Some(Command::Translate { .. }) => {
-            eprintln!(
-                "kibo translate: unsupported — الترجمة غير منفذة في هذه المرحلة (M1). \
-                 No translation engine is bundled yet; no text was translated."
-            );
-            ExitCode::from(2)
-        }
+        Some(Command::Translate {
+            text,
+            to,
+            from,
+            provider,
+            url,
+            allow_network,
+            json,
+        }) => translate_cli::run(translate_cli::TranslateArgs {
+            text,
+            to,
+            from,
+            provider,
+            url,
+            allow_network,
+            json,
+        }),
         Some(Command::Show) | None => launch("show", cli.test_io),
         Some(Command::Hide) => launch("hide", cli.test_io),
         Some(Command::Toggle) => launch("toggle", cli.test_io),

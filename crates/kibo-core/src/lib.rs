@@ -5,9 +5,11 @@
 //! * [`config`]: user configuration (`$XDG_CONFIG_HOME/kibo/config.json`).
 //! * [`pages`]: static numbers/symbols and emoji pages.
 //! * [`history`]: clipboard history helpers.
+//! * [`translate`]: languages, local detection, text limits and the provider trait.
 
 pub mod config;
 pub mod history;
 pub mod keys;
 pub mod layout;
 pub mod pages;
+pub mod translate;

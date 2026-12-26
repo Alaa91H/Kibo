@@ -8,6 +8,7 @@ description = "Kibo platform integration: key injection backends, capability pro
 
 [dependencies]
 anyhow.workspace = true
+kibo-core = { path = "../kibo-core" }
 serde.workspace = true
 serde_json.workspace = true
 xkbcommon.workspace = true
@@ -21,3 +22,4 @@ swayipc.workspace = true
 zbus.workspace = true
 futures-executor.workspace = true
 ksni.workspace = true
+ureq.workspace = true
