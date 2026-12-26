@@ -40,6 +40,7 @@ pub struct Strings {
     pub layout_load_failed: &'static str,
     pub no_input_source: &'static str,
     pub unsupported_layout: &'static str,
+    pub single_layout: &'static str,
 }
 
 pub fn strings(lang: Lang) -> Strings {
@@ -59,6 +60,7 @@ pub fn strings(lang: Lang) -> Strings {
             layout_load_failed: "تعذر تحميل التخطيط",
             no_input_source: "تبديل اللغة غير مدعوم في هذه الجلسة",
             unsupported_layout: "تخطيط غير مدعوم",
+            single_layout: "لا يوجد تخطيط إدخال آخر لتبديله",
         },
         Lang::En => Strings {
             app_title: "Kibo",
@@ -75,6 +77,7 @@ pub fn strings(lang: Lang) -> Strings {
             layout_load_failed: "Cannot load layout",
             no_input_source: "Layout switching is unsupported in this session",
             unsupported_layout: "Unsupported layout",
+            single_layout: "No other input layout is available to switch to",
         },
     }
 }

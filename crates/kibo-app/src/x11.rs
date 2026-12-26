@@ -10,8 +10,14 @@ use x11rb::protocol::xproto::{
 };
 use x11rb::wrapper::ConnectionExt as _;
 
-/// Apply X11 hints so the window stays above and never accepts keyboard focus.
-pub(crate) fn apply_x11_hints(xid: u32) -> Result<()> {
+/// Apply X11 hints so the window stays above (when `keep_above` is true) and
+/// never accepts keyboard focus.
+///
+/// `set_wm_hints` must be false when the window is mapped again after the
+/// window manager un-mapped it (de-iconify): changing WM_HINTS on such a
+/// window crashes Openbox 3.6.1 (SIGSEGV). The WM_TAKE_FOCUS removal and EWMH
+/// state are still applied.
+pub(crate) fn apply_x11_hints(xid: u32, keep_above: bool, set_wm_hints: bool) -> Result<()> {
     let (conn, screen) = x11rb::connect(None).context("x11rb connect")?;
     let root = conn.setup().roots[screen].root;
     let intern = |name: &str| -> Result<u32> {
@@ -23,27 +29,34 @@ pub(crate) fn apply_x11_hints(xid: u32) -> Result<()> {
     };
 
     // WM_HINTS: InputHint (1<<0) | StateHint (1<<1), input = 0, initial_state = NormalState (1)
-    let hints: [u32; 9] = [0b11, 0, 1, 0, 0, 0, 0, 0, 0];
-    conn.change_property32(
-        PropMode::REPLACE,
-        xid,
-        AtomEnum::WM_HINTS,
-        AtomEnum::WM_HINTS,
-        &hints,
-    )?
-    .check()
-    .context("set WM_HINTS")?;
+    if set_wm_hints {
+        let hints: [u32; 9] = [0b11, 0, 1, 0, 0, 0, 0, 0, 0];
+        conn.change_property32(
+            PropMode::REPLACE,
+            xid,
+            AtomEnum::WM_HINTS,
+            AtomEnum::WM_HINTS,
+            &hints,
+        )?
+        .check()
+        .context("set WM_HINTS")?;
+    }
 
     let net_wm_state = intern("_NET_WM_STATE")?;
     let above = intern("_NET_WM_STATE_ABOVE")?;
     let skip_taskbar = intern("_NET_WM_STATE_SKIP_TASKBAR")?;
     let skip_pager = intern("_NET_WM_STATE_SKIP_PAGER")?;
+    let state_atoms: Vec<u32> = if keep_above {
+        vec![above, skip_taskbar, skip_pager]
+    } else {
+        vec![skip_taskbar, skip_pager]
+    };
     conn.change_property32(
         PropMode::REPLACE,
         xid,
         net_wm_state,
         AtomEnum::ATOM,
-        &[above, skip_taskbar, skip_pager],
+        &state_atoms,
     )?
     .check()
     .context("set _NET_WM_STATE")?;
@@ -91,22 +104,98 @@ pub(crate) fn apply_x11_hints(xid: u32) -> Result<()> {
 
     // EWMH: after the window is managed, state changes go through a
     // ClientMessage to the root window (_NET_WM_STATE_ADD = 1, source = pager).
-    let add_event = ClientMessageEvent::new(
-        32,
-        xid,
-        net_wm_state,
-        [1, above, skip_taskbar, skip_pager, 1],
-    );
+    if keep_above {
+        let add_event = ClientMessageEvent::new(
+            32,
+            xid,
+            net_wm_state,
+            [1, above, skip_taskbar, skip_pager, 1],
+        );
+        conn.send_event(
+            false,
+            root,
+            EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+            add_event,
+        )?
+        .check()
+        .context("send _NET_WM_STATE client message")?;
+    }
+
+    conn.flush().context("flush X11 property changes")?;
+    Ok(())
+}
+
+/// Window id of the currently active window (`_NET_ACTIVE_WINDOW` on root).
+pub(crate) fn active_window() -> Option<u32> {
+    let (conn, screen) = x11rb::connect(None).ok()?;
+    let root = conn.setup().roots.get(screen)?.root;
+    let net_active = conn
+        .intern_atom(false, b"_NET_ACTIVE_WINDOW")
+        .ok()?
+        .reply()
+        .ok()?
+        .atom;
+    let reply = conn
+        .get_property(false, root, net_active, AtomEnum::WINDOW, 0, 1)
+        .ok()?
+        .reply()
+        .ok()?;
+    let window = reply.value32()?.next()?;
+    (window != 0).then_some(window)
+}
+
+/// Ask the window manager to activate `window` (EWMH `_NET_ACTIVE_WINDOW`
+/// ClientMessage, source = pager).
+pub(crate) fn activate_window(window: u32) -> Result<()> {
+    let (conn, screen) = x11rb::connect(None).context("x11rb connect")?;
+    let root = conn.setup().roots[screen].root;
+    let net_active = conn
+        .intern_atom(false, b"_NET_ACTIVE_WINDOW")?
+        .reply()
+        .with_context(|| "cannot intern atom _NET_ACTIVE_WINDOW")?
+        .atom;
+    let event = ClientMessageEvent::new(32, window, net_active, [2, 0, 0, 0, 0]);
     conn.send_event(
         false,
         root,
         EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
-        add_event,
+        event,
     )?
     .check()
-    .context("send _NET_WM_STATE client message")?;
+    .context("send _NET_ACTIVE_WINDOW client message")?;
+    conn.flush().context("flush activate_window")?;
+    Ok(())
+}
 
-    conn.flush().context("flush X11 property changes")?;
+/// Iconify the keyboard window (ICCCM `WM_CHANGE_STATE` = IconicState): the
+/// window manager un-maps it and maps it again later without GTK rewriting its
+/// WM_HINTS. Changing WM_HINTS on a re-mapped window crashes Openbox 3.6.1.
+pub(crate) fn iconify_window(xid: u32) -> Result<()> {
+    let (conn, screen) = x11rb::connect(None).context("x11rb connect")?;
+    let root = conn.setup().roots[screen].root;
+    let wm_change_state = conn
+        .intern_atom(false, b"WM_CHANGE_STATE")?
+        .reply()
+        .with_context(|| "cannot intern atom WM_CHANGE_STATE")?
+        .atom;
+    let event = ClientMessageEvent::new(32, xid, wm_change_state, [3, 0, 0, 0, 0]);
+    conn.send_event(
+        false,
+        root,
+        EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+        event,
+    )?
+    .check()
+    .context("send WM_CHANGE_STATE client message")?;
+    conn.flush().context("flush iconify_window")?;
+    Ok(())
+}
+
+/// Ask the window manager to map an iconified window again.
+pub(crate) fn deiconify_window(xid: u32) -> Result<()> {
+    let (conn, _screen) = x11rb::connect(None).context("x11rb connect")?;
+    conn.map_window(xid)?.check().context("map_window")?;
+    conn.flush().context("flush deiconify_window")?;
     Ok(())
 }
 

@@ -182,7 +182,7 @@ fn apply_action(app: &Application, runtime: &Runtime, action: &str, ensure: Ensu
             match ensure(runtime, app) {
                 Ok(state) => {
                     if action == "toggle" && was_running {
-                        if state.borrow().window.is_visible() {
+                        if app::is_shown(&state) {
                             app::hide_window(&state);
                         } else {
                             app::show_window(&state);

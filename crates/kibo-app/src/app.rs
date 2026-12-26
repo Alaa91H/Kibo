@@ -18,7 +18,7 @@ use kibo_platform::probe::Capabilities;
 use kibo_platform::tray::{TrayCommand, spawn as spawn_tray};
 
 use crate::i18n::{Lang, Strings, strings};
-pub use crate::window::{hide_window, show_window};
+pub use crate::window::{hide_window, is_shown, show_window};
 use crate::{rows, ui, window, x11};
 
 /// How a key behaves when clicked.
@@ -62,6 +62,9 @@ pub struct KeyboardApp {
     pub input_source: Option<InputSource>,
     pub xid: Option<u32>,
     pub x11_pos: (i32, i32),
+    pub x11_placed: bool,
+    pub x11_hidden: bool,
+    pub x11_restore_focus: Option<u32>,
     pub wayland_side: i32,
     pub wayland_bottom: i32,
     pub tray_active: bool,
@@ -164,6 +167,14 @@ impl KeyboardApp {
         let (tray_tx, tray_rx) = mpsc::channel();
         let tray_active = spawn_tray(tray_tx, layout.id().short_label());
 
+        // On X11, remember which window had focus so it can be re-activated
+        // after the keyboard maps with its no-focus hints (openbox focusNew
+        // gives the new window focus once before the hints are applied).
+        let previous_active = if kind == BackendKind::X11Xtest {
+            x11::active_window()
+        } else {
+            None
+        };
         let margins = (config.keyboard.side_margin, config.keyboard.bottom_margin);
         if kind == BackendKind::WaylandVkbd {
             let window = &shell.window;
@@ -198,6 +209,9 @@ impl KeyboardApp {
             input_source,
             xid: None,
             x11_pos: (40, 40),
+            x11_placed: false,
+            x11_hidden: false,
+            x11_restore_focus: previous_active,
             wayland_side: margins.0,
             wayland_bottom: margins.1,
             tray_active,
@@ -336,7 +350,16 @@ impl KeyboardApp {
             return false;
         };
         match source.next_layout() {
-            Ok(name) => {
+            Ok((from, to)) if from == to => {
+                let msg = format!("{} ({to})", self.strings.single_layout);
+                self.set_status(&msg);
+                self.emit(&format!(
+                    "KIBO layout switch_failed error=\"single layout\" name=\"{}\"",
+                    escape(&to)
+                ));
+                false
+            }
+            Ok((_, name)) => {
                 let Some(id) = LayoutId::from_system_name(&name) else {
                     let msg = format!("{}: {name}", self.strings.unsupported_layout);
                     self.set_status(&msg);

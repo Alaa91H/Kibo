@@ -15,39 +15,57 @@ use kibo_platform::inject::BackendKind;
 use kibo_platform::tray::TrayCommand;
 
 use crate::app::{KeyboardApp, escape, x11_position};
-use crate::{rows, x11};
+use crate::x11;
 
 pub(crate) fn on_x11_map(state: &Rc<RefCell<KeyboardApp>>) {
-    let xid = state.borrow().xid;
-    let Some(xid) = xid else {
+    let (xid, above) = {
+        let s = state.borrow();
+        (s.xid, s.config.keyboard.always_on_top)
+    };
+    let Some(_xid) = xid else {
         eprintln!("kibo: window mapped without an X11 window id");
         return;
     };
-    if let Err(err) = x11::apply_x11_hints(xid) {
-        eprintln!("kibo: X11 hints failed: {err:#}");
-    }
     let st = Rc::clone(state);
     glib::timeout_add_local_once(Duration::from_millis(120), move || {
-        let (xid, width, height, margin) = {
+        let (xid, width, height, margin, placed, restore) = {
             let s = st.borrow();
             (
                 s.xid,
                 s.window.width(),
                 s.window.height(),
                 s.config.keyboard.bottom_margin,
+                s.x11_placed,
+                s.x11_restore_focus,
             )
         };
         let Some(xid) = xid else { return };
-        let (x, y) = x11_position(width, height, margin);
+        // The default position is computed on the first map only; later maps
+        // (hide then show) keep the position where the user dragged the window.
+        let first_map = !placed;
+        let (x, y) = if placed {
+            let s = st.borrow();
+            s.x11_pos
+        } else {
+            x11_position(width, height, margin)
+        };
         {
             let mut s = st.borrow_mut();
             s.x11_pos = (x, y);
+            s.x11_placed = true;
+            s.x11_restore_focus = None;
         }
-        if let Err(err) = x11::apply_x11_hints(xid) {
+        if let Err(err) = x11::apply_x11_hints(xid, above, first_map) {
             eprintln!("kibo: X11 hints failed: {err:#}");
         }
         if let Err(err) = x11::place_x11(xid, x, y) {
-            eprintln!("kibo: X11 place failed: {err:#}");
+            eprintln!("kibo: X11 place lost: {err:#}");
+        }
+        if let Some(previous) = restore {
+            match x11::activate_window(previous) {
+                Ok(()) => println!("KIBO x11 focus_restored window={previous}"),
+                Err(err) => eprintln!("kibo: X11 focus restore failed: {err:#}"),
+            }
         }
         println!("KIBO x11 xid={xid} x={x} y={y} size={width}x{height}");
         // The window manager may still be processing the map; re-apply once
@@ -59,11 +77,11 @@ pub(crate) fn on_x11_map(state: &Rc<RefCell<KeyboardApp>>) {
                 (s.xid, s.x11_pos.0, s.x11_pos.1)
             };
             let Some(xid) = xid else { return };
-            if let Err(err) = x11::apply_x11_hints(xid) {
+            if let Err(err) = x11::apply_x11_hints(xid, above, first_map) {
                 eprintln!("kibo: X11 hints failed: {err:#}");
             }
             if let Err(err) = x11::place_x11(xid, x, y) {
-                eprintln!("kibo: X11 place failed: {err:#}");
+                eprintln!("kibo: X11 place lost: {err:#}");
             }
         });
     });
@@ -148,13 +166,58 @@ fn move_by(state: &Rc<RefCell<KeyboardApp>>, dx: i32, dy: i32) -> Result<()> {
 
 /// Show the keyboard window.
 pub fn show_window(state: &Rc<RefCell<KeyboardApp>>) {
-    let window = state.borrow().window.clone();
-    window.present();
+    let (window, x11): (gtk::ApplicationWindow, Option<u32>) = {
+        let mut s = state.borrow_mut();
+        if s.backend == BackendKind::X11Xtest {
+            s.x11_hidden = false;
+            // Remember the window that has focus now so it can be restored if
+            // the window manager gives the keyboard focus after de-iconify.
+            if let Some(active) = x11::active_window()
+                && Some(active) != s.xid
+            {
+                s.x11_restore_focus = Some(active);
+            }
+            let xid = s.xid;
+            (s.window.clone(), xid)
+        } else {
+            (s.window.clone(), None)
+        }
+    };
+    if let Some(xid) = x11 {
+        if let Err(err) = x11::deiconify_window(xid) {
+            eprintln!("kibo: X11 show failed: {err:#}");
+        }
+    } else {
+        window.present();
+    }
 }
 
 /// Hide the keyboard window (quit keeps running in the tray).
 pub fn hide_window(state: &Rc<RefCell<KeyboardApp>>) {
-    state.borrow().window.set_visible(false);
+    let mut s = state.borrow_mut();
+    if s.backend == BackendKind::X11Xtest {
+        // Iconify instead of un-mapping through GTK: the window manager maps
+        // the same window again later and the no-focus WM_HINTS written on the
+        // first map stay in place (GTK must not re-map the window).
+        if let Some(xid) = s.xid
+            && let Err(err) = x11::iconify_window(xid)
+        {
+            eprintln!("kibo: X11 hide failed: {err:#}");
+        }
+        s.x11_hidden = true;
+    } else {
+        s.window.set_visible(false);
+    }
+}
+
+/// True when the keyboard window is on screen.
+pub fn is_shown(state: &Rc<RefCell<KeyboardApp>>) -> bool {
+    let s = state.borrow();
+    if s.backend == BackendKind::X11Xtest {
+        !s.x11_hidden
+    } else {
+        s.window.is_visible()
+    }
 }
 
 /// Quit the application.
@@ -176,7 +239,7 @@ pub(crate) fn spawn_tray_poller(state: &Rc<RefCell<KeyboardApp>>, app: &Applicat
         for command in commands {
             match command {
                 TrayCommand::Toggle => {
-                    if st.borrow().window.is_visible() {
+                    if is_shown(&st) {
                         hide_window(&st);
                     } else {
                         show_window(&st);
@@ -196,40 +259,13 @@ fn handle_test_command(state: &Rc<RefCell<KeyboardApp>>, app: &Application, line
         "hide" => hide_window(state),
         "show" => show_window(state),
         "toggle" => {
-            if state.borrow().window.is_visible() {
+            if is_shown(state) {
                 hide_window(state);
             } else {
                 show_window(state);
             }
         }
-        "switch-layout" => {
-            let changed = state.borrow_mut().switch_layout();
-            if changed {
-                rows::rebuild_rows(state);
-            }
-        }
-        other => {
-            if let Some(rest) = other.strip_prefix("press ") {
-                let mut parts = rest.split_whitespace();
-                let row = parts.next().and_then(|v| v.parse::<usize>().ok());
-                let col = parts.next().and_then(|v| v.parse::<usize>().ok());
-                let button = match (row, col) {
-                    (Some(r), Some(c)) => state
-                        .borrow()
-                        .key_widgets
-                        .iter()
-                        .find(|k| k.row == r && k.col == c)
-                        .map(|k| k.button.clone()),
-                    _ => None,
-                };
-                match button {
-                    Some(button) => button.emit_clicked(),
-                    None => println!("KIBO unknown_command=\"{}\"", escape(other)),
-                }
-            } else {
-                println!("KIBO unknown_command=\"{}\"", escape(other));
-            }
-        }
+        other => println!("KIBO unknown_command=\"{}\"", escape(other)),
     }
 }
 
