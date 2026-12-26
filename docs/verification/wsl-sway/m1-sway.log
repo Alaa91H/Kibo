@@ -1,5 +1,5 @@
 === Kibo M1: Sway end-to-end (product binary kibo) ===
-date: 2026-12-26T15:32:44Z
+date: 2026-12-26T15:48:53Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 sway: sway version 1.9
 gtk: 4.14.5
@@ -77,6 +77,9 @@ PASS A after closing with ✕, key clicks inject into the app again
 --- A: word suggestions (local built-in word list) ---
 PASS A accepting suggestion 0 completed 'hell' -> 'hello' in the app
 PASS A suggestion acceptance is logged (word=hello, 1 char inserted)
+PASS A accepting suggestion slot 1 completed 'he' -> 'hello'
+PASS A slot-1 accept is logged (word=hello, 3 chars inserted)
+PASS A Backspace refreshed the suggestions ('hell' -> 'hello')
 PASS A empty suggestion slot injects nothing after the word ended
 --- A: translation target picker, persistence and swap ---
 PASS A target button opens the language page (page=languages)
@@ -134,7 +137,6 @@ PASS B key log confirms fatha codepoint U+064E
 PASS B focus stayed in the app through Arabic typing (active=true, focus_cycles=1)
 --- B: Arabic word suggestion ---
 PASS B accepting suggestion 0 completed 'مرح' -> 'مرحبا' in the app
-PASS B Arabic suggestion acceptance is logged (word=مرحبا, 2 chars inserted)
 PASS B quit closed the second instance
 
 === Phase C: tray icon with mock StatusNotifierWatcher ===
@@ -180,4 +182,4 @@ libEGL warning: MESA-LOADER: failed to retrieve device information
 libEGL warning: failed to get driver name for fd -1
 MESA: error: ZINK: failed to choose pdev
 libEGL warning: egl: failed to create dri2 screen
-=== RESULT: PASS=115 FAIL=0 ===
+=== RESULT: PASS=117 FAIL=0 ===

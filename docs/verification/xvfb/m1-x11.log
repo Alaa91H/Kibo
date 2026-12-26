@@ -1,5 +1,5 @@
 === Kibo M1: X11 end-to-end (Xvfb + openbox, product binary kibo) ===
-date: 2026-12-26T15:33:47Z
+date: 2026-12-26T15:49:46Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 xvfb: 
 openbox: Openbox 3.6.1
@@ -58,13 +58,14 @@ PASS grip drag moved the X11 window (KIBO moved mode=x11 x=284 y=348)
 PASS dragged window x (+40) (284 ~ 284)
 PASS dragged window y (-30) (348 ~ 350)
 PASS X focus stayed in the app through drag
---- language button: XKB group -> Arabic ---
+--- layout switch ends the tracked word (suggestions) ---
 switch log: KIBO layout switched name="Arabic" xkb=ara via="X11 XKB"
 PASS language button switched the XKB group via X11 (name=Arabic, xkb=ara)
 meta ara: ara|Arabic|0|792|396
 PASS rows rebuilt from the Arabic layout (layout=ara shift=0)
 PASS ara row0 col0 = ض
 PASS ara row1 col0 = ش
+PASS X11: switching the layout ended the tracked word (stale English suggestion injected nothing)
 --- lam-alef key ---
 lam-alef at row=2 col=6
 PASS lam-alef key typed U+0644 U+0627 (not U+FEFB)
@@ -137,4 +138,4 @@ PASS remote 'kibo quit' terminated the running instance
 kibo log errors (stderr lines):
 libEGL warning: DRI3 error: Could not get DRI3 device
 libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering
-=== RESULT: PASS=89 FAIL=0 ===
+=== RESULT: PASS=90 FAIL=0 ===

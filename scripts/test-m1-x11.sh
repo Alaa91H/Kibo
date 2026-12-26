@@ -302,7 +302,12 @@ OX=$GX0; OY=$GY0
 FOCUSED=$(xdotool getwindowfocus 2>/dev/null)
 if [ "$FOCUSED" = "$FIELD_XID" ] && [ "$(field_get active)" = "True" ]; then pass "X focus stayed in the app through drag"; else fail "X focus changed after drag: $FOCUSED expected=$FIELD_XID"; fi
 
-echo "--- language button: XKB group -> Arabic ---"
+echo "--- layout switch ends the tracked word (suggestions) ---"
+click_label "."
+sleep 0.15
+for LAB in h e l; do click_label "$LAB"; sleep 0.12; done
+TXT_L=$(field_get text)
+ACCEPTS0=$(grep -c '^KIBO suggest accept' "$RT/kibo.log" || true)
 click_button lang
 for _ in $(seq 1 60); do grep -q '^KIBO layout switched' "$RT/kibo.log" && break; sleep 0.1; done
 SW=$(grep -m1 '^KIBO layout switched' "$RT/kibo.log"); echo "switch log: $SW"
@@ -312,6 +317,12 @@ META=$(geom meta); echo "meta ara: $META"
 if [ "$(echo "$META" | cut -d'|' -f1)" = "ara" ] && [ "$(meta_shift)" = "0" ]; then pass "rows rebuilt from the Arabic layout (layout=ara shift=0)"; else fail "Arabic meta unexpected: $META"; fi
 [ "$(geom key 0 0 | cut -d'|' -f1)" = "ض" ] && pass "ara row0 col0 = ض" || fail "ara row0 col0 label: $(geom key 0 0)"
 [ "$(geom key 1 0 | cut -d'|' -f1)" = "ش" ] && pass "ara row1 col0 = ش" || fail "ara row1 col0 label: $(geom key 1 0)"
+click_button sugg0
+sleep 0.4
+ACCEPTS1=$(grep -c '^KIBO suggest accept' "$RT/kibo.log" || true)
+if [ "$(field_get text)" = "$TXT_L" ] && [ "$ACCEPTS1" = "$ACCEPTS0" ]; then pass "X11: switching the layout ended the tracked word (stale English suggestion injected nothing)"; else fail "X11 stale suggestion after layout switch: field=\"$(field_get text)\" expected \"$TXT_L\"; accepts $ACCEPTS0->$ACCEPTS1"; fi
+# Clear the four typed characters (. h e l) so the Arabic checks start from the same field text.
+for _ in 1 2 3 4; do click_label "⌫"; sleep 0.12; done
 
 echo "--- lam-alef key ---"
 LA=$(geom find "لا") || { fail "lam-alef key not found in geometry"; LA="0|0"; }

@@ -289,7 +289,12 @@ impl KeyboardApp {
             state.borrow().lang_button.connect_clicked(move |_| {
                 let changed = st.borrow_mut().switch_layout();
                 if changed {
-                    st.borrow_mut().page = Page::Letters;
+                    // Another layout means another language: end the tracked word
+                    // so a stale suggestion can never be typed into it.
+                    let mut app = st.borrow_mut();
+                    app.tracker.on_break();
+                    app.page = Page::Letters;
+                    drop(app);
                     rows::rebuild_rows(&st);
                 }
             });

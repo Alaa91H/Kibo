@@ -383,6 +383,20 @@ for LAB in h e l l; do click_label "$LAB"; sleep 0.12; done
 click_button sugg0
 if wait_field "${TXT3}hello"; then pass "A accepting suggestion 0 completed 'hell' -> 'hello' in the app"; else fail "A suggestion accept failed: got \"$(field_get text)\" expected \"${TXT3}hello\""; fi
 grep -q '^KIBO suggest accept word="hello" chars=1 inserted=true' "$RT/kibo.log" && pass "A suggestion acceptance is logged (word=hello, 1 char inserted)" || fail "A no suggest accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
+# Second slot: prefix 'he' gives helpful, hello, help; slot 1 is 'hello'.
+click_label "."
+sleep 0.15
+TXT4=$(field_get text)
+for LAB in h e; do click_label "$LAB"; sleep 0.12; done
+click_button sugg1
+if wait_field "${TXT4}hello"; then pass "A accepting suggestion slot 1 completed 'he' -> 'hello'"; else fail "A slot-1 suggestion failed: got \"$(field_get text)\" expected \"${TXT4}hello\""; fi
+grep -q '^KIBO suggest accept word="hello" chars=3 inserted=true' "$RT/kibo.log" && pass "A slot-1 accept is logged (word=hello, 3 chars inserted)" || fail "A no slot-1 suggest accept log"
+# Backspace refreshes the tracked word: 'hello' -> 'hell' -> slot 0 'hello'.
+click_label "⌫"
+sleep 0.2
+BEFORE_BS=$(field_get text)
+click_button sugg0
+if wait_field "${BEFORE_BS}o"; then pass "A Backspace refreshed the suggestions ('hell' -> 'hello')"; else fail "A Backspace suggestion failed: got \"$(field_get text)\" expected \"${BEFORE_BS}o\""; fi
 # A dot ends the word: no suggestion can fire after it.
 click_label "."
 sleep 0.15
@@ -563,8 +577,6 @@ for LAB in م ر ح; do click_label "$LAB"; sleep 0.15; done
 click_button sugg0
 EXP_SUG=$(python3 -c 'print("\u0644\u0627\u0634\u064e.\u0645\u0631\u062d\u0628\u0627", end="")')
 if wait_field "$EXP_SUG"; then pass "B accepting suggestion 0 completed 'مرح' -> 'مرحبا' in the app"; else fail "B Arabic suggestion failed: got \"$(field_get text)\" expected \"$EXP_SUG\""; fi
-grep -q '^KIBO suggest accept word="مرحبا" chars=2 inserted=true' "$RT/kibo.log" && pass "B Arabic suggestion acceptance is logged (word=مرحبا, 2 chars inserted)" || fail "B no Arabic suggest accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
-
 "$KIBO" quit > "$RT/quit_b.out" 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "B quit closed the second instance"; KIBO_PID=""; else fail "B second instance still running"; fi

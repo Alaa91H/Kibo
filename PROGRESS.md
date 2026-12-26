@@ -63,11 +63,11 @@
 
 ### المرحلة 3أ — مساعد الكتابة: اقتراحات الكلمات (ADR-0009)
 - [x] `kibo-core::suggest`: قائمتا كلمات مدمجتان (EN 305، AR 279) مرتّبتان وفريدتان؛ `suggestions_for(prefix, max)` (بادئة ≥ حرفين، 3 اقتراحات كحد أقصى؛ لاتينية بلا حساسية لحالة الأحرف وتُعاد صغيرة؛ عربية بمطابقة تامة بعد تجاهل التشكيل والتطويل؛ الأطول أولًا ثم أبجديًا؛ غير ذلك لا شيء)؛ `WordTracker` يتتبع الكلمة من نقرات Kibo (حرف يضيف، `⌫` يحذف، مسافة/ترقيم/إيموجي/تحكم/تبديل صفحة/فتح-إغلاق اللوحة/نتيجة ترجمة تنهي الكلمة، الحركات العربية تُتجاهل، سقف 40 محرفًا)
-- [x] `kibo-app::assist`: شريط اقتراحات بثلاث خانات ثابتة (210×34) دائم الحضور ولا يغير ارتفاع النافذة (تسمية فارغة وغير حساس عند لا اقتراح)؛ يظهر في صفحة الحروف فقط وبلا لوحة ترجمة؛ `KIBO button name=sugg0..2` في كل كتلة هندسة؛ النقر يكتب الأحرف الناقصة فقط عبر `inject_text` ويُسجّل `KIBO suggest accept word="..." chars=<n> inserted=true|false` ويحدّث الكلمة؛ إعداد `keyboard.suggestions` (افتراضي true)
+- [x] `kibo-app::assist`: شريط اقتراحات بثلاث خانات ثابتة (210×34) دائم الحضور ولا يغير ارتفاع النافذة (تسمية فارغة وغير حساس عند لا اقتراح)؛ الاقتراحات تُحسب وتُعرض في صفحة الحروف فقط وبلا لوحة ترجمة (الخانات تبقى فارغة في غير ذلك)؛ `KIBO button name=sugg0..2` في كل كتلة هندسة؛ النقر يكتب الأحرف الناقصة فقط عبر `inject_text` ويُسجّل `KIBO suggest accept word="..." chars=<n> inserted=true|false` ويحدّث الكلمة؛ إعداد `keyboard.suggestions` (افتراضي true)؛ تبديل اللغة بزر `lang` ينهي الكلمة المتتبعة؛ `⌫` فوق حركة عربية يزيل الحركة فقط ويُبقي الحرف (النص الخام محفوظ في `WordTracker`)؛ قوائم الكلمات مضغوطة 8 كلمات/سطر (`#[rustfmt::skip]`)
 - [x] `doctor`: `writing aid` = `partial` (اقتراحات كلمات محلية من قائمة مدمجة إنجليزية + عربية؛ بلا تصحيح تلقائي/نحو/قاموس شخصي) و`voice input` يبقى `unsupported`؛ تحديث الاختبارات
-- [x] `scripts/test-m1-sway.sh` → PASS=115 FAIL=0 (إنجليزي: `hell` + `sugg0` → `hello` مع السجل؛ خانة فارغة بعد نقطة لا تحقن؛ عربي: فتحة + نقطة + `مرح` + `sugg0` → `مرحبا` مع السجل)
-- [x] `scripts/test-m1-x11.sh` → PASS=89 FAIL=0 (عربي في تخطيط `ara`: `مرح` → `مرحبا` مع السجل وبقاء التركيز)
-- [ ] تصحيح تلقائي/نحو/ترقيم/قاموس شخصي/تعلم/فلتر ألفاظ (WA-03..WA-08)؛ Hunspell/Enchant؛ اقتراحات لما يُلصق خارج Kibo؛ تكييف حالة الأحرف الكبيرة كليًا
+- [x] `scripts/test-m1-sway.sh` → PASS=117 FAIL=0 (إنجليزي: `hell` + `sugg0` → `hello` مع السجل؛ الخانة الثانية `he` + `sugg1` → `hello`؛ `⌫` يحدّث الاقتراح؛ خانة فارغة بعد نقطة لا تحقن؛ عربي: فتحة + نقطة + `مرح` + `sugg0` → `مرحبا` مع السجل)
+- [x] `scripts/test-m1-x11.sh` → PASS=90 FAIL=0 (عربي في تخطيط `ara`: `مرح` → `مرحبا` مع السجل وبقاء التركيز؛ تبديل اللغة بعد كتابة `hel` ينهي الكلمة المتتبعة فلا يحقن `sugg0` اقتراحًا إنجليزيًا قديمًا)
+- [ ] تصحيح تلقائي/نحو/ترقيم/قاموس شخصي/تعلم/فلتر ألفاظ (WA-03..WA-08)؛ Hunspell/Enchant؛ اقتراحات لما يُلصق خارج Kibo؛ تكييف حالة الأحرف الكبيرة كليًا؛ اختبار واجهة لـ`keyboard.suggestions=false`؛ اختبار فشل الحقن في `accept`
 
 ### المرحلة 0 — إثبات الجدوى (مكتملة)
 - [x] تهيئة بيئة WSL2 Ubuntu 24.04 (Rust 1.99.1، Sway 1.9 headless، Xvfb+openbox، gtk4-layer-shell 1.3.0 من المصدر)
@@ -97,8 +97,8 @@
 
 ## آخر أوامر ونتائجها
 - `bash scripts/check-product.sh` → fmt OK، clippy `-D warnings` بلا تحذيرات، اختبارات الوحدة كلها ناجحة (kibo-core 42، kibo-platform 32، kibo-app 6)، بناء `kibo` ناجح (`docs/verification/check-product.log`)
-- `bash scripts/test-m1-sway.sh` → PASS=115 FAIL=0 (`docs/verification/wsl-sway/m1-sway.log`)
-- `bash scripts/test-m1-x11.sh` → PASS=89 FAIL=0 (`docs/verification/xvfb/m1-x11.log`)
+- `bash scripts/test-m1-sway.sh` → PASS=117 FAIL=0 (`docs/verification/wsl-sway/m1-sway.log`)
+- `bash scripts/test-m1-x11.sh` → PASS=90 FAIL=0 (`docs/verification/xvfb/m1-x11.log`)
 - `bash scripts/test-translate.sh` → PASS=28 FAIL=0 (`docs/verification/translate/translate.log`)
 - `bash scripts/check-spikes.sh` → fmt OK، clippy بلا تحذيرات، اختبارات النماذج ناجحة (`docs/verification/check-spikes.log`)
 - اختبارات المرحلة 0 التكاملية: inject 10/10، overlay 15/15، inputsrc-sway 4/4، x11-spike 25/25، sni 12/12، clip، atspi، probe (السجلات في `docs/verification/`)

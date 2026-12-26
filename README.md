@@ -113,8 +113,8 @@ printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network
 ### الاختبارات التكاملية (WSL مع Sway/grim/xdotool/Xvfb/openbox)
 
 ```bash
-bash scripts/test-m1-sway.sh   # Sway headless: 115 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
-bash scripts/test-m1-x11.sh    # Xvfb+openbox: 89 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
+bash scripts/test-m1-sway.sh   # Sway headless: 117 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
+bash scripts/test-m1-x11.sh    # Xvfb+openbox: 90 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
 bash scripts/test-translate.sh # CLI الترجمة مع خادم وهمي محلي: 28 تأكيدًا، السجل docs/verification/translate/translate.log
 ```
 
