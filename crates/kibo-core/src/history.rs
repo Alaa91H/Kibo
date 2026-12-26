@@ -1,0 +1,79 @@
+//! Clipboard history helpers: bounded, deduplicated, most recent first.
+
+/// Add `text` to the front of `history`, removing an older copy first.
+///
+/// Returns true when the history changed. Empty and whitespace-only text is
+/// ignored, and a repeat of the newest entry does not add a duplicate.
+pub fn push_history(history: &mut Vec<String>, text: &str, limit: usize) -> bool {
+    if limit == 0 || text.is_empty() || text.trim().is_empty() {
+        return false;
+    }
+    if let Some(index) = history.iter().position(|entry| entry == text) {
+        if index == 0 {
+            return false;
+        }
+        history.remove(index);
+    }
+    history.insert(0, text.to_string());
+    history.truncate(limit);
+    true
+}
+
+/// Single-line button label for a history entry: whitespace collapsed and the
+/// text truncated with `…` after `max_chars` characters.
+pub fn summarize(text: &str, max_chars: usize) -> String {
+    let single = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if single.chars().count() <= max_chars {
+        return single;
+    }
+    if max_chars <= 1 {
+        return "…".to_string();
+    }
+    let mut out: String = single.chars().take(max_chars - 1).collect();
+    out.push('…');
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_text_goes_to_the_front_and_old_copy_is_removed() {
+        let mut history = Vec::new();
+        assert!(push_history(&mut history, "first", 8));
+        assert!(push_history(&mut history, "second", 8));
+        assert_eq!(history, vec!["second", "first"]);
+        assert!(push_history(&mut history, "first", 8));
+        assert_eq!(history, vec!["first", "second"]);
+    }
+
+    #[test]
+    fn repeating_the_newest_entry_is_not_a_change() {
+        let mut history = vec!["same".to_string()];
+        assert!(!push_history(&mut history, "same", 8));
+        assert_eq!(history, vec!["same"]);
+    }
+
+    #[test]
+    fn history_keeps_only_the_limit_and_ignores_blank_text() {
+        let mut history = Vec::new();
+        for value in ["a", "b", "c", "d"] {
+            assert!(push_history(&mut history, value, 2));
+        }
+        assert_eq!(history, vec!["d", "c"]);
+        assert!(!push_history(&mut history, "", 2));
+        assert!(!push_history(&mut history, "   \n", 2));
+        assert_eq!(history, vec!["d", "c"]);
+    }
+
+    #[test]
+    fn summarize_collapses_whitespace_and_truncates() {
+        assert_eq!(summarize("  hello\n\tworld  ", 28), "hello world");
+        assert_eq!(summarize("مرحبا بالعالم", 28), "مرحبا بالعالم");
+        let long = "abcdefghijklmnopqrstuvwxyz0123456789";
+        let short = summarize(long, 10);
+        assert_eq!(short, "abcdefghi…");
+        assert_eq!(short.chars().count(), 10);
+    }
+}

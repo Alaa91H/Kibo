@@ -3,7 +3,11 @@
 //! * [`keys`]: keysym -> text resolution (KB-02, KB-04) and physical key rows.
 //! * [`layout`]: keyboard rows built from the system XKB layout (KB-01).
 //! * [`config`]: user configuration (`$XDG_CONFIG_HOME/kibo/config.json`).
+//! * [`pages`]: static numbers/symbols and emoji pages.
+//! * [`history`]: clipboard history helpers.
 
 pub mod config;
+pub mod history;
 pub mod keys;
 pub mod layout;
+pub mod pages;
