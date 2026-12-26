@@ -92,12 +92,17 @@ impl Capabilities {
             "online services only: LibreTranslate (custom server) or MyMemory; in-window panel + CLI; network providers need consent; no local engine by design"
                 .into(),
         ));
-        for (name, detail) in [
-            ("writing aid", "not implemented in this build"),
-            ("voice input", "not implemented in this build"),
-        ] {
-            lines.push((name, "unsupported", detail.into()));
-        }
+        lines.push((
+            "writing aid",
+            "partial",
+            "local word suggestions from a small built-in word list (English + Arabic); no autocorrect, grammar or personal dictionary yet"
+                .into(),
+        ));
+        lines.push((
+            "voice input",
+            "unsupported",
+            "not implemented in this build".into(),
+        ));
 
         if self.sway_ipc {
             lines.push(("input source", "supported", "sway IPC".into()));
@@ -197,17 +202,20 @@ mod tests {
             screen: "1280x800".into(),
         });
         let lines = c.report_lines();
-        for feature in ["writing aid", "voice input"] {
-            let line = lines
-                .iter()
-                .find(|(name, _, _)| *name == feature)
-                .expect("feature line present");
-            assert_eq!(
-                line.1, "unsupported",
-                "{feature} must not be reported as supported"
-            );
-            assert!(line.2.contains("not implemented"), "{feature}: {}", line.2);
-        }
+        let voice = lines
+            .iter()
+            .find(|(name, _, _)| *name == "voice input")
+            .expect("voice input line present");
+        assert_eq!(voice.1, "unsupported");
+        assert!(voice.2.contains("not implemented"), "{}", voice.2);
+        let writing = lines
+            .iter()
+            .find(|(name, _, _)| *name == "writing aid")
+            .expect("writing aid line present");
+        assert_eq!(writing.1, "partial");
+        assert!(writing.2.contains("word suggestions"), "{}", writing.2);
+        assert!(writing.2.contains("no autocorrect"), "{}", writing.2);
+        assert!(!c.feature_supported("writing aid"));
         let translation = lines
             .iter()
             .find(|(name, _, _)| *name == "translation")

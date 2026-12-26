@@ -1,6 +1,7 @@
 //! Kibo — Linux virtual keyboard (CLI entry point and single-instance wiring).
 
 mod app;
+mod assist;
 mod clipboard;
 mod i18n;
 mod rows;

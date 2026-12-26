@@ -1,0 +1,828 @@
+//! Local word-completion suggestions for the keyboard (WA-01, WA-03 partial).
+//!
+//! The word list is built into the binary: no network, no telemetry, no
+//! keystroke log. It is deliberately small and only completes the word that
+//! the user is typing with Kibo. It is not a spell checker and not a grammar
+//! checker.
+
+/// English completion words (lowercase ASCII; sorted, unique).
+pub const EN_WORDS: &[&str] = &[
+    "about",
+    "after",
+    "again",
+    "against",
+    "all",
+    "already",
+    "also",
+    "always",
+    "and",
+    "another",
+    "answer",
+    "any",
+    "apple",
+    "apply",
+    "are",
+    "around",
+    "ask",
+    "available",
+    "back",
+    "be",
+    "because",
+    "been",
+    "before",
+    "begin",
+    "behind",
+    "being",
+    "believe",
+    "best",
+    "better",
+    "between",
+    "book",
+    "both",
+    "build",
+    "busy",
+    "but",
+    "by",
+    "can",
+    "change",
+    "check",
+    "close",
+    "come",
+    "computer",
+    "copy",
+    "correct",
+    "could",
+    "create",
+    "current",
+    "cut",
+    "day",
+    "delete",
+    "different",
+    "do",
+    "does",
+    "done",
+    "down",
+    "during",
+    "each",
+    "early",
+    "easy",
+    "edit",
+    "email",
+    "end",
+    "english",
+    "enjoy",
+    "enough",
+    "enter",
+    "even",
+    "ever",
+    "every",
+    "example",
+    "face",
+    "family",
+    "fast",
+    "few",
+    "file",
+    "find",
+    "fine",
+    "finish",
+    "first",
+    "follow",
+    "font",
+    "food",
+    "for",
+    "friend",
+    "from",
+    "full",
+    "future",
+    "get",
+    "give",
+    "go",
+    "good",
+    "great",
+    "group",
+    "grow",
+    "had",
+    "hand",
+    "handle",
+    "happen",
+    "happy",
+    "has",
+    "have",
+    "he",
+    "hello",
+    "help",
+    "helpful",
+    "her",
+    "here",
+    "hero",
+    "hers",
+    "him",
+    "his",
+    "home",
+    "hope",
+    "hour",
+    "house",
+    "how",
+    "idea",
+    "if",
+    "important",
+    "in",
+    "into",
+    "is",
+    "it",
+    "its",
+    "just",
+    "keep",
+    "key",
+    "keyboard",
+    "kind",
+    "know",
+    "language",
+    "large",
+    "last",
+    "late",
+    "learn",
+    "left",
+    "less",
+    "let",
+    "letter",
+    "life",
+    "light",
+    "like",
+    "line",
+    "link",
+    "list",
+    "little",
+    "live",
+    "local",
+    "long",
+    "look",
+    "made",
+    "make",
+    "man",
+    "many",
+    "may",
+    "me",
+    "mean",
+    "message",
+    "might",
+    "more",
+    "most",
+    "move",
+    "much",
+    "must",
+    "my",
+    "name",
+    "need",
+    "never",
+    "new",
+    "next",
+    "night",
+    "no",
+    "not",
+    "now",
+    "number",
+    "of",
+    "off",
+    "often",
+    "on",
+    "one",
+    "only",
+    "open",
+    "or",
+    "other",
+    "our",
+    "out",
+    "over",
+    "own",
+    "page",
+    "part",
+    "people",
+    "place",
+    "plan",
+    "please",
+    "point",
+    "possible",
+    "press",
+    "problem",
+    "project",
+    "public",
+    "put",
+    "question",
+    "quick",
+    "quickly",
+    "quit",
+    "read",
+    "ready",
+    "real",
+    "really",
+    "reason",
+    "right",
+    "room",
+    "run",
+    "same",
+    "save",
+    "say",
+    "school",
+    "see",
+    "seem",
+    "send",
+    "set",
+    "she",
+    "should",
+    "show",
+    "simple",
+    "since",
+    "small",
+    "so",
+    "some",
+    "something",
+    "soon",
+    "sound",
+    "start",
+    "state",
+    "still",
+    "stop",
+    "such",
+    "sure",
+    "system",
+    "take",
+    "talk",
+    "tell",
+    "text",
+    "thank",
+    "thanks",
+    "that",
+    "the",
+    "their",
+    "them",
+    "then",
+    "there",
+    "these",
+    "they",
+    "thing",
+    "think",
+    "this",
+    "those",
+    "three",
+    "through",
+    "throw",
+    "time",
+    "today",
+    "together",
+    "too",
+    "try",
+    "turn",
+    "type",
+    "under",
+    "until",
+    "up",
+    "use",
+    "used",
+    "user",
+    "using",
+    "very",
+    "view",
+    "want",
+    "was",
+    "way",
+    "we",
+    "well",
+    "went",
+    "were",
+    "what",
+    "when",
+    "where",
+    "which",
+    "while",
+    "who",
+    "why",
+    "will",
+    "with",
+    "without",
+    "word",
+    "work",
+    "world",
+    "would",
+    "write",
+    "wrong",
+    "year",
+    "yes",
+    "yet",
+    "you",
+    "young",
+    "your",
+];
+
+/// Arabic completion words (sorted, unique).
+pub const AR_WORDS: &[&str] = &[
+    "آخر",
+    "آخرين",
+    "أبيض",
+    "أجوبة",
+    "أحمر",
+    "أخبار",
+    "أخرى",
+    "أزرار",
+    "أزرق",
+    "أسئلة",
+    "أسابيع",
+    "أسبوع",
+    "أصفر",
+    "أصوات",
+    "أفضل",
+    "أقل",
+    "أكثر",
+    "أليس",
+    "أنا",
+    "أنت",
+    "أنتم",
+    "أهلا",
+    "أو",
+    "أول",
+    "أيام",
+    "أيضا",
+    "أين",
+    "إذا",
+    "إلى",
+    "إليه",
+    "إليها",
+    "إن",
+    "إنجليزي",
+    "إنجليزية",
+    "اجتماع",
+    "احمر",
+    "باب",
+    "بالطبع",
+    "ببطء",
+    "بدون",
+    "بريد",
+    "بسيطة",
+    "بشكل",
+    "بطيء",
+    "بطيئة",
+    "بعد",
+    "بعض",
+    "بك",
+    "به",
+    "بها",
+    "بين",
+    "تحت",
+    "ترجم",
+    "ترجمة",
+    "تريد",
+    "تعال",
+    "تقرير",
+    "تكون",
+    "تلك",
+    "تمام",
+    "ثانية",
+    "ثلاثة",
+    "ثم",
+    "ثوان",
+    "جامعة",
+    "جدا",
+    "جديد",
+    "جديدة",
+    "جميع",
+    "جميل",
+    "جميلة",
+    "جواب",
+    "جيد",
+    "حاسوب",
+    "حالك",
+    "حتى",
+    "حزين",
+    "حزينة",
+    "حسنا",
+    "حقا",
+    "حول",
+    "خارج",
+    "خبر",
+    "خبز",
+    "خطأ",
+    "خطة",
+    "خلف",
+    "دائما",
+    "داخل",
+    "درس",
+    "دروس",
+    "دقائق",
+    "دقيقة",
+    "دواء",
+    "دولة",
+    "ذلك",
+    "رائع",
+    "ربما",
+    "رحلة",
+    "رسائل",
+    "رسالة",
+    "رسم",
+    "رواية",
+    "زر",
+    "ساعات",
+    "ساعة",
+    "سريع",
+    "سريعا",
+    "سريعة",
+    "سعيد",
+    "سعيدة",
+    "سنة",
+    "سنوات",
+    "سهل",
+    "سهلة",
+    "سوف",
+    "سيء",
+    "سيارة",
+    "شارع",
+    "شاشة",
+    "شاي",
+    "شبكة",
+    "شخص",
+    "شركة",
+    "شعر",
+    "شمس",
+    "شهر",
+    "شهور",
+    "شيء",
+    "صباح",
+    "صح",
+    "صحيح",
+    "صعب",
+    "صعبة",
+    "صغير",
+    "صغيرة",
+    "صفحة",
+    "صوت",
+    "صور",
+    "صورة",
+    "ضعيف",
+    "ضعيفة",
+    "طالب",
+    "طالبة",
+    "طبعا",
+    "طبيب",
+    "طريق",
+    "طعام",
+    "طويل",
+    "طويلة",
+    "طيب",
+    "ظاهرة",
+    "عالم",
+    "عربي",
+    "عربية",
+    "عشاء",
+    "عفوا",
+    "على",
+    "عليكم",
+    "عليه",
+    "عليها",
+    "عمل",
+    "عن",
+    "عند",
+    "عندما",
+    "عنه",
+    "عنها",
+    "غدا",
+    "غرفة",
+    "غير",
+    "فقط",
+    "فوق",
+    "في",
+    "فيديو",
+    "فيه",
+    "فيها",
+    "قبل",
+    "قد",
+    "قديم",
+    "قديمة",
+    "قريب",
+    "قصة",
+    "قصص",
+    "قصير",
+    "قصيرة",
+    "قطار",
+    "قهوة",
+    "قوي",
+    "قوية",
+    "كان",
+    "كانت",
+    "كانوا",
+    "كبير",
+    "كبيرة",
+    "كتاب",
+    "كتابة",
+    "كثيرا",
+    "كل",
+    "كلمات",
+    "كلمة",
+    "كمبيوتر",
+    "كنا",
+    "كنت",
+    "كيف",
+    "لغات",
+    "لغة",
+    "لك",
+    "لكن",
+    "لله",
+    "لنا",
+    "لها",
+    "لهم",
+    "لو",
+    "لوحة",
+    "ليس",
+    "ماء",
+    "ماذا",
+    "متجر",
+    "مترجم",
+    "متى",
+    "مثل",
+    "مجلد",
+    "محطة",
+    "مدرسة",
+    "مدير",
+    "مدينة",
+    "مرحبا",
+    "مساء",
+    "مستحيل",
+    "مستشفى",
+    "مشروع",
+    "مطعم",
+    "مع",
+    "معا",
+    "معلم",
+    "معلمة",
+    "معلومات",
+    "معلومة",
+    "معه",
+    "معها",
+    "مفاتيح",
+    "مقال",
+    "مكتب",
+    "مكتبة",
+    "ممتاز",
+    "ممكن",
+    "من",
+    "منزل",
+    "منه",
+    "منها",
+    "مهم",
+    "مهمة",
+    "موافق",
+    "موسيقى",
+    "موظف",
+    "موقع",
+    "نافذة",
+    "نتائج",
+    "نتيجة",
+    "نجوم",
+    "نحن",
+    "نعم",
+    "نفس",
+    "هاتف",
+    "هادئ",
+    "هذا",
+    "هذه",
+    "هل",
+    "هم",
+    "هن",
+    "هنا",
+    "هناك",
+    "هو",
+    "هي",
+    "وأيضا",
+    "واحد",
+    "وظيفة",
+    "وقت",
+    "يا",
+    "يوم",
+];
+
+/// Longest word kept in the current-word buffer.
+pub const MAX_WORD_CHARS: usize = 40;
+/// Shortest prefix that can produce suggestions.
+pub const MIN_PREFIX_CHARS: usize = 2;
+
+/// Arabic diacritics (harakat), Quranic marks and tatweel are part of the
+/// word visually but are not letters for matching: they are ignored.
+fn is_arabic_mark(ch: char) -> bool {
+    matches!(
+        ch as u32,
+        0x0640 | 0x064B..=0x065F | 0x0670 | 0x06D6..=0x06ED
+    )
+}
+
+fn is_arabic_letter(ch: char) -> bool {
+    ch.is_alphabetic()
+        && !is_arabic_mark(ch)
+        && matches!(
+            ch as u32,
+            0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF
+        )
+}
+
+fn is_latin_letter(ch: char) -> bool {
+    ch.is_alphabetic() && matches!(ch as u32, 0x0041..=0x005A | 0x0061..=0x007A | 0x00C0..=0x024F)
+}
+
+fn is_word_char(ch: char) -> bool {
+    is_arabic_letter(ch) || is_latin_letter(ch) || ch.is_ascii_digit() || ch == '\'' || ch == '-'
+}
+
+/// Completions for `prefix`, best first: longer words win, then alphabetical.
+///
+/// Latin prefixes are matched case-insensitively and suggestions are returned
+/// in lowercase; Arabic prefixes are matched exactly. Words made of other
+/// scripts, a prefix shorter than [`MIN_PREFIX_CHARS`], or a prefix equal to a
+/// word yield no suggestions.
+pub fn suggestions_for(prefix: &str, max: usize) -> Vec<String> {
+    let prefix = prefix.trim();
+    let count = prefix.chars().count();
+    if max == 0 || count < MIN_PREFIX_CHARS {
+        return Vec::new();
+    }
+    let (words, wanted): (&[&str], String) = if prefix.chars().any(is_arabic_letter) {
+        (AR_WORDS, prefix.to_string())
+    } else if prefix
+        .chars()
+        .all(|ch| matches!(ch as u32, 0x0041..=0x005A | 0x0061..=0x007A))
+    {
+        (EN_WORDS, prefix.to_ascii_lowercase())
+    } else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = words
+        .iter()
+        .filter(|word| word.starts_with(&wanted) && word.chars().count() > count)
+        .map(|word| (*word).to_string())
+        .collect();
+    out.sort_by(|a, b| {
+        b.chars()
+            .count()
+            .cmp(&a.chars().count())
+            .then_with(|| a.cmp(b))
+    });
+    out.truncate(max);
+    out
+}
+
+/// Tracks the word currently being typed through Kibo clicks.
+///
+/// Kibo cannot read the focused field, so the word is rebuilt from the keys
+/// the user clicked: letters append, Backspace removes, and any other text
+/// (space, punctuation, emoji) or control key (Enter, Tab, arrows) ends it.
+#[derive(Debug, Default, Clone)]
+pub struct WordTracker {
+    word: String,
+}
+
+impl WordTracker {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The word typed so far (empty when no word is in progress).
+    pub fn word(&self) -> &str {
+        &self.word
+    }
+
+    /// Feed text that was typed into the app. Non-word characters end the
+    /// current word; very long runs are dropped instead of growing forever.
+    pub fn on_text(&mut self, text: &str) {
+        for ch in text.chars() {
+            if is_arabic_mark(ch) {
+                continue;
+            }
+            if !is_word_char(ch) {
+                self.word.clear();
+                continue;
+            }
+            if self.word.chars().count() >= MAX_WORD_CHARS {
+                self.word.clear();
+            }
+            self.word.push(ch);
+        }
+    }
+
+    /// Remove the last character (a full Unicode scalar) after Backspace.
+    pub fn on_backspace(&mut self) {
+        self.word.pop();
+    }
+
+    /// End the current word (Enter, Tab, arrows, Delete, page switch...).
+    pub fn on_break(&mut self) {
+        self.word.clear();
+    }
+
+    /// Record that an accepted suggestion is now the current word.
+    pub fn accept_word(&mut self, word: &str) {
+        self.word = word.chars().take(MAX_WORD_CHARS).collect();
+    }
+
+    /// Up to `max` suggestions for the current word.
+    pub fn suggestions(&self, max: usize) -> Vec<String> {
+        suggestions_for(&self.word, max)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn word_lists_are_sorted_and_unique() {
+        for (name, words) in [("en", EN_WORDS), ("ar", AR_WORDS)] {
+            assert!(words.len() > 120, "{name}: only {} words", words.len());
+            for pair in words.windows(2) {
+                assert!(pair[0] < pair[1], "{name}: not sorted/unique at {pair:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn english_completions_prefer_longer_words() {
+        let got = suggestions_for("hel", 3);
+        assert_eq!(got, vec!["helpful", "hello", "help"]);
+        let got = suggestions_for("he", 3);
+        assert_eq!(got, vec!["helpful", "hello", "help"]);
+        assert!(got.iter().all(|word| word.starts_with("he")));
+        let got = suggestions_for("th", 3);
+        assert_eq!(got, vec!["through", "thanks", "thank"]);
+        assert!(got.iter().all(|word| word.starts_with("th")));
+    }
+
+    #[test]
+    fn latin_prefix_is_case_insensitive_and_lowercase() {
+        let got = suggestions_for("Hel", 2);
+        assert_eq!(got, vec!["helpful", "hello"]);
+        assert_eq!(suggestions_for("HELL", 2), vec!["hello"]);
+    }
+
+    #[test]
+    fn arabic_completions_match_exact_prefix() {
+        assert_eq!(suggestions_for("مرح", 3), vec!["مرحبا"]);
+        let got = suggestions_for("كت", 3);
+        assert!(got.contains(&"كتابة".to_string()), "{got:?}");
+        assert!(got.iter().all(|word| word.starts_with("كت")));
+        assert!(got.iter().all(|word| word.chars().count() > 2));
+    }
+
+    #[test]
+    fn short_unknown_and_other_script_prefixes_yield_nothing() {
+        assert!(suggestions_for("h", 3).is_empty());
+        assert!(suggestions_for("مر", 0).is_empty());
+        assert!(suggestions_for("", 3).is_empty());
+        assert!(suggestions_for("xyz", 3).is_empty());
+        assert!(suggestions_for("Привет", 3).is_empty());
+        assert!(suggestions_for("😀", 3).is_empty());
+        // The limit is respected.
+        assert_eq!(suggestions_for("he", 1).len(), 1);
+        assert_eq!(suggestions_for("co", 2).len(), 2);
+    }
+
+    #[test]
+    fn tracker_follows_typed_word_and_breaks() {
+        let mut tracker = WordTracker::new();
+        tracker.on_text("h");
+        tracker.on_text("e");
+        tracker.on_text("l");
+        assert_eq!(tracker.word(), "hel");
+        assert_eq!(tracker.suggestions(1), vec!["helpful"]);
+        tracker.on_text(" ");
+        assert_eq!(tracker.word(), "");
+        assert!(tracker.suggestions(3).is_empty());
+
+        tracker.on_text("مرحبا");
+        assert_eq!(tracker.word(), "مرحبا");
+        tracker.on_backspace();
+        assert_eq!(tracker.word(), "مرحب");
+        tracker.on_break();
+        assert_eq!(tracker.word(), "");
+
+        tracker.on_text("hello!");
+        assert_eq!(tracker.word(), "");
+
+        // Arabic diacritics are ignored: the word stays the same.
+        tracker.on_text("مَر");
+        assert_eq!(tracker.word(), "مر");
+        assert_eq!(tracker.suggestions(1), vec!["مرحبا"]);
+        tracker.on_text("ْحَبًا");
+        assert_eq!(tracker.word(), "مرحبا");
+        tracker.on_break();
+        tracker.on_text("help");
+        tracker.accept_word("helpful");
+        assert_eq!(tracker.word(), "helpful");
+    }
+
+    #[test]
+    fn tracker_caps_word_length() {
+        let mut tracker = WordTracker::new();
+        tracker.on_text(&"a".repeat(MAX_WORD_CHARS + 5));
+        assert_eq!(tracker.word().chars().count(), 5);
+        tracker.on_break();
+        tracker.on_text(&"a".repeat(MAX_WORD_CHARS));
+        assert_eq!(tracker.word().chars().count(), MAX_WORD_CHARS);
+        tracker.on_text("b");
+        assert_eq!(tracker.word(), "b");
+    }
+}

@@ -439,6 +439,13 @@ if [ "$(field_get text)" = "$TXT_TR" ]; then pass "X11: failed swap injected not
 click_button tr
 N=$(wait_keys "$N") || fail "no geometry block after closing panel (target test)"
 
+echo "--- word suggestions (X11, Arabic layout) ---"
+TXT_SUG=$(field_get text)
+for LAB in م ر ح; do click_label "$LAB"; sleep 0.12; done
+click_button sugg0
+EXP_SUG=$(python3 -c 'import sys; print(sys.argv[1] + "\u0645\u0631\u062d\u0628\u0627", end="")' "$TXT_SUG")
+if wait_field "$EXP_SUG"; then pass "X11: accepting suggestion 0 completed 'مرح' -> 'مرحبا' in the app"; else fail "X11 suggestion accept failed: got \"$(field_get text)\" expected \"$EXP_SUG\""; fi
+grep -q '^KIBO suggest accept word="مرحبا" chars=2 inserted=true' "$RT/kibo.log" && pass "X11: Arabic suggestion acceptance is logged (word=مرحبا, 2 chars inserted)" || fail "X11 no suggest accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
 
 echo "--- 123/symbols, emoji and clipboard pages ---"
 PAGE_CYCLES=$(field_get focus_cycles)

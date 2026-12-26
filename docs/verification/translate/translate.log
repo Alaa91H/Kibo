@@ -1,4 +1,4 @@
-=== kibo translate CLI test (2026-12-26T15:05:19Z) ===
+=== kibo translate CLI test (2026-12-26T15:34:21Z) ===
 --- default provider: free online service MyMemory, consent required ---
 PASS default provider is MyMemory (free online service) and asks for consent first
 PASS default provider sends no request before consent

@@ -1,5 +1,5 @@
 === Kibo M1: Sway end-to-end (product binary kibo) ===
-date: 2026-12-26T15:02:35Z
+date: 2026-12-26T15:32:44Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 sway: sway version 1.9
 gtk: 4.14.5
@@ -17,18 +17,18 @@ kibo: KIBO ready backend=wayland-vkbd layout=us layout_name="English (US)" tray=
 PASS A ready: backend=wayland-vkbd, layout=us (English (US)), input_source=sway IPC
 PASS A ready: clipboard watcher active (clipboard=wlr-data-control)
 tray state: tray=unavailable
-meta0: us|English (US)|0|792|348
-PASS A initial rows: layout=us name="English (US)" shift=0 size=792x348
-us keys: row0col0=q|66|74 row1col1=s|156|126 row2col12=⌫|756|178 row3col3=⏎|558|230
+meta0: us|English (US)|0|792|396
+PASS A initial rows: layout=us name="English (US)" shift=0 size=792x396
+us keys: row0col0=q|66|122 row1col1=s|156|174 row2col12=⌫|756|226 row3col3=⏎|558|278
 PASS A us row0 col0 = q
 PASS A us row1 col1 = s
 PASS A home row ends with Backspace (row2 col12)
 PASS A bottom row ends with Enter (row3 col3)
-screenshot initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 348, "w": 792, "h": 348, "pixels": 120800}
+screenshot initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 300, "w": 792, "h": 396, "pixels": 132548}
 PASS A window x (side margin 24) (24 ~ 24)
-PASS A window y (720 - bottom_margin 24 - height) (348 ~ 348)
+PASS A window y (720 - bottom_margin 24 - height) (300 ~ 300)
 PASS A window width matches geometry (792 ~ 792)
-PASS A window height matches geometry (348 ~ 348)
+PASS A window height matches geometry (396 ~ 396)
 field ready: active=True cycles=1
 PASS A field app focused before clicks
 --- A: click 's' (row1 col1) 3 times ---
@@ -36,7 +36,7 @@ PASS A 3 real pointer clicks typed 'sss' into the focused app
 PASS A keyboard focus stayed in the app for all clicks (active=true, focus_cycles=1)
 key log lines: 3
 --- A: Shift latch -> Q ---
-meta shift: us|English (US)|1|792|348
+meta shift: us|English (US)|1|792|396
 PASS A Shift click latches shift (geometry shift=1)
 PASS A row0 col0 label is Q at shift level
 PASS A shift resets after one shifted key
@@ -74,6 +74,10 @@ PASS A cancelled request inserted nothing when its delayed reply arrived
 PASS A only the earlier successful translation was inserted (inserted=true count=1)
 PASS A close button (✕) closes the translation panel
 PASS A after closing with ✕, key clicks inject into the app again
+--- A: word suggestions (local built-in word list) ---
+PASS A accepting suggestion 0 completed 'hell' -> 'hello' in the app
+PASS A suggestion acceptance is logged (word=hello, 1 char inserted)
+PASS A empty suggestion slot injects nothing after the word ended
 --- A: translation target picker, persistence and swap ---
 PASS A target button opens the language page (page=languages)
 PASS A picking French sets target=fr, saves it and returns to the key rows
@@ -92,26 +96,26 @@ PASS A window focus stayed in the app through control keys and Tab (focus_cycles
 --- A: drag grip by (+40,-30) ---
 move log: KIBO moved mode=layer-shell side_margin=64 bottom_margin=54
 PASS A grip drag moved margins to side=64 bottom=54
-screenshot moved: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 64, "y": 318, "w": 792, "h": 348, "pixels": 120800}
+screenshot moved: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 64, "y": 270, "w": 792, "h": 396, "pixels": 132548}
 PASS A dragged window x (64) (64 ~ 64)
-PASS A dragged window y (720-54-height) (318 ~ 318)
+PASS A dragged window y (720-54-height) (270 ~ 270)
 --- A: remote commands hide, show, quit ---
 screenshot hidden: {"found": false, "screen_width": 1280, "screen_height": 720}
 PASS A remote 'kibo hide' hid the keyboard window
-screenshot shown: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 64, "y": 318, "w": 792, "h": 348, "pixels": 120800}
+screenshot shown: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 64, "y": 270, "w": 792, "h": 396, "pixels": 132548}
 PASS A remote 'kibo show' showed the keyboard again (single instance)
 PASS A remote 'kibo quit' terminated the running instance
 
 === Phase B: fresh instance, language switch -> Arabic ===
 kibo: KIBO ready backend=wayland-vkbd layout=us layout_name="English (US)" tray=unavailable input_source="sway IPC" clipboard=wlr-data-control
 PASS B fresh instance started on us
-screenshot B initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 348, "w": 792, "h": 348, "pixels": 120800}
+screenshot B initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 300, "w": 792, "h": 396, "pixels": 132548}
 field ready: active=True cycles=1
 --- B: language button switches the system layout to Arabic ---
 switch log: KIBO layout switched name="Arabic" xkb=ara via="sway IPC"
 PASS B language button switched the system layout via sway IPC (name=Arabic, xkb=ara)
 PASS B Sway system state confirms active layout Arabic
-meta ara: ara|Arabic|0|792|348
+meta ara: ara|Arabic|0|792|396
 PASS B rows rebuilt from the Arabic layout (layout=ara shift=0)
 arabic keys: row0col0=ض row1col0=ش
 PASS B ara row0 col0 = ض
@@ -123,11 +127,14 @@ PASS B key log confirms codepoints=U+0644,U+0627
 --- B: Arabic letter ش ---
 PASS B Arabic letter key typed ش (U+0634)
 --- B: Arabic Shift -> fatha ---
-ara shift row0 col0 label=◌َ meta=ara|Arabic|1|792|348
+ara shift row0 col0 label=◌َ meta=ara|Arabic|1|792|396
 PASS B Arabic shift level shows fatha with dotted circle (◌َ)
 PASS B shifted Arabic key typed fatha U+064E
 PASS B key log confirms fatha codepoint U+064E
 PASS B focus stayed in the app through Arabic typing (active=true, focus_cycles=1)
+--- B: Arabic word suggestion ---
+PASS B accepting suggestion 0 completed 'مرح' -> 'مرحبا' in the app
+PASS B Arabic suggestion acceptance is logged (word=مرحبا, 2 chars inserted)
 PASS B quit closed the second instance
 
 === Phase C: tray icon with mock StatusNotifierWatcher ===
@@ -140,7 +147,7 @@ PASS C quit closed the tray session instance
 field ready: active=False cycles=0
 kibo: KIBO ready backend=wayland-vkbd layout=us layout_name="English (US)" tray=unavailable input_source="sway IPC" clipboard=wlr-data-control
 PASS D ready: clipboard watcher active (clipboard=wlr-data-control)
-screenshot D initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 348, "w": 792, "h": 348, "pixels": 120800}
+screenshot D initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 300, "w": 792, "h": 396, "pixels": 132548}
 PASS D mode button opens the numbers/symbols page (page=symbols)
 PASS D symbols page has exactly one Backspace key (row 2)
 PASS D symbols page: clicking '7' typed 7
@@ -173,4 +180,4 @@ libEGL warning: MESA-LOADER: failed to retrieve device information
 libEGL warning: failed to get driver name for fd -1
 MESA: error: ZINK: failed to choose pdev
 libEGL warning: egl: failed to create dri2 screen
-=== RESULT: PASS=110 FAIL=0 ===
+=== RESULT: PASS=115 FAIL=0 ===

@@ -22,6 +22,7 @@ pub(crate) struct Shell {
     pub translate_text: Label,
     pub translate_run: Button,
     pub translate_close: Button,
+    pub suggest_buttons: [Button; 3],
     pub lang_button: Button,
     pub hide_button: Button,
     pub status_label: Label,
@@ -53,6 +54,12 @@ window.kibo-window { background-color: #14323d; }
 .kibo-translate-target:hover { background: #1f5d70; }
 .kibo-translate-text { color: #e6f4f8; font-size: 14px; }
 .kibo-translate-empty { color: #7fa3ad; }
+.kibo-suggest {
+    background: #0e232b; color: #e6f4f8; border: none; border-radius: 8px;
+    padding: 4px 10px; font-size: 14px; min-height: 34px; box-shadow: none;
+}
+.kibo-suggest:hover { background: #1f5d70; }
+.kibo-suggest:disabled { background: #0e232b; color: #0e232b; }
 .kibo-grip { background: #0e232b; border-radius: 6px; color: #9fc4ce; }
 "#;
 
@@ -182,6 +189,22 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     translate_box.append(&translate_close);
     root.append(&translate_box);
 
+    // Suggestion bar (WA-01): three fixed slots above the keys. Empty slots
+    // keep their size so the window never changes height while typing.
+    let suggest_bar = GtkBox::new(Orientation::Horizontal, 6);
+    suggest_bar.set_halign(Align::Center);
+    let suggest_buttons: [Button; 3] = std::array::from_fn(|_| Button::new());
+    for button in &suggest_buttons {
+        button.set_focus_on_click(false);
+        button.set_can_focus(false);
+        button.add_css_class("kibo-suggest");
+        button.set_size_request(210, 34);
+        button.set_sensitive(false);
+        button.set_tooltip_text(Some(strings.suggestion_tooltip));
+        suggest_bar.append(button);
+    }
+    root.append(&suggest_bar);
+
     // Key rows, rebuilt from the active layout.
     let rows_box = GtkBox::new(Orientation::Vertical, 4);
     root.append(&rows_box);
@@ -210,6 +233,7 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
         translate_text,
         translate_run,
         translate_close,
+        suggest_buttons,
         lang_button,
         hide_button,
         status_label,

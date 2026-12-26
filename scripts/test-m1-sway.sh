@@ -375,6 +375,22 @@ META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 2
 click_key 1 1
 if wait_field "${TXT1}s"; then pass "A after closing with ✕, key clicks inject into the app again"; else fail "A injection after ✕ failed: got \"$(field_get text)\""; fi
 
+echo "--- A: word suggestions (local built-in word list) ---"
+click_label "."
+sleep 0.15
+TXT3=$(field_get text)
+for LAB in h e l l; do click_label "$LAB"; sleep 0.12; done
+click_button sugg0
+if wait_field "${TXT3}hello"; then pass "A accepting suggestion 0 completed 'hell' -> 'hello' in the app"; else fail "A suggestion accept failed: got \"$(field_get text)\" expected \"${TXT3}hello\""; fi
+grep -q '^KIBO suggest accept word="hello" chars=1 inserted=true' "$RT/kibo.log" && pass "A suggestion acceptance is logged (word=hello, 1 char inserted)" || fail "A no suggest accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
+# A dot ends the word: no suggestion can fire after it.
+click_label "."
+sleep 0.15
+TXT3=$(field_get text)
+click_button sugg0
+sleep 0.3
+if [ "$(field_get text)" = "$TXT3" ]; then pass "A empty suggestion slot injects nothing after the word ended"; else fail "A empty suggestion slot changed the field: \"$(field_get text)\""; fi
+
 echo "--- A: translation target picker, persistence and swap ---"
 TXT2=$(field_get text)
 click_button tr
@@ -538,6 +554,16 @@ if [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "1" ]; 
 else
   fail "B focus changed: active=$(field_get active) cycles=$(field_get focus_cycles)"
 fi
+
+echo "--- B: Arabic word suggestion ---"
+# A dot ends the current word (the fatha before it is a mark, not a break).
+click_label "."
+sleep 0.15
+for LAB in م ر ح; do click_label "$LAB"; sleep 0.15; done
+click_button sugg0
+EXP_SUG=$(python3 -c 'print("\u0644\u0627\u0634\u064e.\u0645\u0631\u062d\u0628\u0627", end="")')
+if wait_field "$EXP_SUG"; then pass "B accepting suggestion 0 completed 'مرح' -> 'مرحبا' in the app"; else fail "B Arabic suggestion failed: got \"$(field_get text)\" expected \"$EXP_SUG\""; fi
+grep -q '^KIBO suggest accept word="مرحبا" chars=2 inserted=true' "$RT/kibo.log" && pass "B Arabic suggestion acceptance is logged (word=مرحبا, 2 chars inserted)" || fail "B no Arabic suggest accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
 
 "$KIBO" quit > "$RT/quit_b.out" 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done

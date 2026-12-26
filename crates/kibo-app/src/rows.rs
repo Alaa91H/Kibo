@@ -91,6 +91,7 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
         let hide_tooltip = st.strings.hide_tooltip;
         st.hide_button.set_label(hide_label);
         st.hide_button.set_tooltip_text(Some(hide_tooltip));
+        crate::assist::refresh(&mut st);
     }
     schedule_geometry(state);
 }
@@ -150,6 +151,10 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
                         escape(&format!("{err:#}"))
                     )),
                 }
+                if result.is_ok() {
+                    st.tracker.on_text(text);
+                    crate::assist::refresh(&mut st);
+                }
                 let was_shift = st.shift_latched;
                 if was_shift {
                     st.shift_latched = false;
@@ -173,7 +178,14 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
             let mut st = state.borrow_mut();
             let name = key.name();
             match st.injector.tap_control(key) {
-                Ok(()) => st.emit(&format!("KIBO key control={name} injected=true")),
+                Ok(()) => {
+                    match key {
+                        ControlKey::Backspace => st.tracker.on_backspace(),
+                        _ => st.tracker.on_break(),
+                    }
+                    crate::assist::refresh(&mut st);
+                    st.emit(&format!("KIBO key control={name} injected=true"));
+                }
                 Err(err) => {
                     st.emit(&format!(
                         "KIBO key control={name} injected=false error=\"{}\"",
@@ -253,6 +265,15 @@ fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32) {
         if let Some(bounds) = button.compute_bounds(window) {
             extra.push(format!(
                 "KIBO button name={name} x={:.0} y={:.0}",
+                bounds.x() + bounds.width() / 2.0,
+                bounds.y() + bounds.height() / 2.0
+            ));
+        }
+    }
+    for (index, button) in st.suggest_buttons.iter().enumerate() {
+        if let Some(bounds) = button.compute_bounds(window) {
+            extra.push(format!(
+                "KIBO button name=sugg{index} x={:.0} y={:.0}",
                 bounds.x() + bounds.width() / 2.0,
                 bounds.y() + bounds.height() / 2.0
             ));

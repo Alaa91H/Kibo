@@ -11,6 +11,7 @@ use gtk4::{Application, ApplicationWindow, Button, Label};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use kibo_core::config::Config;
 use kibo_core::layout::{KeyboardLayout, LayoutId};
+use kibo_core::suggest::WordTracker;
 use kibo_platform::clipboard::{self, ClipboardBackend, ClipboardEvent};
 use kibo_platform::inject::{BackendKind, ControlKey, Injector};
 use kibo_platform::input_source::InputSource;
@@ -21,7 +22,7 @@ use crate::i18n::{Lang, Strings, strings};
 pub use crate::specs::Page;
 use crate::translator::{self, TranslatorEvent};
 pub use crate::window::{hide_window, is_shown, show_window};
-use crate::{rows, ui, window, x11};
+use crate::{assist, rows, ui, window, x11};
 
 /// How a key behaves when clicked.
 #[derive(Debug, Clone)]
@@ -59,6 +60,7 @@ pub struct KeyboardApp {
     pub translate_text: Label,
     pub translate_run: Button,
     pub translate_close: Button,
+    pub suggest_buttons: [Button; 3],
     pub lang_button: Button,
     pub hide_button: Button,
     pub status_label: Label,
@@ -90,6 +92,8 @@ pub struct KeyboardApp {
     pub translator_seq: u64,
     pub translator_tx: mpsc::Sender<TranslatorEvent>,
     pub translator_rx: Receiver<TranslatorEvent>,
+    pub tracker: WordTracker,
+    pub suggestions: Vec<String>,
     pub test_io: bool,
     pub tray_rx: Receiver<TrayCommand>,
 }
@@ -235,6 +239,7 @@ impl KeyboardApp {
             translate_text: shell.translate_text,
             translate_run: shell.translate_run,
             translate_close: shell.translate_close,
+            suggest_buttons: shell.suggest_buttons,
             lang_button: shell.lang_button,
             hide_button: shell.hide_button,
             status_label: shell.status_label,
@@ -266,6 +271,8 @@ impl KeyboardApp {
             translator_seq: 0,
             translator_tx,
             translator_rx,
+            tracker: WordTracker::new(),
+            suggestions: Vec::new(),
             test_io,
             tray_rx,
         }));
@@ -327,6 +334,7 @@ impl KeyboardApp {
             });
         }
         translator::wire(&state);
+        assist::wire(&state);
         window::attach_drag(&state);
 
         if kind == BackendKind::X11Xtest {
@@ -397,6 +405,8 @@ impl KeyboardApp {
             return false;
         }
         self.page = page;
+        // A page switch ends the word being tracked for suggestions.
+        self.tracker.on_break();
         if page != Page::Letters {
             self.shift_latched = false;
         }

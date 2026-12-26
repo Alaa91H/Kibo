@@ -3,19 +3,19 @@
 لوحة مفاتيح افتراضية ذكية ومترجم لسطح مكتب Linux، مكتوبة بـ Rust.
 المواصفات المتاحة في `PROMPT.md` (تنتهي عند VO-08؛ الأقسام 8–15 غير موجودة).
 
-**الحالة الحالية: المرحلة 1 — نواة المنتج (M1) + المرحلة 2أ — الصفحات والإيموجي وسجل الحافظة + المرحلة 2ب — مفاتيح التحكم (Tab/Delete/الأسهم الأفقية) + المرحلة 2ج — محرك الترجمة و`kibo translate` + المرحلة 2د — لوحة الترجمة داخل النافذة (خدمات مجانية عبر الإنترنت فقط، بلا محرك محلي).**
-توجد لوحة مفاتيح عاملة بحقن نص عربي/إنجليزي وتبديل لغة النظام على Sway (Wayland wlroots) وX11، مع صينية وأوامر CLI و`doctor`، بالإضافة إلى صفحة أرقام/رموز (`123`)، ومنتقي إيموجي مدمج (`😀`)، وسجل حافظة يُراقَب بلا تركيز (`📋`)، وصف تحكم في صفحة الحروف (`⇥` `←` `→` `⌦`)، ولوحة ترجمة داخل النافذة (`🌐`).
-الترجمة تعتمد على **خدمات مجانية عبر الإنترنت فقط** (لا محرك محلي بقرار المستخدم). الميزات الأخرى (مساعد الكتابة، الإدخال الصوتي، الأسهم العلوية/السفلية، الإعدادات) **غير منفَّذة بعد** — انظر `PROGRESS.md` و`docs/adr/ADR-0004-product-architecture-m1.md` و`docs/adr/ADR-0005-m2-pages-emoji-clipboard.md` و`docs/adr/ADR-0006-m2-control-keys.md` و`docs/adr/ADR-0007-m2-translation-cli.md` و`docs/adr/ADR-0008-m2-translation-panel-online-only.md`.
+**الحالة الحالية: المرحلة 1 — نواة المنتج (M1) + المرحلة 2أ — الصفحات والإيموجي وسجل الحافظة + المرحلة 2ب — مفاتيح التحكم (Tab/Delete/الأسهم الأفقية) + المرحلة 2ج — محرك الترجمة و`kibo translate` + المرحلة 2د — لوحة الترجمة داخل النافذة (خدمات مجانية عبر الإنترنت فقط، بلا محرك محلي) + المرحلة 3أ — شريط اقتراحات الكلمات المحلي (مساعد الكتابة).**
+توجد لوحة مفاتيح عاملة بحقن نص عربي/إنجليزي وتبديل لغة النظام على Sway (Wayland wlroots) وX11، مع صينية وأوامر CLI و`doctor`، بالإضافة إلى صفحة أرقام/رموز (`123`)، ومنتقي إيموجي مدمج (`😀`)، وسجل حافظة يُراقَب بلا تركيز (`📋`)، وصف تحكم في صفحة الحروف (`⇥` `←` `→` `⌦`)، ولوحة ترجمة داخل النافذة (`🌐`)، وشريط اقتراحات إكمال الكلمات (إنجليزي وعربي) من قائمة كلمات محلية مدمجة.
+الترجمة تعتمد على **خدمات مجانية عبر الإنترنت فقط** (لا محرك محلي بقرار المستخدم). الميزات الأخرى (التصحيح التلقائي والنحو والقاموس الشخصي، الإدخال الصوتي، الأسهم العلوية/السفلية، الإعدادات) **غير منفَّذة بعد** — انظر `PROGRESS.md` و`docs/adr/ADR-0004-product-architecture-m1.md` و`docs/adr/ADR-0005-m2-pages-emoji-clipboard.md` و`docs/adr/ADR-0006-m2-control-keys.md` و`docs/adr/ADR-0007-m2-translation-cli.md` و`docs/adr/ADR-0008-m2-translation-panel-online-only.md` و`docs/adr/ADR-0009-m3-word-suggestions.md`.
 
 ## البنية
 
 | المسار | المحتوى |
 |---|---|
-| `crates/kibo-core` | منطق نقي: `keys` (keysym → نص + تفكيك ربطات العربية)، `layout` (صفوف XKB)، `config` (JSON) |
+| `crates/kibo-core` | منطق نقي: `keys` (keysym → نص + تفكيك ربطات العربية)، `layout` (صفوف XKB)، `config` (JSON)، `suggest` (اقتراحات الكلمات المحلية) |
 | `crates/kibo-platform` | تكامل لينكس: حقن (`zwp_virtual_keyboard_v1` / XTest)، فحص القدرات، محوّلات مصدر الإدخال (Sway IPC / X11 XKB)، الصينية (ksni) |
-| `crates/kibo-app` | التنفيذي `kibo`: نافذة GTK4 + layer-shell/X11 hints، صفحات (حروف/123/إيموجي/حافظة)، Shift، زر اللغة، سحب، i18n ar/en |
+| `crates/kibo-app` | التنفيذي `kibo`: نافذة GTK4 + layer-shell/X11 hints، صفحات (حروف/123/إيموجي/حافظة/لغات)، Shift، زر اللغة، لوحة الترجمة، شريط الاقتراحات، سحب، i18n ar/en |
 | `spikes/` | نماذج المرحلة 0 (إثبات الجدوى) وأدلتها |
-| `docs/` | `platform-support.md`، ADR-0001..0008، `verification/` (سجلات التشغيل) |
+| `docs/` | `platform-support.md`، ADR-0001..0009، `verification/` (سجلات التشغيل) |
 
 ## البناء والتشغيل (Linux / WSL2 Ubuntu 24.04)
 
@@ -38,7 +38,7 @@ cargo build -p kibo-app
 |---|---|
 | `kibo` / `kibo show` | إظهار لوحة المفاتيح (المثيل الوحيد يُنشأ عند أول نداء) |
 | `kibo hide` / `kibo toggle` / `kibo quit` | إخفاء / تبديل / إنهاء المثيل العامل عبر D-Bus |
-| `kibo doctor [--json]` | فحص القدرات: كل ميزة `supported` / `partial` / `unsupported` مع السبب؛ `clipboard watch` و`emoji panel` صادقان حسب البيئة، والترجمة `partial` (خدمات إنترنت مجانية فقط بلا محرك محلي)، وغير المنفَّذ (مساعد الكتابة، الصوت) يُعلن `unsupported` بصراحة |
+| `kibo doctor [--json]` | فحص القدرات: كل ميزة `supported` / `partial` / `unsupported` مع السبب؛ `clipboard watch` و`emoji panel` صادقان حسب البيئة، والترجمة `partial` (خدمات إنترنت مجانية فقط بلا محرك محلي)، ومساعد الكتابة `partial` (اقتراحات كلمات محلية فقط بلا تصحيح/نحو)، والإدخال الصوتي غير المنفَّذ يُعلن `unsupported` بصراحة |
 | `kibo translate ...` | ترجمة نص عبر مزوّد خادم (LibreTranslate ذاتي الاستضافة أو MyMemory)؛ انظر «الترجمة (M2ج)» أدناه |
 | `kibo --test-io` | وضع الاختبارات: يطبع هندسة المفاتيح ويقرأ أوامر من stdin |
 
@@ -54,6 +54,10 @@ cargo build -p kibo-app
 ### مفاتيح التحكم (M2ب)
 
 صف رابع في صفحة الحروف فقط: `⇥` (Tab)، `←` (يسار)، `→` (يمين)، `⌦` (Delete أمامي). تُرسَل أحداث مفتاح حقيقية عبر نفس مسار `⌫`/`⏎` (Wayland vkbd keymap `us`، X11 XTest) فتعمل مع تركيز النافذة في التطبيق. الأسهم العلوية/السفلية وتكرار الضغط **غير منفَّذة بعد**.
+
+### مساعد الكتابة: اقتراحات الكلمات (M3أ)
+
+شريط بثلاث خانات ثابتة أعلى صفوف المفاتيح (داخل النافذة دائمًا، فارغ عند لا اقتراح حتى لا يتغير الارتفاع) يعرض إكمالات الكلمة التي تكتبها بمفاتيح Kibo، من قائمة كلمات مدمجة محلية (305 إنجليزية + 279 عربية) بلا شبكة ولا سجل ضغطات ولا قراءة لحقل التطبيق. مثال: `hel` → `helpful`، `hello`، `help`؛ `مرح` → `مرحبا`. النقر على اقتراح يكتب الأحرف الناقصة فقط عبر نفس مسار الحقن (بلا حافظة وبلا Enter). الكلمة تنتهي بالمسافة/الترقيم/مفاتيح التحكم أو تبديل الصفحة أو فتح لوحة الترجمة؛ الحركات العربية تُتجاهل في المطابقة. `keyboard.suggestions=false` يعطّل الشريط. لا تصحيح تلقائي ولا نحو ولا قاموس شخصي بعد.
 
 ### الترجمة (M2ج + M2د)
 
@@ -87,7 +91,8 @@ printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network
     "side_margin": 24,
     "bottom_margin": 24,
     "always_on_top": true,
-    "layout_override": null
+    "layout_override": null,
+    "suggestions": true
   },
   "translation": {
     "provider": "mymemory",
@@ -102,13 +107,14 @@ printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network
 - `side_margin` / `bottom_margin`: الموضع الابتدائي (على Wayland هامش layer-shell؛ على X11 موضع البداية).
 - `always_on_top`: يُطبَّق على X11 (`_NET_WM_STATE_ABOVE`)؛ على Wayland النافذة في الطبقة `top` دائمًا.
 - `layout_override`: اسم XKB مثبّت بدل تخطيط النظام (مثل `"ara"`).
+- `suggestions`: إظهار شريط اقتراحات الكلمات (الافتراضي `true`؛ `false` يعطّل الشريط).
 - `translation`: إعدادات الترجمة (CLI واللوحة) — `provider` (`mymemory` افتراضيًا أو `libretranslate`، و`null` للتعطيل) و`libretranslate_url` و`source` (`auto` أو رمز لغة) و`target` و`network_consent` (موافقة دائمة لمزوّدات الشبكة، الافتراضي `false`).
 
 ### الاختبارات التكاملية (WSL مع Sway/grim/xdotool/Xvfb/openbox)
 
 ```bash
-bash scripts/test-m1-sway.sh   # Sway headless: 110 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
-bash scripts/test-m1-x11.sh    # Xvfb+openbox: 87 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
+bash scripts/test-m1-sway.sh   # Sway headless: 115 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
+bash scripts/test-m1-x11.sh    # Xvfb+openbox: 89 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
 bash scripts/test-translate.sh # CLI الترجمة مع خادم وهمي محلي: 28 تأكيدًا، السجل docs/verification/translate/translate.log
 ```
 

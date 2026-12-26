@@ -26,6 +26,8 @@ pub struct KeyboardConfig {
     pub always_on_top: bool,
     /// Force an XKB layout name (for example `ara`) instead of the system layout.
     pub layout_override: Option<String>,
+    /// Show local word-completion suggestions above the keys (WA-01).
+    pub suggestions: bool,
 }
 
 /// Translation CLI settings (`kibo translate`).
@@ -65,6 +67,7 @@ impl Default for KeyboardConfig {
             bottom_margin: 24,
             always_on_top: true,
             layout_override: None,
+            suggestions: true,
         }
     }
 }
@@ -222,6 +225,9 @@ mod tests {
         assert_eq!(config.keyboard.side_margin, 24);
         assert_eq!(config.keyboard.bottom_margin, 24);
         assert!(config.keyboard.always_on_top);
+        assert!(config.keyboard.suggestions);
+        let off = Config::from_json(r#"{"keyboard":{"suggestions":false}}"#).expect("decode");
+        assert!(!off.keyboard.suggestions);
     }
 
     #[test]

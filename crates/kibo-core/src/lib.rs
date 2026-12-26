@@ -6,10 +6,12 @@
 //! * [`pages`]: static numbers/symbols and emoji pages.
 //! * [`history`]: clipboard history helpers.
 //! * [`translate`]: languages, local detection, text limits and the provider trait.
+//! * [`suggest`]: local word-completion suggestions (small built-in word list).
 
 pub mod config;
 pub mod history;
 pub mod keys;
 pub mod layout;
 pub mod pages;
+pub mod suggest;
 pub mod translate;

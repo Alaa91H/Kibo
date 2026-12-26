@@ -1,5 +1,5 @@
 === Kibo M1: X11 end-to-end (Xvfb + openbox, product binary kibo) ===
-date: 2026-12-26T15:03:21Z
+date: 2026-12-26T15:33:47Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 xvfb: 
 openbox: Openbox 3.6.1
@@ -17,12 +17,12 @@ PASS field app focused before keyboard starts
 kibo: KIBO ready backend=x11-xtest layout=us layout_name="English (US)" tray=unavailable input_source="X11 XKB" clipboard=x11-xfixes
 PASS ready: backend=x11-xtest, layout=us (English (US)), input_source=X11 XKB
 PASS ready: clipboard watcher active (clipboard=x11-xfixes)
-x11 line: KIBO x11 xid=6291460 x=244 y=428 size=792x348
-window geometry: x=244 y=428 w=792 h=348 (logged x=244 y=428 size=792x348)
+x11 line: KIBO x11 xid=6291460 x=244 y=380 size=792x396
+window geometry: x=244 y=380 w=792 h=396 (logged x=244 y=380 size=792x396)
 PASS window x matches placement log (244 ~ 244)
-PASS window y matches placement log (428 ~ 428)
-PASS window size matches geometry log (792x348)
-meta0: us|English (US)|0|792|348
+PASS window y matches placement log (380 ~ 380)
+PASS window size matches geometry log (792x396)
+meta0: us|English (US)|0|792|396
 PASS initial rows: layout=us name="English (US)" shift=0
 PASS us row1 col0 = a
 --- X11 hints ---
@@ -42,7 +42,7 @@ focus baseline after restore: active=True cycles=2 xfocus=4194308 expected=41943
 PASS 20 real pointer clicks typed 20x 'a' into the focused app
 PASS clicks did not take keyboard focus from the app (focus_cycles stayed 2, X focus on field)
 --- Shift latch -> A ---
-meta shift: us|English (US)|1|792|348
+meta shift: us|English (US)|1|792|396
 PASS Shift click latches shift (geometry shift=1)
 PASS row1 col0 label is A at shift level
 PASS shift resets after one shifted key
@@ -53,15 +53,15 @@ PASS Backspace sent as key event (control=backspace)
 PASS Enter was delivered as Return to the GTK app (Entry activate fired: 0 -> 1)
 PASS Enter sent as key event (control=enter)
 --- drag grip by (+40,-30) ---
-move log: KIBO moved mode=x11 x=284 y=396
-PASS grip drag moved the X11 window (KIBO moved mode=x11 x=284 y=396)
+move log: KIBO moved mode=x11 x=284 y=348
+PASS grip drag moved the X11 window (KIBO moved mode=x11 x=284 y=348)
 PASS dragged window x (+40) (284 ~ 284)
-PASS dragged window y (-30) (396 ~ 398)
+PASS dragged window y (-30) (348 ~ 350)
 PASS X focus stayed in the app through drag
 --- language button: XKB group -> Arabic ---
 switch log: KIBO layout switched name="Arabic" xkb=ara via="X11 XKB"
 PASS language button switched the XKB group via X11 (name=Arabic, xkb=ara)
-meta ara: ara|Arabic|0|792|348
+meta ara: ara|Arabic|0|792|396
 PASS rows rebuilt from the Arabic layout (layout=ara shift=0)
 PASS ara row0 col0 = ض
 PASS ara row1 col0 = ش
@@ -70,7 +70,7 @@ lam-alef at row=2 col=6
 PASS lam-alef key typed U+0644 U+0627 (not U+FEFB)
 PASS key log confirms codepoints=U+0644,U+0627
 --- Arabic Shift -> fatha ---
-ara shift row0 col0 label=◌َ meta=ara|Arabic|1|792|348
+ara shift row0 col0 label=◌َ meta=ara|Arabic|1|792|396
 PASS Arabic shift level shows fatha with dotted circle (◌َ)
 PASS shifted Arabic key typed fatha U+064E
 PASS key log confirms fatha codepoint U+064E
@@ -79,7 +79,7 @@ PASS focus stayed in the app through Arabic typing (focus_cycles=2, X focus on f
 map state after hide: IsUnMapped
 PASS remote 'kibo hide' unmapped the keyboard window
 PASS remote 'kibo show' mapped the keyboard window again (single instance)
-PASS hide/show kept the dragged window position (284,396) and size (792x348)
+PASS hide/show kept the dragged window position (284,348) and size (792x396)
 PASS after hide/show the app still has focus (restored automatically)
 PASS after hide/show a key click typed ض into the app
 PASS after hide/show clicks do not take focus (focus_cycles stayed 2)
@@ -100,6 +100,9 @@ PASS X11: picking French sets target=fr, saves it and returns to the key rows
 PASS X11: target fr is persisted in config.json without losing provider settings
 PASS X11: swapping with an empty buffer and auto source fails with a clear reason
 PASS X11: failed swap injected nothing into the app
+--- word suggestions (X11, Arabic layout) ---
+PASS X11: accepting suggestion 0 completed 'مرح' -> 'مرحبا' in the app
+PASS X11: Arabic suggestion acceptance is logged (word=مرحبا, 2 chars inserted)
 --- 123/symbols, emoji and clipboard pages ---
 PASS clipboard button opens the history page (page=clipboard)
 PASS clipboard watcher reported 'Xclip سلام' (chars=10 entries=1)
@@ -134,4 +137,4 @@ PASS remote 'kibo quit' terminated the running instance
 kibo log errors (stderr lines):
 libEGL warning: DRI3 error: Could not get DRI3 device
 libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering
-=== RESULT: PASS=87 FAIL=0 ===
+=== RESULT: PASS=89 FAIL=0 ===

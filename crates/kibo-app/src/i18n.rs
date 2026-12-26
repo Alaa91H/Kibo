@@ -56,6 +56,7 @@ pub struct Strings {
     pub translate_language_tooltip: &'static str,
     pub translate_swap_tooltip: &'static str,
     pub translate_swap_unavailable: &'static str,
+    pub suggestion_tooltip: &'static str,
 }
 
 pub fn strings(lang: Lang) -> Strings {
@@ -91,6 +92,7 @@ pub fn strings(lang: Lang) -> Strings {
             translate_language_tooltip: "اختيار لغة الهدف",
             translate_swap_tooltip: "تبديل اتجاه الترجمة",
             translate_swap_unavailable: "تعذر التبديل: اكتب نصًا أو اضبط المصدر أولًا",
+            suggestion_tooltip: "إكمال الكلمة (مساعد الكتابة المحلي)",
         },
         Lang::En => Strings {
             app_title: "Kibo",
@@ -123,6 +125,7 @@ pub fn strings(lang: Lang) -> Strings {
             translate_language_tooltip: "Choose the target language",
             translate_swap_tooltip: "Swap translation direction",
             translate_swap_unavailable: "Cannot swap: type text or set the source first",
+            suggestion_tooltip: "Complete the word (local writing aid)",
         },
     }
 }
@@ -158,6 +161,7 @@ mod tests {
             assert!(!s.translate_language_tooltip.is_empty());
             assert!(!s.translate_swap_tooltip.is_empty());
             assert!(!s.translate_swap_unavailable.is_empty());
+            assert!(!s.suggestion_tooltip.is_empty());
         }
     }
 }

@@ -83,6 +83,8 @@ fn set_open(state: &Rc<RefCell<KeyboardApp>>, open: bool) {
     {
         let mut st = state.borrow_mut();
         st.translator_open = open;
+        // Panel typing and inserted results are not part of the tracked word.
+        st.tracker.on_break();
         // Closing on the language page must not leave the picker behind.
         if !open && st.page == Page::Languages {
             st.set_page(Page::Letters);
@@ -342,6 +344,7 @@ fn finish(state: &Rc<RefCell<KeyboardApp>>, event: TranslatorEvent) {
                 Ok(()) => {
                     st.set_status("");
                     st.translator_text.clear();
+                    st.tracker.on_break();
                     st.emit(&format!(
                         "KIBO translate provider={} source={} target={} chars={chars} inserted=true",
                         outcome.provider, outcome.source.code, outcome.target.code
@@ -364,6 +367,7 @@ fn finish(state: &Rc<RefCell<KeyboardApp>>, event: TranslatorEvent) {
         Err(message) => report_error(&mut st, &message),
     }
     refresh(&mut st);
+    crate::assist::refresh(&mut st);
 }
 
 #[cfg(test)]
