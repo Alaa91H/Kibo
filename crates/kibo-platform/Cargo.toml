@@ -1,0 +1,22 @@
+[package]
+name = "kibo-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Kibo platform integration: key injection backends, capability probe, input source adapters and tray."
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+xkbcommon.workspace = true
+x11rb.workspace = true
+wayland-client.workspace = true
+wayland-backend.workspace = true
+wayland-scanner.workspace = true
+rustix.workspace = true
+swayipc.workspace = true
+zbus.workspace = true
+futures-executor.workspace = true
+ksni.workspace = true
