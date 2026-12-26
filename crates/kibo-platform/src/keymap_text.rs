@@ -130,4 +130,31 @@ mod tests {
         let text = layout_keymap_text("us", "").expect("us keymap");
         assert!(text.contains("xkb_keymap"));
     }
+
+    #[test]
+    fn us_layout_keymap_produces_control_keysyms() {
+        let text = layout_keymap_text("us", "").expect("us keymap");
+        let context = XkbContext::new(xkb::CONTEXT_NO_FLAGS);
+        let keymap = Keymap::new_from_string(
+            &context,
+            text,
+            xkb::KEYMAP_FORMAT_TEXT_V1,
+            xkb::KEYMAP_COMPILE_NO_FLAGS,
+        )
+        .expect("keymap parses");
+        let state = xkb::State::new(&keymap);
+        for (evdev, name) in [
+            (14u16, "BackSpace"),
+            (15, "Tab"),
+            (28, "Return"),
+            (105, "Left"),
+            (106, "Right"),
+            (111, "Delete"),
+        ] {
+            let code = xkb::Keycode::new(u32::from(evdev) + XKB_EVDEV_OFFSET);
+            let sym = state.key_get_one_sym(code);
+            let want = xkb::keysym_from_name(name, xkb::KEYSYM_NO_FLAGS);
+            assert_eq!(sym, want, "evdev {evdev} must produce keysym {name}");
+        }
+    }
 }

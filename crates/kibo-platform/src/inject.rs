@@ -27,15 +27,36 @@ impl BackendKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ControlKey {
     Backspace,
+    Tab,
     Enter,
+    Delete,
+    Left,
+    Right,
 }
 
 impl ControlKey {
-    /// Linux evdev key code (KEY_BACKSPACE = 14, KEY_ENTER = 28).
+    /// Linux evdev key code (Backspace 14, Tab 15, Enter 28, Left 105,
+    /// Right 106, Delete 111).
     pub fn evdev(self) -> u16 {
         match self {
             ControlKey::Backspace => 14,
+            ControlKey::Tab => 15,
             ControlKey::Enter => 28,
+            ControlKey::Left => 105,
+            ControlKey::Right => 106,
+            ControlKey::Delete => 111,
+        }
+    }
+
+    /// Name used in `KIBO key control=<name>` log lines and error messages.
+    pub fn name(self) -> &'static str {
+        match self {
+            ControlKey::Backspace => "backspace",
+            ControlKey::Tab => "tab",
+            ControlKey::Enter => "enter",
+            ControlKey::Delete => "delete",
+            ControlKey::Left => "left",
+            ControlKey::Right => "right",
         }
     }
 }
@@ -66,7 +87,8 @@ impl Injector {
         }
     }
 
-    /// Send a control key (Backspace, Enter) to the focused application.
+    /// Send a control key (Backspace, Tab, Enter, Delete, Left, Right) to the
+    /// focused application.
     pub fn tap_control(&mut self, key: ControlKey) -> Result<()> {
         match &mut self.inner {
             Inner::Wayland(vkbd) => vkbd.tap_layout_key(key.evdev(), Duration::from_millis(8)),
@@ -82,7 +104,21 @@ mod tests {
     #[test]
     fn control_key_evdev_codes() {
         assert_eq!(ControlKey::Backspace.evdev(), 14);
+        assert_eq!(ControlKey::Tab.evdev(), 15);
         assert_eq!(ControlKey::Enter.evdev(), 28);
+        assert_eq!(ControlKey::Left.evdev(), 105);
+        assert_eq!(ControlKey::Right.evdev(), 106);
+        assert_eq!(ControlKey::Delete.evdev(), 111);
+    }
+
+    #[test]
+    fn control_key_names() {
+        assert_eq!(ControlKey::Backspace.name(), "backspace");
+        assert_eq!(ControlKey::Tab.name(), "tab");
+        assert_eq!(ControlKey::Enter.name(), "enter");
+        assert_eq!(ControlKey::Delete.name(), "delete");
+        assert_eq!(ControlKey::Left.name(), "left");
+        assert_eq!(ControlKey::Right.name(), "right");
     }
 
     #[test]
