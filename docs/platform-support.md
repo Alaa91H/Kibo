@@ -126,10 +126,10 @@
 
 | الاختبار | البيئة | النتيجة | السجل |
 |---|---|---|---|
-| منتج M1 كامل (نوافذ، نقرات، حقن، Shift، Backspace/Enter، تبديل لغة النظام، لا، فتحة، سحب، hide/show/quit، doctor، translate) | Sway headless 1280×720 | PASS=44 FAIL=0 (مُتحقَّق (محاكاة)) | `docs/verification/wsl-sway/m1-sway.log` |
-| منتج M1 كامل (إرشادات X11، 20 نقرة، تركيز، تبديل XKB، لا، فتحة، سحب، hide/show/quit) | Xvfb 1280×800 + openbox | PASS=38 FAIL=0 (مُتحقَّق (محاكاة)) | `docs/verification/xvfb/m1-x11.log` |
+| منتج M1 كامل (نوافذ، نقرات، حقن، Shift، Backspace/Enter مع تحقق activations، تبديل لغة النظام، لا، فتحة، سحب، hide/show/quit، doctor، translate، تسجيل الصينية مع watcher وهمي) | Sway headless 1280×720 | PASS=47 FAIL=0 (مُتحقَّق (محاكاة)) | `docs/verification/wsl-sway/m1-sway.log` |
+| منتج M1 كامل (إرشادات X11، 20 نقرة، تركيز، استرجاع التركيز بعد أول map، تبديل XKB، لا، فتحة، سحب، hide/show مع الاحتفاظ بالموضع والتركيز، عدم سرقة التركيز بعد الإظهار، تخطيط واحد → لا تبديل وهمي) | Xvfb 1280×800 + openbox | PASS=46 FAIL=0 (مُتحقَّق (محاكاة)) | `docs/verification/xvfb/m1-x11.log` |
 
-- Sway: تبديل اللغة عبر زر الواجهة نجح قبل أول حقن نص (بعد الحقن يستبدل keymap جهاز kibo الافتراضي في headless؛ راجع القيود في ADR-0004). المرحلة العربية استخدمت مثيلًا جديدًا.
-- X11: عند أول map أخذت النافذة التركيز مرة واحدة (Openbox focusNew) ثم أُعيد تركيز الحقل؛ كل النقرات اللاحقة لم تسحب التركيز (`focus_cycles` ثابت).
-- الصينية: `tray=unavailable` في جلسة الاختبار بلا watcher (متوقع).
+- Sway: تبديل اللغة عبر زر الواجهة نجح قبل أول حقن نص (بعد الحقن يستبدل keymap جهاز kibo الافتراضي في headless؛ راجع القيود في ADR-0004). المرحلة العربية استخدمت مثيلًا جديدًا. المرحلة C سجّلت الصينية ضد `kibo-sni --mock-watcher` (`tray=registered`).
+- X11: عند أول map يعطي Openbox التركيز للنافذة لحظيًا ثم يعيد Kibo التركيز تلقائيًا للنافذة السابقة (`KIBO x11 focus_restored`). الإخفاء عبر ICCCM `WM_CHANGE_STATE` (iconify) لأن تغيير `WM_HINTS` على نافذة أُعيد ربطها يسبب انهيار Openbox 3.6.1؛ الإظهار يعيد النافذة للموضع المسحوب والتركيز دون سرقة تركيز عند النقر (`focus_cycles` ثابت).
+- `doctor`: الميزات غير المنفَّذة (الحافظة، الترجمة، الإيموجي، مساعد الكتابة، الإدخال الصوتي) تُعلن `unsupported` مع سبب صريح «not implemented in this build».
 - GNOME/KDE/Hyprland/عتاد حقيقي/شاشات لمس/Qt وChromium على Wayland/لوحة صينية حقيقية: ما زالت **غير مُتحقَّق**.

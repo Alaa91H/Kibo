@@ -38,7 +38,7 @@ cargo build -p kibo-app
 |---|---|
 | `kibo` / `kibo show` | إظهار لوحة المفاتيح (المثيل الوحيد يُنشأ عند أول نداء) |
 | `kibo hide` / `kibo toggle` / `kibo quit` | إخفاء / تبديل / إنهاء المثيل العامل عبر D-Bus |
-| `kibo doctor [--json]` | فحص القدرات: كل ميزة `supported` / `partial` / `unsupported` مع السبب |
+| `kibo doctor [--json]` | فحص القدرات: كل ميزة `supported` / `partial` / `unsupported` مع السبب؛ الميزات غير المنفَّذة في M1 (الحافظة، الترجمة، الإيموجي، مساعد الكتابة، الصوت) تُعلن `unsupported` بصراحة |
 | `kibo translate ...` | **غير مدعوم في M1**: رسالة صريحة ورمز خروج 2 |
 | `kibo --test-io` | وضع الاختبارات: يطبع هندسة المفاتيح ويقرأ أوامر من stdin |
 
@@ -57,19 +57,23 @@ cargo build -p kibo-app
 }
 ```
 
+- `side_margin` / `bottom_margin`: الموضع الابتدائي (على Wayland هامش layer-shell؛ على X11 موضع البداية).
+- `always_on_top`: يُطبَّق على X11 (`_NET_WM_STATE_ABOVE`)؛ على Wayland النافذة في الطبقة `top` دائمًا.
+- `layout_override`: اسم XKB مثبّت بدل تخطيط النظام (مثل `"ara"`).
+
 ### الاختبارات التكاملية (WSL مع Sway/grim/xdotool/Xvfb/openbox)
 
 ```bash
-bash scripts/test-m1-sway.sh   # Sway headless: 44 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
-bash scripts/test-m1-x11.sh    # Xvfb+openbox: 38 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
+bash scripts/test-m1-sway.sh   # Sway headless: 47 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
+bash scripts/test-m1-x11.sh    # Xvfb+openbox: 46 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
 ```
 
 ## الدعم حسب البيئة (M1)
 
 | البيئة | الحقن | النافذة بلا تركيز | تبديل اللغة | الصينية | الحالة |
 |---|---|---|---|---|---|
-| Sway / wlroots Wayland | `zwp_virtual_keyboard_v1` | layer-shell (top, keyboard_mode=none) | Sway IPC | StatusNotifierItem | **مُتحقَّق (محاكاة)** |
-| X11 | XTest | WM_HINTS.input=False + ABOVE + UTILITY | XKB groups | StatusNotifierItem | **مُتحقَّق (محاكاة)** |
+| Sway / wlroots Wayland | `zwp_virtual_keyboard_v1` | layer-shell (top, keyboard_mode=none) | Sway IPC | StatusNotifierItem (اختُبر مع watcher وهمي) | **مُتحقَّق (محاكاة)** |
+| X11 | XTest | WM_HINTS.input=False + ABOVE + UTILITY؛ أول map يستعيد التركيز تلقائيًا؛ الإخفاء عبر ICCCM iconify | XKB groups | StatusNotifierItem (اختُبر مع watcher وهمي) | **مُتحقَّق (محاكاة)** |
 | GNOME Wayland | غير منفَّذ (يلزم RemoteDesktop portal) | — | — | — | **partial** |
 | KDE Wayland / Hyprland | غير منفَّذ | — | — | — | غير مُتحقَّق |
 

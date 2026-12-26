@@ -45,10 +45,10 @@ crates/kibo-app       التطبيق: تنفيذي `kibo` (GTK4)، i18n، x11 hi
 
 ## 5. الاختبارات
 
-- اختبارات وحدة: kibo-core (صفوف ara/us، ربطات، تشكيل، أسماء تخطيطات، إعداد)، kibo-platform (keymap نصي، اختيار backend، أيقونة الصينية، ثوابت أزرار التحكم)، kibo-app (i18n، رموز الأوامر).
-- وضع خفي `--test-io`: يطبع `KIBO keys_begin ... key_geom ... button ... keys_end` (إحداثيات نسبية للنافذة عبر `compute_bounds`) ويقبل أوامر stdin (`quit`, `hide`, `show`, `toggle`, `switch-layout`, `press r c`).
-- `scripts/test-m1-sway.sh` (Sway headless 1280×720 + مؤشر وهمي + grim + field_gtk): 44 تأكيدًا.
-- `scripts/test-m1-x11.sh` (Xvfb 1280×800 + openbox + xdotool + field_gtk): 38 تأكيدًا.
+- اختبارات وحدة: kibo-core 13 (صفوف ara/us، ربطات، تشكيل، أسماء تخطيطات، إعداد)، kibo-platform 10 (keymap نصي، اختيار backend، صدق `doctor`، أيقونة الصينية، ثوابت أزرار التحكم)، kibo-app 2 (i18n، رموز الأوامر).
+- وضع خفي `--test-io`: يطبع `KIBO keys_begin ... key_geom ... button ... keys_end` (إحداثيات نسبية للنافذة عبر `compute_bounds`) ويقبل أوامر stdin (`quit`, `hide`, `show`, `toggle`).
+- `scripts/test-m1-sway.sh` (Sway headless 1280×720 + مؤشر وهمي + grim + field_gtk): 47 تأكيدًا.
+- `scripts/test-m1-x11.sh` (Xvfb 1280×800 + openbox + xdotool + field_gtk): 46 تأكيدًا.
 
 ## 6. نطاق M1 (منجَز) وغير المنفَّذ
 
@@ -67,7 +67,19 @@ crates/kibo-app       التطبيق: تنفيذي `kibo` (GTK4)، i18n، x11 hi
 
 ## 7. قيود معروفة
 
-- X11: عند أول map قد يعطي Openbox (`focusNew=yes`) التركيز للنافذة مرة واحدة قبل تطبيق الإرشادات؛ النقرات اللاحقة لا تسحب التركيز. الحل المقترح لاحقًا: إعادة التركيز للنافذة السابقة.
+- X11: عند أول map يعطي Openbox (`focusNew=yes`) التركيز للنافذة لحظيًا، ثم يستعيد Kibo التركيز للنافذة السابقة تلقائيًا (`_NET_ACTIVE_WINDOW` بعد 120ms، مع إعادة تطبيق الإرشادات بعد 300ms). النقرات اللاحقة لا تسحب التركيز.
+- X11 + Openbox 3.6.1: تغيير `WM_HINTS` على نافذة أُعيد ربطها بعد unmap يسبب SIGSEGV في Openbox. لذلك الإخفاء على X11 يستخدم ICCCM `WM_CHANGE_STATE` (iconify) والإظهار `XMapWindow`، ولا يُغيَّر `WM_HINTS` عند إعادة الـ map؛ الموضع المسحوب (`x11_pos`) يُحفظ. يعتمد هذا على دعم مدير النوافذ لـ `WM_CHANGE_STATE` (مُتحقَّق على Openbox فقط).
 - Sway: بعد حقن نص يستبدل keymap جهاز kibo الافتراضي؛ على سطح مكتب حقيقي يستهدف المحوّل اللوحة الفعلية، أما في بيئة بلا لوحة حقيقية (headless) فيلزم جهاز بلا حقن سابق لتبديل التخطيط.
 - GNOME/KDE/Hyprland/عتاد حقيقي/شاشات لمس/لوحة صينية حقيقية/Qt وChromium على Wayland: غير مُتحقَّق.
 - `PROMPT.md` §§8–15 غير متوفرة؛ قد تتطلب تعديلات على المعمارية عند وصولها.
+- الصينية: تسجيل المنتج اختُبر مع `StatusNotifierWatcher` وهمي فقط.
+
+## 8. ملحق: تصحيحات بعد مراجعة M1
+
+- **صدق `doctor`**: الحافظة، الترجمة، الإيموجي، مساعد الكتابة، والإدخال الصوتي تُعلن `unsupported` بسبب «not implemented in this build» (لا ادعاء دعم).
+- **زر اللغة مع تخطيط واحد**: `next_layout()` يعيد (قبل، بعد)؛ إذا تساويا فلا تبديل وهمي: شريط الحالة يعرض رسالة «تخطيط واحد» ويُطبع `KIBO layout switch_failed error="single layout"`.
+- **X11 — استعادة التركيز**: `show_window`/`create` يحفظان النافذة النشطة (`_NET_ACTIVE_WINDOW`)، وبعد أول map يُرسل `activate_window` (`KIBO x11 focus_restored window=...`).
+- **X11 — hide/show**: iconify عبر `WM_CHANGE_STATE` بدل unmap من GTK؛ عند إعادة الظهور تُحفظ الإحداثيات والحجم والتركيز، والنقر على مفتاح بعد الإظهار يكتب في التطبيق ولا يسحب التركيز (اختبار `focus_cycles`).
+- **X11 — `always_on_top`**: يُترجم إلى `_NET_WM_STATE_ABOVE` عند وجوده في الإعداد.
+- **إزالة كود ميت**: `Config::save`، `layout::ROWS`، `Injector::kind`، `AdapterKind::kind`.
+- **اختبارات إضافية**: `activations` في `field_gtk.py` يثبت تسليم Enter؛ المرحلة C في Sway تتحقق من تسجيل الصينية مع watcher وهمي؛ `doctor_does_not_claim_unimplemented_features` اختبار وحدة.
