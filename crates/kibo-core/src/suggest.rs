@@ -98,7 +98,7 @@ pub const MIN_PREFIX_CHARS: usize = 2;
 
 /// Arabic diacritics (harakat), Quranic marks and tatweel are part of the
 /// word visually but are not letters for matching: they are ignored.
-fn is_arabic_mark(ch: char) -> bool {
+pub(crate) fn is_arabic_mark(ch: char) -> bool {
     matches!(
         ch as u32,
         0x0640 | 0x064B..=0x065F | 0x0670 | 0x06D6..=0x06ED
@@ -116,6 +116,14 @@ fn is_word_char(ch: char) -> bool {
 /// scripts, a prefix shorter than [`MIN_PREFIX_CHARS`], or a prefix equal to a
 /// word yield no suggestions.
 pub fn suggestions_for(prefix: &str, max: usize) -> Vec<String> {
+    suggestions_with(prefix, max, &[])
+}
+
+/// Like [`suggestions_for`], but also considers personal dictionary words
+/// (`extra`, normalized by `kibo_core::dictionary`) under the same matching
+/// and ordering rules. Duplicates between the built-in lists and the personal
+/// dictionary are returned once.
+pub fn suggestions_with(prefix: &str, max: usize, extra: &[String]) -> Vec<String> {
     let prefix = prefix.trim();
     let count = prefix.chars().count();
     if max == 0 || count < MIN_PREFIX_CHARS {
@@ -133,12 +141,18 @@ pub fn suggestions_for(prefix: &str, max: usize) -> Vec<String> {
         .filter(|word| word.starts_with(&wanted) && word.chars().count() > count)
         .map(|word| (*word).to_string())
         .collect();
+    for word in extra {
+        if word.chars().count() > count && word.starts_with(&wanted) {
+            out.push(word.clone());
+        }
+    }
     out.sort_by(|a, b| {
         b.chars()
             .count()
             .cmp(&a.chars().count())
             .then_with(|| a.cmp(b))
     });
+    out.dedup();
     out.truncate(max);
     out
 }
@@ -250,6 +264,12 @@ impl WordTracker {
     pub fn suggestions(&self, max: usize) -> Vec<String> {
         suggestions_for(&self.word, max)
     }
+
+    /// Up to `max` suggestions for the current word, including personal
+    /// dictionary words.
+    pub fn suggestions_with(&self, max: usize, extra: &[String]) -> Vec<String> {
+        suggestions_with(&self.word, max, extra)
+    }
 }
 
 #[cfg(test)]
@@ -276,6 +296,25 @@ mod tests {
         let got = suggestions_for("th", 3);
         assert_eq!(got, vec!["through", "thanks", "thank"]);
         assert!(got.iter().all(|word| word.starts_with("th")));
+    }
+
+    #[test]
+    fn personal_words_are_merged_with_builtin_words() {
+        let extra = vec![
+            "kibology".to_string(),
+            "hello".to_string(),
+            "مرحبا".to_string(),
+        ];
+        assert_eq!(suggestions_with("kib", 3, &extra), vec!["kibology"]);
+        // A duplicate personal word appears once, in sorted position.
+        assert_eq!(
+            suggestions_with("hel", 3, &extra),
+            vec!["helpful", "hello", "help"]
+        );
+        assert_eq!(suggestions_with("مرح", 3, &extra), vec!["مرحبا"]);
+        // Exact prefix words are not suggested, and other scripts are ignored.
+        assert!(suggestions_with("kibology", 3, &extra).is_empty());
+        assert!(suggestions_with("пр", 3, &["привет".to_string()]).is_empty());
     }
 
     #[test]

@@ -3,6 +3,7 @@
 mod app;
 mod assist;
 mod clipboard;
+mod dictionary_cli;
 mod i18n;
 mod rows;
 mod specs;
@@ -80,6 +81,11 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Manage the local personal dictionary used by word suggestions
+    Dictionary {
+        #[command(subcommand)]
+        action: dictionary_cli::DictionaryCommand,
+    },
 }
 
 type Runtime = Rc<RefCell<Option<Rc<RefCell<KeyboardApp>>>>>;
@@ -105,6 +111,7 @@ fn main() -> ExitCode {
             allow_network,
             json,
         }),
+        Some(Command::Dictionary { action }) => dictionary_cli::run(action),
         Some(Command::Show) | None => launch("show", cli.test_io),
         Some(Command::Hide) => launch("hide", cli.test_io),
         Some(Command::Toggle) => launch("toggle", cli.test_io),

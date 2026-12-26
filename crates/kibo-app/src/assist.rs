@@ -33,7 +33,10 @@ pub(crate) fn wire(state: &Rc<RefCell<KeyboardApp>>) {
 pub(crate) fn refresh(st: &mut KeyboardApp) {
     let suggestions: Vec<String> =
         if st.config.keyboard.suggestions && !st.translator_open && st.page == Page::Letters {
-            st.tracker.suggestions(MAX_SUGGESTIONS)
+            // Re-read the personal dictionary so `kibo dictionary` changes apply
+            // to the next keystroke without restarting the app.
+            let personal = kibo_core::dictionary::load_words();
+            st.tracker.suggestions_with(MAX_SUGGESTIONS, &personal)
         } else {
             Vec::new()
         };

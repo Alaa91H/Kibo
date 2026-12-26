@@ -7,8 +7,10 @@
 //! * [`history`]: clipboard history helpers.
 //! * [`translate`]: languages, local detection, text limits and the provider trait.
 //! * [`suggest`]: local word-completion suggestions (small built-in word list).
+//! * [`dictionary`]: personal dictionary for the suggestion bar (WA-08).
 
 pub mod config;
+pub mod dictionary;
 pub mod history;
 pub mod keys;
 pub mod layout;

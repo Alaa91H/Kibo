@@ -1,0 +1,305 @@
+//! Local personal dictionary for the word-suggestion bar (WA-08).
+//!
+//! Words are stored one per line in `$XDG_DATA_HOME/kibo/dictionary.txt`.
+//! Only explicit user actions change the file (`kibo dictionary ...`).
+//! Input is validated before saving, Latin words are stored lowercase and
+//! Arabic diacritics and tatweel are removed so completion matching stays
+//! consistent with the word tracker.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result, bail};
+
+use crate::suggest::{MAX_WORD_CHARS, is_arabic_mark};
+use crate::translate::{is_arabic_letter, is_latin_letter};
+
+/// Shortest word accepted by the personal dictionary.
+pub const MIN_WORD_CHARS: usize = 2;
+/// Upper limit on stored words.
+pub const MAX_WORDS: usize = 5000;
+
+/// Normalize and validate one dictionary word: trim, drop Arabic diacritics
+/// and tatweel, lowercase Latin letters. Only Arabic or Latin letters plus
+/// ASCII digits, apostrophe and hyphen are accepted, and the word must contain
+/// at least one letter.
+pub fn normalize_word(input: &str) -> Result<String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        bail!("word is empty");
+    }
+    let mut out = String::new();
+    for ch in trimmed.chars() {
+        if is_arabic_mark(ch) {
+            continue;
+        }
+        if is_latin_letter(ch) {
+            out.extend(ch.to_lowercase());
+        } else if is_arabic_letter(ch) || ch.is_ascii_digit() || ch == '\'' || ch == '-' {
+            out.push(ch);
+        } else {
+            bail!("word '{trimmed}' contains unsupported character '{ch}'");
+        }
+    }
+    let count = out.chars().count();
+    if count < MIN_WORD_CHARS {
+        bail!("word '{trimmed}' is too short (minimum {MIN_WORD_CHARS} characters)");
+    }
+    if count > MAX_WORD_CHARS {
+        bail!("word '{trimmed}' is too long (maximum {MAX_WORD_CHARS} characters)");
+    }
+    if !out.chars().any(|ch| ch.is_alphabetic()) {
+        bail!("word '{trimmed}' has no letters");
+    }
+    Ok(out)
+}
+
+/// `$XDG_DATA_HOME/kibo/dictionary.txt`, falling back to
+/// `$HOME/.local/share/kibo/dictionary.txt`.
+pub fn dictionary_path() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|value| !value.is_empty())
+                .map(|home| PathBuf::from(home).join(".local").join("share"))
+        })?;
+    Some(base.join("kibo").join("dictionary.txt"))
+}
+
+/// Sorted, unique list of normalized personal words.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Dictionary {
+    words: Vec<String>,
+}
+
+impl Dictionary {
+    /// Build from arbitrary words; invalid words are an error.
+    pub fn from_words<I>(words: I) -> Result<Self>
+    where
+        I: IntoIterator<Item = String>,
+    {
+        let mut set = BTreeSet::new();
+        for word in words {
+            set.insert(normalize_word(&word)?);
+            if set.len() > MAX_WORDS {
+                bail!("dictionary is limited to {MAX_WORDS} words");
+            }
+        }
+        Ok(Self {
+            words: set.into_iter().collect(),
+        })
+    }
+
+    /// Parse a dictionary file: one word per line, blank lines and lines
+    /// starting with `#` are ignored. Any invalid line rejects the whole file.
+    pub fn from_text(text: &str) -> Result<Self> {
+        let mut set = BTreeSet::new();
+        for (index, line) in text.lines().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            let word = normalize_word(trimmed).with_context(|| format!("line {}", index + 1))?;
+            set.insert(word);
+            if set.len() > MAX_WORDS {
+                bail!("dictionary is limited to {MAX_WORDS} words");
+            }
+        }
+        Ok(Self {
+            words: set.into_iter().collect(),
+        })
+    }
+
+    /// Load from disk; a missing file is an empty dictionary.
+    pub fn load(path: &Path) -> Result<Self> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => Self::from_text(&text).with_context(|| format!("parse {}", path.display())),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(err) => Err(err).with_context(|| format!("read {}", path.display())),
+        }
+    }
+
+    /// Save atomically (temporary file then rename). On Unix the file is
+    /// restricted to the owner.
+    pub fn save(&self, path: &Path) -> Result<()> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("create dictionary directory {}", parent.display()))?;
+        }
+        let mut text = self.to_text();
+        if text.is_empty() {
+            text = String::new();
+        }
+        let tmp = path.with_extension("txt.tmp");
+        std::fs::write(&tmp, text).with_context(|| format!("write {}", tmp.display()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        }
+        if let Err(err) = std::fs::rename(&tmp, path) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(err).with_context(|| format!("replace {}", path.display()));
+        }
+        Ok(())
+    }
+
+    /// Serialized form: sorted words, one per line (empty when no words).
+    pub fn to_text(&self) -> String {
+        if self.words.is_empty() {
+            String::new()
+        } else {
+            let mut text = self.words.join("\n");
+            text.push('\n');
+            text
+        }
+    }
+
+    pub fn words(&self) -> &[String] {
+        &self.words
+    }
+
+    pub fn len(&self) -> usize {
+        self.words.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.words.is_empty()
+    }
+
+    /// Add one word. Returns the normalized word and whether it was new.
+    pub fn add(&mut self, input: &str) -> Result<(String, bool)> {
+        let word = normalize_word(input)?;
+        match self.words.binary_search(&word) {
+            Ok(_) => Ok((word, false)),
+            Err(index) => {
+                if self.words.len() >= MAX_WORDS {
+                    bail!("dictionary is limited to {MAX_WORDS} words");
+                }
+                self.words.insert(index, word.clone());
+                Ok((word, true))
+            }
+        }
+    }
+
+    /// Remove one word. Returns the normalized word and whether it existed.
+    pub fn remove(&mut self, input: &str) -> Result<(String, bool)> {
+        let word = normalize_word(input)?;
+        match self.words.binary_search(&word) {
+            Ok(index) => {
+                self.words.remove(index);
+                Ok((word, true))
+            }
+            Err(_) => Ok((word, false)),
+        }
+    }
+
+    /// Merge words from `text`. All lines are validated before anything is
+    /// added; returns the number of new words.
+    pub fn import(&mut self, text: &str) -> Result<usize> {
+        let incoming = Self::from_text(text)?;
+        let mut added = 0;
+        for word in incoming.words {
+            if let Err(index) = self.words.binary_search(&word) {
+                if self.words.len() >= MAX_WORDS {
+                    bail!("dictionary is limited to {MAX_WORDS} words");
+                }
+                self.words.insert(index, word);
+                added += 1;
+            }
+        }
+        Ok(added)
+    }
+
+    /// Remove all words; returns how many were removed.
+    pub fn clear(&mut self) -> usize {
+        let count = self.words.len();
+        self.words.clear();
+        count
+    }
+}
+
+/// Load the personal dictionary words for suggestions; a missing or unreadable
+/// file yields no words.
+pub fn load_words() -> Vec<String> {
+    let Some(path) = dictionary_path() else {
+        return Vec::new();
+    };
+    Dictionary::load(&path)
+        .map(|dict| dict.words)
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalize_accepts_latin_arabic_digits_and_normalizes() {
+        assert_eq!(normalize_word("  Kibology ").unwrap(), "kibology");
+        assert_eq!(normalize_word("O'Brien-2").unwrap(), "o'brien-2");
+        assert_eq!(normalize_word("مَرحبا").unwrap(), "مرحبا");
+        assert_eq!(normalize_word("مــرحبا").unwrap(), "مرحبا");
+        assert!(normalize_word("k").is_err());
+        assert!(normalize_word("two words").is_err());
+        assert!(normalize_word("😀").is_err());
+        assert!(normalize_word("Привет").is_err());
+        assert!(normalize_word("--").is_err());
+        assert!(normalize_word("").is_err());
+    }
+
+    #[test]
+    fn add_remove_and_clear() {
+        let mut dict = Dictionary::default();
+        assert_eq!(dict.add("Kibology").unwrap(), ("kibology".into(), true));
+        assert_eq!(dict.add("kibology").unwrap(), ("kibology".into(), false));
+        assert_eq!(dict.add("مرحبا").unwrap(), ("مرحبا".into(), true));
+        assert_eq!(dict.words(), ["kibology", "مرحبا"]);
+        assert_eq!(dict.remove("KIBOLOGY").unwrap(), ("kibology".into(), true));
+        assert_eq!(dict.remove("missing").unwrap(), ("missing".into(), false));
+        assert_eq!(dict.clear(), 1);
+        assert!(dict.is_empty());
+    }
+
+    #[test]
+    fn text_roundtrip_and_import_validation() {
+        let dict = Dictionary::from_text("# comment\nKibology\n\nمرحبا\nkibology\n").unwrap();
+        assert_eq!(dict.words(), ["kibology", "مرحبا"]);
+        assert_eq!(dict.to_text(), "kibology\nمرحبا\n");
+        let reparsed = Dictionary::from_text(&dict.to_text()).unwrap();
+        assert_eq!(reparsed, dict);
+        assert!(Dictionary::from_text("okword\nbad word\n").is_err());
+
+        let mut target = Dictionary::default();
+        target.add("alpha").unwrap();
+        let added = target.import("beta\nalpha\ngamma\n").unwrap();
+        assert_eq!(added, 2);
+        assert_eq!(target.words(), ["alpha", "beta", "gamma"]);
+        // A bad import changes nothing.
+        assert!(target.import("delta\nno good\n").is_err());
+        assert_eq!(target.words(), ["alpha", "beta", "gamma"]);
+    }
+
+    #[test]
+    fn save_and_load_roundtrip_and_missing_file() {
+        let dir = std::env::temp_dir().join(format!("kibo-dict-test-{}", std::process::id()));
+        let path = dir.join("dictionary.txt");
+        let _ = std::fs::remove_file(&path);
+        assert!(Dictionary::load(&path).unwrap().is_empty());
+        let mut dict = Dictionary::default();
+        dict.add("Kibology").unwrap();
+        dict.add("مرحبا").unwrap();
+        dict.save(&path).unwrap();
+        let loaded = Dictionary::load(&path).unwrap();
+        assert_eq!(loaded, dict);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
