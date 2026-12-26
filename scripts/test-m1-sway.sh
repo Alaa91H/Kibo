@@ -417,6 +417,8 @@ take_bbox "$RT/shot_d_initial.png" "D initial"
 click_button mode
 N=$(wait_keys "$N") || fail "D no geometry block after 123 button"; sync_origin
 if [ "$(geom page)" = "symbols" ]; then pass "D mode button opens the numbers/symbols page (page=symbols)"; else fail "D page after mode click: $(geom page)"; fi
+BS_COUNT=$(awk '/KIBO keys_begin/{b=""} {b=b"\n"$0} END{print b}' "$RT/kibo.log" | grep -c 'label="⌫"')
+if [ "$BS_COUNT" = "1" ]; then pass "D symbols page has exactly one Backspace key (row 2)"; else fail "D symbols page Backspace count=$BS_COUNT"; fi
 S7=$(geom find "7") || fail "D key '7' not on symbols page"
 click_key "$(echo "$S7" | cut -d'|' -f1)" "$(echo "$S7" | cut -d'|' -f2)"
 if wait_field "7"; then pass "D symbols page: clicking '7' typed 7"; else fail "D symbols page typing failed: got \"$(field_get text)\""; fi
@@ -463,6 +465,21 @@ if [ "$R_FIRST" = "0" ] && [ "$R_OLD" = "1" ]; then pass "D history is newest-fi
 SEC=$(geom find "second")
 click_key "$(echo "$SEC" | cut -d'|' -f1)" "$(echo "$SEC" | cut -d'|' -f2)"
 if wait_field "😀❤clip نصsecond"; then pass "D clicking the newest entry typed 'second'"; else fail "D newest entry paste failed: got \"$(field_get text)\""; fi
+
+# =====================================================================
+echo "--- D: multi-line clipboard text and size limits ---"
+ACT0=$(field_get activations); [ -n "$ACT0" ] || ACT0=0
+printf 'line1\nline2' | wl-copy 2>>"$RT/wl-copy.err" || fail "D wl-copy multi-line failed"
+ML=0
+for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=11 entries=3' "$RT/kibo.log" && { ML=1; break; }; sleep 0.1; done
+[ "$ML" = "1" ] && pass "D multi-line copy stored in history (chars=11 entries=3)" || fail "D multi-line copy not reported: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
+N=$(wait_keys "$N") || fail "D no geometry block after multi-line entry"; sync_origin
+MLG=$(geom find "line1 line2") || fail "D multi-line entry label not summarized to one line: $(geom key 0 0)"
+click_key "$(echo "$MLG" | cut -d'|' -f1)" "$(echo "$MLG" | cut -d'|' -f2)"
+if wait_field "😀❤clip نصsecondline1line2"; then pass "D multi-line entry typed both lines (line1, Enter, line2)"; else fail "D multi-line typing failed: got \"$(field_get text)\""; fi
+ACT1=0
+for _ in $(seq 1 40); do ACT=$(field_get activations); [ "${ACT:-0}" -gt "$ACT0" ] && { ACT1=1; break; }; sleep 0.1; done
+[ "$ACT1" = "1" ] && pass "D multi-line entry sent Enter between the lines (activations $ACT0 -> $ACT)" || fail "D no Enter activation for multi-line entry (stayed $ACT0)"
 if [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "1" ]; then
   pass "D focus stayed in the app through pages, emoji and clipboard clicks (focus_cycles=1)"
 else
@@ -471,6 +488,13 @@ fi
 click_button clip
 N=$(wait_keys "$N") || fail "D no geometry block after leaving the clipboard page"; sync_origin
 if [ "$(geom page)" = "letters" ]; then pass "D clipboard button again returns to the letters page"; else fail "D page after second clip click: $(geom page)"; fi
+# Oversized text is checked on the letters page: the error is still logged, and
+# the status line does not change the window height while clicking.
+BIG=$(python3 -c 'print("x"*2500, end="")')
+printf '%s' "$BIG" | wl-copy 2>>"$RT/wl-copy.err" || fail "D wl-copy big text failed"
+BIG_ERR=0
+for _ in $(seq 1 60); do grep -q '^KIBO clipboard error=.*too large.*2500' "$RT/kibo.log" && { BIG_ERR=1; break; }; sleep 0.1; done
+[ "$BIG_ERR" = "1" ] && pass "D oversized clipboard text (2500 chars) refused with an honest error (limit 2000)" || fail "D no too-large error: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
 
 "$KIBO" quit > "$RT/quit_d.out" 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done

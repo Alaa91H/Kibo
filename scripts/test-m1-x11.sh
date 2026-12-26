@@ -367,6 +367,30 @@ before_text=$(field_get text)
 click_key "$(echo "$CL" | cut -d'|' -f1)" "$(echo "$CL" | cut -d'|' -f2)"
 EXP_P=$(python3 -c 'import sys; print(sys.argv[1] + sys.argv[2], end="")' "$before_text" "Xclip سلام")
 if wait_field "$EXP_P"; then pass "clicking the clipboard entry typed 'Xclip سلام' into the app"; else fail "clipboard entry paste failed: got \"$(field_get text)\""; fi
+echo "--- clipboard errors (oversized, INCR) and recovery ---"
+BIG=$(python3 -c 'print("y"*2500, end="")')
+printf '%s' "$BIG" | xclip -selection clipboard -loops 5 2>>"$RT/xclip.err" || fail "xclip big text failed"
+BIG_ERR=0
+for _ in $(seq 1 80); do grep -q '^KIBO clipboard error=.*too large.*2500' "$RT/kibo.log" && { BIG_ERR=1; break; }; sleep 0.1; done
+[ "$BIG_ERR" = "1" ] && pass "oversized clipboard text (2500 chars) refused with an honest error (limit 2000)" || fail "no too-large error: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
+python3 -c 'print("z"*1200000, end="")' | xclip -selection clipboard -loops 3 2>>"$RT/xclip.err" || fail "xclip 1.2 MB text failed"
+INCR_OK=0
+for _ in $(seq 1 80); do grep -q '^KIBO clipboard error=.*INCR' "$RT/kibo.log" && { INCR_OK=1; break; }; sleep 0.1; done
+[ "$INCR_OK" = "1" ] && pass "large clipboard transfer (1.2 MB, INCR) refused with an explicit INCR error" || fail "no INCR error logged: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -3)"
+printf 'line1\nline2' | xclip -selection clipboard -loops 5 2>>"$RT/xclip.err" || fail "xclip multi-line failed"
+ML=0
+for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=11 entries=2' "$RT/kibo.log" && { ML=1; break; }; sleep 0.1; done
+[ "$ML" = "1" ] && pass "watcher recovered after the errors: multi-line copy stored (entries=2)" || fail "multi-line copy not reported: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -3)"
+N=$(wait_keys "$N") || fail "no geometry block after multi-line entry"
+MLG=$(geom find "line1 line2") || fail "multi-line entry not in geometry"
+ACT0=$(field_get activations); [ -n "$ACT0" ] || ACT0=0
+click_key "$(echo "$MLG" | cut -d'|' -f1)" "$(echo "$MLG" | cut -d'|' -f2)"
+EXP_ML=$(python3 -c 'import sys; print(sys.argv[1] + "line1line2", end="")' "$EXP_P")
+if wait_field "$EXP_ML"; then pass "multi-line entry typed both lines (line1, Enter, line2)"; else fail "multi-line typing failed: got \"$(field_get text)\""; fi
+ACT1=0
+for _ in $(seq 1 40); do ACT=$(field_get activations); [ "${ACT:-0}" -gt "$ACT0" ] && { ACT1=1; break; }; sleep 0.1; done
+[ "$ACT1" = "1" ] && pass "multi-line entry sent Enter between the lines (activations $ACT0 -> $ACT)" || fail "no Enter activation for multi-line entry (stayed $ACT0)"
+EXP_P="$EXP_ML"
 click_button clip
 N=$(wait_keys "$N") || fail "no geometry block after leaving clipboard page"
 click_button emoji
@@ -381,6 +405,8 @@ N=$(wait_keys "$N") || fail "no geometry block after leaving emoji page"
 click_button mode
 N=$(wait_keys "$N") || fail "no geometry block after 123 button"
 if [ "$(geom page)" = "symbols" ]; then pass "mode button opens the numbers/symbols page (page=symbols)"; else fail "page after mode click: $(geom page)"; fi
+BS_COUNT=$(awk '/KIBO keys_begin/{b=""} {b=b"\n"$0} END{print b}' "$RT/kibo.log" | grep -c 'label="⌫"')
+if [ "$BS_COUNT" = "1" ]; then pass "symbols page has exactly one Backspace key (row 2)"; else fail "symbols page Backspace count=$BS_COUNT"; fi
 D7=$(geom find "7") || fail "key '7' not on symbols page"
 click_key "$(echo "$D7" | cut -d'|' -f1)" "$(echo "$D7" | cut -d'|' -f2)"
 EXP_S=$(python3 -c 'import sys; print(sys.argv[1] + "7", end="")' "$EXP_E")

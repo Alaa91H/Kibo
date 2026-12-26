@@ -1,5 +1,5 @@
 === Kibo M1: X11 end-to-end (Xvfb + openbox, product binary kibo) ===
-date: 2026-12-26T13:32:24Z
+date: 2026-12-26T13:49:11Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 xvfb: 
 openbox: Openbox 3.6.1
@@ -87,9 +87,16 @@ PASS after hide/show clicks do not take focus (focus_cycles stayed 2)
 PASS clipboard button opens the history page (page=clipboard)
 PASS clipboard watcher reported 'Xclip سلام' (chars=10 entries=1)
 PASS clicking the clipboard entry typed 'Xclip سلام' into the app
+--- clipboard errors (oversized, INCR) and recovery ---
+PASS oversized clipboard text (2500 chars) refused with an honest error (limit 2000)
+PASS large clipboard transfer (1.2 MB, INCR) refused with an explicit INCR error
+PASS watcher recovered after the errors: multi-line copy stored (entries=2)
+PASS multi-line entry typed both lines (line1, Enter, line2)
+PASS multi-line entry sent Enter between the lines (activations 1 -> 2)
 PASS emoji button opens the emoji page (page=emoji)
 PASS emoji page: clicking 😀 typed 😀 (U+1F600)
 PASS mode button opens the numbers/symbols page (page=symbols)
+PASS symbols page has exactly one Backspace key (row 2)
 PASS symbols page: clicking '7' typed 7
 PASS symbols page: Backspace key removed the 7
 PASS mode button (abc) returns to the letters page
@@ -100,4 +107,4 @@ PASS remote 'kibo quit' terminated the running instance
 kibo log errors (stderr lines):
 libEGL warning: DRI3 error: Could not get DRI3 device
 libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering
-=== RESULT: PASS=57 FAIL=0 ===
+=== RESULT: PASS=63 FAIL=0 ===
