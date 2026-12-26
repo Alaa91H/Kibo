@@ -1,4 +1,4 @@
-=== kibo translate CLI test (2026-12-26T14:29:36Z) ===
+=== kibo translate CLI test (2026-12-26T14:39:51Z) ===
 --- no provider configured ---
 PASS no provider configured -> clear error naming --provider options
 PASS no request sent without a configured provider

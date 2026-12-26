@@ -49,9 +49,10 @@ fi
 
 RT=$(mktemp -d /tmp/kibo-rt-m1sway.XXXXXX)
 chmod 700 "$RT"
-SWAY_PID=""; FIELD_PID=""; KIBO_PID=""; SNI_PID=""
+SWAY_PID=""; FIELD_PID=""; KIBO_PID=""; SNI_PID=""; TR_PID=""
 cleanup() {
   pkill -x wl-copy 2>/dev/null || true
+  [ -n "$TR_PID" ] && kill "$TR_PID" 2>/dev/null
   [ -n "$SNI_PID" ] && kill "$SNI_PID" 2>/dev/null
   [ -n "$KIBO_PID" ] && kill "$KIBO_PID" 2>/dev/null
   [ -n "$FIELD_PID" ] && kill "$FIELD_PID" 2>/dev/null
@@ -82,6 +83,25 @@ unset DISPLAY WAYLAND_SOCKET
 export SWAYSOCK=$(ls "$RT"/sway-ipc.*.sock | head -1)
 sleep 0.3
 echo "wayland_display=$WAYLAND_DISPLAY"
+
+# Mock free online translation service + config for the in-window panel.
+mkdir -p "$RT/config/kibo"
+python3 "$ROOT/scripts/mock-libretranslate.py" "$RT/tr_requests.jsonl" "$RT/tr_port" &
+TR_PID=$!
+for _ in $(seq 1 50); do [ -s "$RT/tr_port" ] && break; sleep 0.1; done
+TR_PORT=$(cat "$RT/tr_port" 2>/dev/null)
+if [ -z "$TR_PORT" ]; then echo "translate mock did not start"; exit 1; fi
+cat > "$RT/config/kibo/config.json" <<JSON
+{
+  "translation": {
+    "provider": "libretranslate",
+    "libretranslate_url": "http://127.0.0.1:$TR_PORT",
+    "source": "auto",
+    "target": "ar",
+    "network_consent": true
+  }
+}
+JSON
 
 # ---------- CLI: doctor with the Sway session ----------
 echo "--- CLI: doctor --json ---"
@@ -147,6 +167,12 @@ click_button() { # name
   line=$(geom button "$1") || { fail "no geometry for button $1"; return 1; }
   x=$(echo "$line" | cut -d'|' -f1); y=$(echo "$line" | cut -d'|' -f2)
   "$INJECT" pointer-click --x $((OX + x)) --y $((OY + y)) --screen-width 1280 --screen-height 720 >/dev/null 2>>"$RT/click.err" || fail "pointer-click failed: $(tail -1 "$RT/click.err")"
+}
+click_label() { # label -> clicks the key with that label
+  local line row col
+  line=$(geom find "$1") || { fail "no geometry for key label $1"; return 1; }
+  row=$(echo "$line" | cut -d'|' -f1); col=$(echo "$line" | cut -d'|' -f2)
+  click_key "$row" "$col"
 }
 start_field() {
   [ -n "$FIELD_PID" ] && { kill "$FIELD_PID" 2>/dev/null; wait "$FIELD_PID" 2>/dev/null; FIELD_PID=""; }
@@ -279,6 +305,42 @@ click_key "$(echo "$R" | cut -d'|' -f1)" "$(echo "$R" | cut -d'|' -f2)"
 click_key 1 1
 if wait_field "sss"; then pass "A Right arrow moved the cursor to the end (typing 's' appended -> 'sss')"; else fail "A Right arrow failed: got \"$(field_get text)\""; fi
 grep -q '^KIBO key control=right injected=true' "$RT/kibo.log" && pass "A Right arrow sent as key event (control=right)" || fail "A no right control log"
+
+echo "--- A: translation panel (free online service, local mock) ---"
+TXT0=$(field_get text)
+click_button tr
+N=$(wait_keys "$N") || fail "A no geometry block after translate button"
+grep -q '^KIBO translate panel=open' "$RT/kibo.log" && pass "A translate button opens the translation panel" || fail "A no panel=open log"
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+for LAB in h e l l o; do click_label "$LAB"; sleep 0.15; done
+if [ "$(field_get text)" = "$TXT0" ]; then pass "A keys clicked while the panel is open type into the panel, not the app"; else fail "A panel typing leaked into the app: got \"$(field_get text)\""; fi
+ACT_P0=$(field_get activations); [ -n "$ACT_P0" ] || ACT_P0=0
+ENT=$(geom find "⏎") || fail "A Enter key not in geometry"
+click_key "$(echo "$ENT" | cut -d'|' -f1)" "$(echo "$ENT" | cut -d'|' -f2)"
+grep -q '^KIBO translate start provider=libretranslate chars=5' "$RT/kibo.log" && pass "A Enter in the panel starts one translation request (provider=libretranslate, chars=5)" || fail "A no translate start log: $(grep '^KIBO translate' "$RT/kibo.log" | tail -3)"
+TR_OK=0
+for _ in $(seq 1 80); do grep -q '^KIBO translate provider=libretranslate source=en target=ar chars=15 inserted=true' "$RT/kibo.log" && { TR_OK=1; break; }; sleep 0.1; done
+[ "$TR_OK" = "1" ] && pass "A mock service result (source=en, target=ar) was inserted into the focused app" || fail "A translate did not finish: $(grep '^KIBO translate' "$RT/kibo.log" | tail -3)"
+EXP_TR=$(python3 -c 'import sys; print(sys.argv[1] + "EN<hello>|ar|en", end="")' "$TXT0")
+if wait_field "$EXP_TR"; then pass "A translated text appeared in the focused app after the existing text"; else fail "A field text after translate: got \"$(field_get text)\" expected \"$EXP_TR\""; fi
+if [ "$(field_get activations)" = "$ACT_P0" ]; then pass "A panel Enter did not send Return to the app (activations stayed $ACT_P0)"; else fail "A panel Enter reached the app (activations $ACT_P0 -> $(field_get activations))"; fi
+if python3 - "$RT/tr_requests.jsonl" <<'PY'
+import json,sys
+lines=[json.loads(l) for l in open(sys.argv[1],encoding="utf-8") if l.strip()]
+last=lines[-1]
+assert last["path"]=="/translate", last
+body=last["body"]
+assert body=={"q":"hello","source":"en","target":"ar","format":"text"}, body
+PY
+then pass "A translation request carried q=hello, source=en (auto-detected), target=ar"; else fail "A translation request unexpected: $(tail -1 "$RT/tr_requests.jsonl" 2>/dev/null)"; fi
+if [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "1" ]; then pass "A window focus stayed in the app through the translation panel (focus_cycles=1)"; else fail "A focus changed during translation: active=$(field_get active) cycles=$(field_get focus_cycles)"; fi
+click_button tr
+N=$(wait_keys "$N") || fail "A no geometry block after closing the panel"
+grep -q '^KIBO translate panel=closed' "$RT/kibo.log" && pass "A translate button closes the translation panel" || fail "A no panel=closed log"
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+click_key 1 1
+if wait_field "${EXP_TR}s"; then pass "A after closing the panel, key clicks inject into the app again"; else fail "A injection after closing panel failed: got \"$(field_get text)\""; fi
+
 FO0=$(field_get entry_focus_out); [ -n "$FO0" ] || FO0=0
 TABK=$(geom find "⇥") || fail "A Tab key not in geometry"
 click_key "$(echo "$TABK" | cut -d'|' -f1)" "$(echo "$TABK" | cut -d'|' -f2)"

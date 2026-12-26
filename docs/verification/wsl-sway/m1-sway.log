@@ -1,5 +1,5 @@
 === Kibo M1: Sway end-to-end (product binary kibo) ===
-date: 2026-12-26T14:22:02Z
+date: 2026-12-26T14:36:52Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 sway: sway version 1.9
 gtk: 4.14.5
@@ -24,7 +24,7 @@ PASS A us row0 col0 = q
 PASS A us row1 col1 = s
 PASS A home row ends with Backspace (row2 col12)
 PASS A bottom row ends with Enter (row3 col3)
-screenshot initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 348, "w": 792, "h": 348, "pixels": 122132}
+screenshot initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 348, "w": 792, "h": 348, "pixels": 120800}
 PASS A window x (side margin 24) (24 ~ 24)
 PASS A window y (720 - bottom_margin 24 - height) (348 ~ 348)
 PASS A window width matches geometry (792 ~ 792)
@@ -53,26 +53,37 @@ PASS A Left arrow sent as key event (control=left)
 PASS A Delete sent as key event (control=delete)
 PASS A Right arrow moved the cursor to the end (typing 's' appended -> 'sss')
 PASS A Right arrow sent as key event (control=right)
+--- A: translation panel (free online service, local mock) ---
+PASS A translate button opens the translation panel
+PASS A keys clicked while the panel is open type into the panel, not the app
+PASS A Enter in the panel starts one translation request (provider=libretranslate, chars=5)
+PASS A mock service result (source=en, target=ar) was inserted into the focused app
+PASS A translated text appeared in the focused app after the existing text
+PASS A panel Enter did not send Return to the app (activations stayed 1)
+PASS A translation request carried q=hello, source=en (auto-detected), target=ar
+PASS A window focus stayed in the app through the translation panel (focus_cycles=1)
+PASS A translate button closes the translation panel
+PASS A after closing the panel, key clicks inject into the app again
 PASS A Tab was delivered as a key event (Entry focus moved to the next widget: focus_out 0 -> 1)
 PASS A Tab sent as key event (control=tab)
 PASS A window focus stayed in the app through control keys and Tab (focus_cycles=1)
 --- A: drag grip by (+40,-30) ---
 move log: KIBO moved mode=layer-shell side_margin=64 bottom_margin=54
 PASS A grip drag moved margins to side=64 bottom=54
-screenshot moved: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 64, "y": 318, "w": 792, "h": 348, "pixels": 122132}
+screenshot moved: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 64, "y": 318, "w": 792, "h": 348, "pixels": 120800}
 PASS A dragged window x (64) (64 ~ 64)
 PASS A dragged window y (720-54-height) (318 ~ 318)
 --- A: remote commands hide, show, quit ---
 screenshot hidden: {"found": false, "screen_width": 1280, "screen_height": 720}
 PASS A remote 'kibo hide' hid the keyboard window
-screenshot shown: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 64, "y": 318, "w": 792, "h": 348, "pixels": 122132}
+screenshot shown: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 64, "y": 318, "w": 792, "h": 348, "pixels": 120800}
 PASS A remote 'kibo show' showed the keyboard again (single instance)
 PASS A remote 'kibo quit' terminated the running instance
 
 === Phase B: fresh instance, language switch -> Arabic ===
 kibo: KIBO ready backend=wayland-vkbd layout=us layout_name="English (US)" tray=unavailable input_source="sway IPC" clipboard=wlr-data-control
 PASS B fresh instance started on us
-screenshot B initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 348, "w": 792, "h": 348, "pixels": 122132}
+screenshot B initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 348, "w": 792, "h": 348, "pixels": 120800}
 field ready: active=True cycles=1
 --- B: language button switches the system layout to Arabic ---
 switch log: KIBO layout switched name="Arabic" xkb=ara via="sway IPC"
@@ -107,7 +118,7 @@ PASS C quit closed the tray session instance
 field ready: active=False cycles=0
 kibo: KIBO ready backend=wayland-vkbd layout=us layout_name="English (US)" tray=unavailable input_source="sway IPC" clipboard=wlr-data-control
 PASS D ready: clipboard watcher active (clipboard=wlr-data-control)
-screenshot D initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 348, "w": 792, "h": 348, "pixels": 122132}
+screenshot D initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 348, "w": 792, "h": 348, "pixels": 120800}
 PASS D mode button opens the numbers/symbols page (page=symbols)
 PASS D symbols page has exactly one Backspace key (row 2)
 PASS D symbols page: clicking '7' typed 7
@@ -140,4 +151,4 @@ libEGL warning: MESA-LOADER: failed to retrieve device information
 libEGL warning: failed to get driver name for fd -1
 MESA: error: ZINK: failed to choose pdev
 libEGL warning: egl: failed to create dri2 screen
-=== RESULT: PASS=80 FAIL=0 ===
+=== RESULT: PASS=90 FAIL=0 ===
