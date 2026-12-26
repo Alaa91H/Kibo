@@ -12,7 +12,7 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use kibo_core::config::Config;
 use kibo_core::layout::{KeyboardLayout, LayoutId};
 use kibo_platform::clipboard::{self, ClipboardBackend, ClipboardEvent};
-use kibo_platform::inject::{BackendKind, Injector};
+use kibo_platform::inject::{BackendKind, ControlKey, Injector};
 use kibo_platform::input_source::InputSource;
 use kibo_platform::probe::Capabilities;
 use kibo_platform::tray::{TrayCommand, spawn as spawn_tray};
@@ -27,8 +27,7 @@ use crate::{rows, ui, window, x11};
 pub enum KeyKind {
     Text(String),
     Shift,
-    Backspace,
-    Enter,
+    Control(ControlKey),
 }
 
 #[derive(Debug, Clone)]

@@ -41,8 +41,11 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                     }
                     button.set_size_request(52, 44);
                 }
-                KeyKind::Backspace => button.set_size_request(56, 44),
-                KeyKind::Enter => button.set_size_request(64, 44),
+                KeyKind::Control(ControlKey::Backspace) | KeyKind::Control(ControlKey::Delete) => {
+                    button.set_size_request(56, 44)
+                }
+                KeyKind::Control(ControlKey::Enter) => button.set_size_request(64, 44),
+                KeyKind::Control(_) => button.set_size_request(52, 44),
                 KeyKind::Text(text) if text == " " => button.set_size_request(200, 44),
                 KeyKind::Text(_) => {}
             }
@@ -161,18 +164,10 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
                 state.borrow_mut().set_status(&msg);
             }
         }
-        KeyKind::Backspace | KeyKind::Enter => {
-            let key = if matches!(kind, KeyKind::Backspace) {
-                ControlKey::Backspace
-            } else {
-                ControlKey::Enter
-            };
+        KeyKind::Control(key) => {
+            let key = *key;
             let mut st = state.borrow_mut();
-            let name = if key == ControlKey::Backspace {
-                "backspace"
-            } else {
-                "enter"
-            };
+            let name = key.name();
             match st.injector.tap_control(key) {
                 Ok(()) => st.emit(&format!("KIBO key control={name} injected=true")),
                 Err(err) => {

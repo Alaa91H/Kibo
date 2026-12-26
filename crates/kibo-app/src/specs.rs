@@ -39,14 +39,20 @@ fn text_key(text: &str) -> KeySpec {
 }
 
 fn control_key(kind: ControlKey, label: &str) -> KeySpec {
-    let kind = match kind {
-        ControlKey::Backspace => KeyKind::Backspace,
-        ControlKey::Enter => KeyKind::Enter,
-    };
     KeySpec {
-        kind,
+        kind: KeyKind::Control(kind),
         label: label.to_string(),
     }
+}
+
+/// Control row at the bottom of the letters page.
+fn control_row(st: &KeyboardApp) -> Vec<KeySpec> {
+    vec![
+        control_key(ControlKey::Tab, st.strings.tab),
+        control_key(ControlKey::Left, st.strings.left),
+        control_key(ControlKey::Right, st.strings.right),
+        control_key(ControlKey::Delete, st.strings.delete),
+    ]
 }
 
 /// Bottom row shared by every page: punctuation, space, period, Enter.
@@ -97,6 +103,7 @@ fn letters_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     );
     rows[2].push(control_key(ControlKey::Backspace, st.strings.backspace));
     rows.push(bottom_row(st));
+    rows.push(control_row(st));
     rows
 }
 
