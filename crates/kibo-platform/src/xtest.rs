@@ -295,16 +295,16 @@ impl Xtest {
         Ok(())
     }
 
-    /// Inject arbitrary text.
+    /// Type text with XTest.
     ///
     /// Characters the active layout already produces are sent directly with
-    /// queued XTest events (one sync at the end of a run), without remapping a
+    /// queued XTest events, flushed every `DIRECT_SYNC_EVERY` key taps so the
+    /// focused app receives long text while it is typed, without remapping a
     /// key code per character. Other characters fall back to remapping a spare
     /// key code to their Unicode keysym with `delay` around the change so
-    /// clients can process the mapping notice.
-    /// Type text with XTest. `cancelled` is checked between key events; when
-    /// it returns true the events already queued are flushed, the spare key
-    /// mapping is restored and the call fails with `cancelled`.
+    /// clients can process the mapping notice. `cancelled` is checked between
+    /// key events; when it returns true the events already queued are flushed,
+    /// the spare key mapping is restored and the call fails with `cancelled`.
     pub fn type_text<F: Fn() -> bool>(
         &mut self,
         text: &str,

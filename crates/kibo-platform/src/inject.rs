@@ -164,9 +164,11 @@ pub struct InjectDone {
 /// Error message of an action stopped by [`InjectHandle::cancel`].
 const CANCELLED: &str = "cancelled";
 
-/// True when a job was queued before the latest cancel request: every queued
-/// action carries the cancel generation it was queued in, and [`InjectHandle::cancel`]
-/// advances the generation, so actions queued afterwards still run.
+/// True when a job was queued before the latest cancel request.
+///
+/// Every queued action carries the cancel generation it was queued in, and
+/// [`InjectHandle::cancel`] advances the generation, so actions queued
+/// afterwards still run.
 fn job_cancelled(generation: &AtomicU64, job: u64) -> bool {
     generation.load(Ordering::SeqCst) != job
 }

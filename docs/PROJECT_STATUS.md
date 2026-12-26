@@ -16,7 +16,7 @@ Last updated: 2026-12-26. Release: **0.2.0** (tag `v0.2.0`).
 | M3b | Writing aid: personal dictionary (WA-08) merged into the suggestion bar | Complete |
 | 0.2.0 | Desktop entry, SVG icon, install script, tarball share files | Complete |
 | Post-0.2.0 fixes (unreleased) | Background injection worker, direct X11 layout typing, lenient config, suggestions order with Arabic hamza matching, clipboard password hint, Shift in the translation panel | Complete |
-| Completion plan Phase 0 | Fixed digits rule (Latin digits only), injection cancellation on hide/quit, visible warning for rejected config values | Complete; Sway PASS=159, X11 PASS=116, 100 unit tests |
+| Completion plan Phase 0 | Fixed digits rule (Latin digits only), injection cancellation on hide/quit, visible warning for rejected config values | Complete; Sway PASS=162, X11 PASS=116, 105 unit tests |
 | Completion plan Phases 1–9 | Settings window and number row, long-press and modifiers, text-editing panel, persistent clipboard history, Hunspell dictionaries, emoji data and kaomoji, translation extras, packaging and desktops, voice input | Planned; see [ROADMAP.md](ROADMAP.md). Phase 1 waits for approval |
 | M3c–M3d | Autocorrect, grammar/spell checking, profanity filter | Planned (Phase 5) |
 | Voice | Voice input | Planned (Phase 9) |
@@ -27,9 +27,9 @@ All results are from WSL2 Ubuntu 24.04 on a Windows host (Sway 1.9 headless, wlr
 
 | Suite | Command | Result | Evidence |
 |---|---|---|---|
-| Formatting, Clippy, unit tests, debug build | `scripts/check-product.sh` | Pass; 100 unit tests (kibo-core 55, kibo-platform 37, kibo-app 8) | `target/test-logs/` after a local run; CI log on GitHub |
-| Sway end-to-end | `scripts/test-m1-sway.sh` | PASS=159 FAIL=0, including Wayland cancellation of a 5000-character translation result with `kibo hide` (field settled at 57 chars) | `target/test-logs/sway/m1-sway.log` |
-| X11 end-to-end | `scripts/test-m1-x11.sh` | PASS=116 FAIL=0, no process aborts; 300-character Arabic entry typed in about 0.3 s; 5000-character translation result: a page click was answered in 376 ms while the text was still arriving, and `kibo hide` cancelled a second 5000-character insertion (field stopped at 2657 chars); seeded config with `translation.target=arabic` reported `warnings=1 fields=translation.target` and kept provider settings | `target/test-logs/x11/m1-x11.log` |
+| Formatting, Clippy, unit tests, debug build | `scripts/check-product.sh` | Pass; 105 unit tests (kibo-core 56, kibo-platform 37, kibo-app 12) | `target/test-logs/` after a local run; CI log on GitHub |
+| Sway end-to-end | `scripts/test-m1-sway.sh` | PASS=162 FAIL=0, including Wayland cancellation of a 5000-character translation result with `kibo hide` (recorded run: field settled at 26 chars, start 14) | `target/test-logs/sway/m1-sway.log` |
+| X11 end-to-end | `scripts/test-m1-x11.sh` | PASS=116 FAIL=0, no process aborts; 300-character Arabic entry typed in about 0.3 s; 5000-character translation result: a page click was answered in 373 ms while the text was still arriving (recorded run), and `kibo hide` cancelled a second 5000-character insertion (field stopped at 4417 of 5001 chars); seeded config with `translation.target=arabic` reported `warnings=1 fields=translation.target` and kept provider settings | `target/test-logs/x11/m1-x11.log` |
 | Translation CLI | `scripts/test-translate.sh` | PASS=28 FAIL=0, against a local mock server | `target/test-logs/translate/translate.log` |
 | Phase 0 spikes | `scripts/check-spikes.sh` | Pass (fmt, Clippy, unit tests for all spike crates) | local run |
 

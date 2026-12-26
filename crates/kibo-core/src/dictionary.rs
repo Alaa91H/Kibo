@@ -278,6 +278,16 @@ mod tests {
     }
 
     #[test]
+    fn normalize_word_converts_then_rejects_arabic_digits() {
+        // Fixed digits rule (ADR-0015): the input passes through latin_digits
+        // first, then the digit is rejected like any other non-letter.
+        let err = normalize_word("مر١").expect_err("Arabic digit is not a letter");
+        assert!(err.to_string().contains("'1'"), "{err}");
+        assert!(normalize_word("٤٥٦").is_err());
+        assert_eq!(normalize_word("مرحبا").expect("letters only"), "مرحبا");
+    }
+
+    #[test]
     fn save_and_load_roundtrip_and_missing_file() {
         let dir = std::env::temp_dir().join(format!("kibo-dict-test-{}", std::process::id()));
         let path = dir.join("dictionary.txt");

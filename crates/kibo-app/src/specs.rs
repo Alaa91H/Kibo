@@ -212,6 +212,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn text_key_converts_arabic_digits_in_label_and_text() {
+        let key = text_key("١٢٣");
+        assert!(matches!(&key.kind, KeyKind::Text(text) if text == "123"));
+        assert_eq!(key.label, "123");
+        let extended = text_key("۴۵۶");
+        assert!(matches!(&extended.kind, KeyKind::Text(text) if text == "456"));
+        assert_eq!(extended.label, "456");
+        let plain = text_key("مرحبا");
+        assert_eq!(plain.label, "مرحبا");
+    }
+
+    #[test]
     fn page_names_are_stable() {
         assert_eq!(Page::Letters.name(), "letters");
         assert_eq!(Page::Symbols.name(), "symbols");

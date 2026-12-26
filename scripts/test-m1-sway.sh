@@ -410,6 +410,28 @@ META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 2
 click_key 1 1
 if wait_field "${EXP_TR}s"; then pass "A after closing the panel, key clicks inject into the app again"; else fail "A injection after closing panel failed: got \"$(field_get text)\""; fi
 
+echo "--- A: Shift latched before opening the panel ---"
+TXT_SH0=$(field_get text)
+click_label "⇧"
+N=$(wait_keys "$N") || fail "A no geometry block after Shift before panel"
+click_button tr
+N=$(wait_keys "$N") || fail "A no geometry block after opening panel with Shift latched"
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+if [ "$(meta_shift)" = "1" ] && geom find "H" > /dev/null; then pass "A Shift latched before the panel opened stays latched in the panel"; else fail "A Shift latch before panel: meta=$(geom meta)"; fi
+click_label "H"
+N=$(wait_keys "$N") || fail "A no geometry block after shifted key (Shift-before-panel test)"
+click_label "h"
+ENT2=$(geom find "⏎") || fail "A Enter key not in geometry (Shift-before-panel test)"
+click_key "$(echo "$ENT2" | cut -d'|' -f1)" "$(echo "$ENT2" | cut -d'|' -f2)"
+SH_TR=0
+for _ in $(seq 1 80); do grep -q '^KIBO translate provider=libretranslate source=en target=ar chars=12 inserted=true' "$RT/kibo.log" && { SH_TR=1; break; }; sleep 0.1; done
+[ "$SH_TR" = "1" ] && pass "A shifted key after the pre-latched Shift produced H in the panel (Hh translated)" || fail "A Shift-before-panel translation missing: $(grep '^KIBO translate' "$RT/kibo.log" | tail -2)"
+EXP_SH=$(python3 -c 'import sys; print(sys.argv[1] + "EN<Hh>|ar|en", end="")' "$TXT_SH0")
+if wait_field "$EXP_SH"; then pass "A Shift-before-panel result appeared in the app"; else fail "A Shift-before-panel result mismatch: got \"$(field_get text)\" expected \"$EXP_SH\""; fi
+click_button tr
+N=$(wait_keys "$N") || fail "A no geometry block after closing panel (Shift-before-panel test)"
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+
 echo "--- A: translation panel errors, edit-cancel and close button ---"
 TXT1=$(field_get text)
 click_button tr
@@ -436,7 +458,7 @@ for _ in $(seq 1 30); do grep -q '^KIBO translate cancelled=edit' "$RT/kibo.log"
 sleep 0.9
 if [ "$(field_get text)" = "$TXT1" ]; then pass "A cancelled request inserted nothing when its delayed reply arrived"; else fail "A stale reply changed the field: got \"$(field_get text)\""; fi
 INSERTED=$(grep -c '^KIBO translate provider=.* inserted=true' "$RT/kibo.log")
-[ "$INSERTED" = "1" ] && pass "A only the earlier successful translation was inserted (inserted=true count=1)" || fail "A inserted=true count=$INSERTED"
+[ "$INSERTED" = "2" ] && pass "A only the two earlier successful translations were inserted (inserted=true count=2)" || fail "A inserted=true count=$INSERTED"
 click_button tr_close
 N=$(wait_keys "$N") || fail "A no geometry block after close button"
 grep -q '^KIBO translate panel=closed' "$RT/kibo.log" && pass "A close button (✕) closes the translation panel" || fail "A close button did not close the panel"

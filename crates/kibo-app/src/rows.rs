@@ -158,6 +158,12 @@ pub(crate) fn spawn_injection_poller(state: &Rc<RefCell<KeyboardApp>>) {
     });
 }
 
+/// True for the error of an action stopped by `hide` or `quit`: the log line
+/// stays, but the status line must not show a failure for a user cancel.
+fn is_cancel(err: &str) -> bool {
+    err == "cancelled"
+}
+
 fn finish_injection(st: &mut KeyboardApp, tag: InjectionTag, result: Result<(), String>) {
     match tag {
         InjectionTag::Key { label, text } => match result {
@@ -175,8 +181,10 @@ fn finish_injection(st: &mut KeyboardApp, tag: InjectionTag, result: Result<(), 
                 ));
                 st.tracker.on_break();
                 crate::assist::refresh(st);
-                let msg = format!("{} ({label}): {err}", st.strings.injection_failed);
-                st.set_status(&msg);
+                if !is_cancel(&err) {
+                    let msg = format!("{} ({label}): {err}", st.strings.injection_failed);
+                    st.set_status(&msg);
+                }
             }
         },
         InjectionTag::Control(key) => match result {
@@ -187,8 +195,10 @@ fn finish_injection(st: &mut KeyboardApp, tag: InjectionTag, result: Result<(), 
                     key.name(),
                     escape(&err)
                 ));
-                let msg = format!("{} ({}): {err}", st.strings.injection_failed, key.name());
-                st.set_status(&msg);
+                if !is_cancel(&err) {
+                    let msg = format!("{} ({}): {err}", st.strings.injection_failed, key.name());
+                    st.set_status(&msg);
+                }
             }
         },
         InjectionTag::Suggestion { completed, chars } => match result {
@@ -204,8 +214,10 @@ fn finish_injection(st: &mut KeyboardApp, tag: InjectionTag, result: Result<(), 
                 ));
                 st.tracker.on_break();
                 crate::assist::refresh(st);
-                let msg = format!("{}: {err}", st.strings.injection_failed);
-                st.set_status(&msg);
+                if !is_cancel(&err) {
+                    let msg = format!("{}: {err}", st.strings.injection_failed);
+                    st.set_status(&msg);
+                }
             }
         },
         InjectionTag::Translation {
@@ -225,11 +237,20 @@ fn finish_injection(st: &mut KeyboardApp, tag: InjectionTag, result: Result<(), 
                     "KIBO translate provider={provider} source={source} target={target} chars={chars} inserted=false error=\"{}\"",
                     escape(&err)
                 ));
-                let msg = format!("{}: {err}", st.strings.injection_failed);
-                st.set_status(&msg);
+                if !is_cancel(&err) {
+                    let msg = format!("{}: {err}", st.strings.injection_failed);
+                    st.set_status(&msg);
+                }
             }
         },
     }
+}
+
+/// Fixed digits rule (ADR-0015): every `KeyKind::Text` source (layout keys,
+/// clipboard entries, emoji and future long-press alternates) passes through
+/// `clean_key_text` before it is shown, tracked or injected.
+pub(crate) fn clean_key_text(raw: &str) -> String {
+    kibo_core::digits::latin_digits(raw)
 }
 
 fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
@@ -252,7 +273,7 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
         KeyKind::Shift => {}
         KeyKind::Text(raw) => {
             // Fixed digits rule (ADR-0015): keys never type Arabic digits.
-            let text = kibo_core::digits::latin_digits(raw);
+            let text = clean_key_text(raw);
             let was_shift = {
                 let mut st = state.borrow_mut();
                 let label = display_label(&text);
@@ -434,5 +455,25 @@ fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32, previous: Optio
     lines.push("KIBO keys_end".into());
     for line in lines {
         st.emit(&line);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn key_and_paste_text_converts_arabic_digits() {
+        assert_eq!(clean_key_text("١٢٣"), "123");
+        assert_eq!(clean_key_text("٤٥٦"), "456");
+        assert_eq!(clean_key_text("مرحبا ٧"), "مرحبا 7");
+        assert_eq!(clean_key_text("abc"), "abc");
+    }
+
+    #[test]
+    fn status_errors_ignore_user_cancelled_actions() {
+        assert!(is_cancel("cancelled"));
+        assert!(!is_cancel("key injection thread is not running"));
+        assert!(!is_cancel("cancelled by something else"));
     }
 }

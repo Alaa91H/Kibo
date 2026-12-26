@@ -16,7 +16,7 @@ This roadmap lists completed work, the completion plan (Phases 0–9) and the qu
 | M3b | Writing aid: personal dictionary file and `kibo dictionary` CLI merged into suggestions (0.2.0) | Working |
 | 0.2.0 | Desktop integration: `.desktop` entry, SVG icon, `scripts/install.sh`, tarball share files | Working |
 | Post-0.2.0 fixes | Background injection worker, direct X11 layout typing, lenient per-field config, shortest-first suggestions with Arabic hamza matching and replacement, clipboard password-hint skip, Shift in the translation panel | Working |
-| Completion plan Phase 0 | Fixed digits rule (single conversion, applied to key labels, keys, suggestions, panel, translation, clipboard and dictionary input), injection cancellation on hide/quit, visible warning for rejected config values | Complete; Sway PASS=159, X11 PASS=116, 100 unit tests |
+| Completion plan Phase 0 | Fixed digits rule (single conversion, applied to key labels, keys, suggestions, panel, translation, clipboard and dictionary input), injection cancellation on hide/quit, visible warning for rejected config values | Complete; Sway PASS=162, X11 PASS=116, 105 unit tests |
 
 ## Roadmap rules
 
@@ -50,7 +50,7 @@ Kibo types and displays only the Latin digits `0123456789`. Arabic-Indic digits 
 ### Phase 0 — Three known bugs (complete)
 
 1. Shift swallowed by the translation panel → fixed: the key rows handle Shift first, the panel consumes the latch on its next key.
-2. GTK main loop frozen during injection → fixed: one worker thread with a queue; the active layout is typed directly on X11, other text uses the remap path. Cancellation: `hide` and `quit` stop the running action and drop actions queued before the cancel; the worker reports `cancelled`. Acceptance test: 5000-character translation result arrives while a page click is answered in under 1.5 s (measured 376 ms on X11).
+2. GTK main loop frozen during injection → fixed: one worker thread with a queue; the active layout is typed directly on X11, other text uses the remap path. Cancellation: `hide` and `quit` stop the running action and drop actions queued before the cancel; the worker reports `cancelled`. Acceptance test: 5000-character translation result arrives while a page click is answered in under 1.5 s (373 ms in the recorded X11 run).
 3. One invalid config value reset the whole file and was written back → fixed: only the bad value falls back to its default; the rest of the file is kept; a warning names the rejected fields in the status line (`KIBO config warnings=... fields=...`) and the X11 suite starts with `"target": "arabic"` to prove provider settings survive and the warning is shown.
 
 ### Phase 1 — Focusable settings window and number row
@@ -61,10 +61,10 @@ Kibo types and displays only the Latin digits `0123456789`. Arabic-Indic digits 
 ### Phase 2 — Long-press, more keys and modifiers
 
 - Long-press on mouse and touch opens an alternate-symbol bubble without taking focus; a small corner hint marks keys that have alternates.
-- Config: `long_press.enabled`, `long_press.delay_ms` (default 400, range 150–1500). Per-key alternate symbol editing and reset.
+- Config: `long_press.enabled`, `long_press.delay_ms` (default 400, range 150–1500). When `long_press.enabled` is false there is no delay and no bubble. Per-key alternate symbol editing: add, delete, reorder and reset to defaults.
 - Missing keys: Ctrl, Alt, Super, Esc, F1–F12, Up, Down, Home, End, PageUp, PageDown (the last four groups exist already; add the rest).
 - Modifiers: one-shot by default, locked on double press; double Shift = Caps Lock. Key repeat only for space, Backspace, Delete and the arrows. No modifier may stay stuck after hide or close (ADR-0017).
-- Default alternates include `ا ← أ إ آ`, `ي ← ى ئ`, `و ← ؤ`, `. ← ، ؟ !`; digits on the top row when the number row is hidden.
+- Default alternates include `ا ← أ إ آ`, `ي ← ى ئ`, `و ← ؤ`, `. ← ، ؟ !`; digits on the top row when the number row is hidden. A test checks the alternates on the Arabic layout.
 
 ### Phase 3 — Text-editing panel
 
@@ -75,7 +75,8 @@ Toolbar button opens a focusable panel with: arrows, selection mode, select all,
 - History on disk in `$XDG_DATA_HOME/kibo/` with owner-only permissions (0600); SQLite is allowed with a written justification. No item count or length limit; each item shows its size; optional user limits.
 - X11 `INCR` support and removal of the Wayland read cap; reading runs in the background. Long paste uses the clipboard with Ctrl+V, then restores the previous clipboard.
 - Pin/unpin, ordering, edit, delete one or many, clear unpinned with confirmation, search, manual pinned text, export/import. Pinned items are never deleted automatically. ListView with an editable, focusable edit window.
-- Privacy: clear hint in the window, pause switch, optional expiry, optional encryption, no logging of clipboard content (ADR-0016).
+- Privacy: clear hint in the window, pause switch, optional expiry, optional encryption, no logging of clipboard content, and the `x-kde-passwordManagerHint` skip rule kept (ADR-0014, ADR-0016).
+- Acceptance: 10,000 items and a 10 MB text without freezing, and the history survives a restart.
 
 ### Phase 5 — Spelling and dictionaries
 
@@ -88,7 +89,7 @@ Toolbar button opens a focusable panel with: arrows, selection mode, select all,
 
 - All fully-qualified emoji from the latest stable Unicode emoji data (`emoji-test.txt`, Emoji 18.0 to be checked), with categories, Arabic and English search (CLDR names), skin-tone long-press, recent and favorites, and hiding emoji the system font cannot show.
 - Test ZWJ sequences in GTK, Qt and Chromium with the paste fallback.
-- At least 200 kaomoji/emoticons in categories, with add, edit and delete. Show Latin text left-to-right inside the Arabic interface.
+- At least 200 kaomoji/emoticons in categories, with add, edit and delete. Show Latin text left-to-right inside the Arabic interface. A test checks that the emoji table matches the fully-qualified entries of `emoji-test.txt`.
 
 ### Phase 7 — Translation extras
 
@@ -97,7 +98,7 @@ Toolbar button opens a focusable panel with: arrows, selection mode, select all,
 ### Phase 8 — Packaging and desktops
 
 - `.desktop` file, icon, `.deb`, AppImage, optional Flatpak.
-- KDE and GNOME through the RemoteDesktop portal and libei; Hyprland; GNOME layer-shell spike first; real hardware, touch screens and Orca.
+- KDE and GNOME through the RemoteDesktop portal and libei; Hyprland; GNOME layer-shell spike first; present the GNOME layer-shell and portal options before implementing the GNOME path; real hardware, touch screens and Orca.
 
 ### Phase 9 — Offline voice input
 

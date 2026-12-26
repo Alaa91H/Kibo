@@ -27,6 +27,12 @@ pub(crate) fn wire(state: &Rc<RefCell<KeyboardApp>>) {
     }
 }
 
+/// Fixed digits rule (ADR-0015): suggestions are never shown or typed with
+/// Arabic digits; the same conversion runs on labels and on acceptance.
+pub(crate) fn clean_word(word: &str) -> String {
+    latin_digits(word)
+}
+
 /// Recompute the suggestions for the tracked word and update the labels.
 ///
 /// The bar keeps its three fixed slots and height at all times so the window
@@ -45,7 +51,7 @@ pub(crate) fn refresh(st: &mut KeyboardApp) {
     // Fixed digits rule (ADR-0015): a suggestion is never shown with Arabic digits.
     let suggestions: Vec<String> = suggestions
         .into_iter()
-        .map(|word| latin_digits(&word))
+        .map(|word| clean_word(&word))
         .collect();
     for (index, button) in st.suggest_buttons.iter().enumerate() {
         let label = suggestions.get(index).map(String::as_str).unwrap_or("");
@@ -64,7 +70,7 @@ pub(crate) fn accept(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
     let Some(word) = st.suggestions.get(index).cloned() else {
         return;
     };
-    let word = latin_digits(&word);
+    let word = clean_word(&word);
     let typed = st.tracker.word().to_string();
     if requires_replacement(&typed, &word) {
         // Arabic hamza variants (`ان` + `أنا`): erase everything typed for the
@@ -103,4 +109,16 @@ pub(crate) fn accept(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
         rows::InjectionTag::Suggestion { completed, chars },
         InjectAction::TypeText(rest),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn suggestion_words_convert_arabic_digits() {
+        assert_eq!(clean_word("سنة٢٠٢٦"), "سنة2026");
+        assert_eq!(clean_word("٩٩"), "99");
+        assert_eq!(clean_word("hello"), "hello");
+    }
 }
