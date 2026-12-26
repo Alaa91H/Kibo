@@ -21,10 +21,9 @@ jobs:
             build-essential pkg-config clang libclang-dev meson ninja-build \
             gobject-introspection libgirepository1.0-dev \
             libgtk-4-dev libadwaita-1-dev libxkbcommon-dev libwayland-dev \
-            libwayland-bin wayland-protocols libsqlite3-dev libpipewire-0.3-dev \
-            gtk4-layer-shell-dev || true
+            libwayland-bin wayland-protocols libsqlite3-dev libpipewire-0.3-dev
           if ! pkg-config --exists gtk4-layer-shell-0; then
-            bash scripts/wsl-install-layer-shell.sh
+            sudo bash scripts/wsl-install-layer-shell.sh
           fi
       - name: Format, lint and test spikes
         run: bash scripts/check-spikes.sh

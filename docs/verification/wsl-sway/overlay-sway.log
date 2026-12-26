@@ -1,17 +1,17 @@
 === Kibo Phase 0: wlroots overlay spike (S1 click + S4 above/move/drag) ===
-date: 2026-12-26T11:59:41Z
+date: 2026-12-26T12:06:50Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 sway: sway version 1.9
 gtk: 4.14.5
 gtk4-layer-shell: 1.3.0
 wayland_display=wayland-1
 sway_output: "width": 1280 "height": 720 "width": 0 "height": 0 "width": 0 "height": 0 "width": 0 "height": 0 "name": "HEADLESS-1" "width": 1280 "height": 720 
-dbus-daemon[18514]: [session uid=1000 pid=18514] Activating service name='org.a11y.Bus' requested by ':1.0' (uid=1000 pid=18560 comm="/home/dev/kibo-target-overlay/debug/kibo-overlay -" label="kernel")
-dbus-daemon[18514]: [session uid=1000 pid=18514] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[21156]: [session uid=1000 pid=21156] Activating service name='org.a11y.Bus' requested by ':1.0' (uid=1000 pid=21202 comm="/home/dev/kibo-target-overlay/debug/kibo-overlay -" label="kernel")
+dbus-daemon[21156]: [session uid=1000 pid=21156] Successfully activated service 'org.a11y.Bus'
 overlay log: OVERLAY ready backend=layer-shell layer=top keyboard_mode=none anchors=left,bottom side_margin=24 bottom_margin=24 size=780x300|
 PASS S4 overlay created on wlr layer-shell (layer=top, keyboard_mode=none)
-dbus-daemon[18578]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1000 pid=18560 comm="/home/dev/kibo-target-overlay/debug/kibo-overlay -" label="kernel")
-dbus-daemon[18578]: Successfully activated service 'org.a11y.atspi.Registry'
+dbus-daemon[21220]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1000 pid=21202 comm="/home/dev/kibo-target-overlay/debug/kibo-overlay -" label="kernel")
+dbus-daemon[21220]: Successfully activated service 'org.a11y.atspi.Registry'
 SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
 screenshot initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 396, "w": 780, "h": 300, "pixels": 105121}
 PASS S4 overlay x (left margin) (24 ~ 24)
@@ -39,4 +39,4 @@ PASS S4 dragged y (356-30) (326 ~ 326)
 field state after drag: {"text": "aaaaaaaaaaaaaaaaaaaa", "active": true, "focus_cycles": 1}
 PASS S1/S4 focus stayed in the app through move and drag
 === RESULT: PASS=15 FAIL=0 ===
-RC=0
+OV_RC=0

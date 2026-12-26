@@ -37,11 +37,11 @@ bash scripts/phase0-collect.sh
 
 1. على Sway/Hyprland (Wayland):
    ```bash
-   # من جذر المستودع
+   # من جذر المستودع (Wayland أصلي، ليس XWayland)
    export BIN=~/kibo-phase0-target
-   GDK_BACKEND=x11 GTK_USE_PORTAL=0 python3 spikes/harness/python/field_gtk.py --out /tmp/kibo-field.json --title KiboField &
-   # امنح الحقل التركيز، ثم:
-   $BIN/overlay/debug/kibo-overlay --backend wayland   # (أضف GDK_BACKEND=wayland إن لزم)
+   GTK_USE_PORTAL=0 python3 spikes/harness/python/field_gtk.py --out /tmp/kibo-field.json --title KiboField &
+   # امنح الحقل التركيز، ثم شغّل المنصة:
+   GDK_BACKEND=wayland $BIN/overlay/debug/kibo-overlay --backend wayland &
    ```
    انقر مفتاح `a` في المنصة 20 مرة. المتوقع: `text` في `/tmp/kibo-field.json` = 20 حرف `a`، و`active=true`، و`focus_cycles=1`.
 2. أعِد مع حقل Qt: `QT_QPA_PLATFORM=wayland python3 spikes/harness/python/field_qt.py --out /tmp/kibo-qt.json --title KiboFieldQt` (أو `QT_QPA_PLATFORM=xcb`).
@@ -81,25 +81,25 @@ $BIN/inject/debug/kibo-inject vkbd-text --text "مَرْحَبًا"       # Wayl
 
 ### S5 — مصدر الإدخال
 
-- Sway حقيقي: `kibo-inputsrc sway --check` ثم `--next` ثم `--watch --seconds 5` مع تغيير التخطيط من النظام.
+- Sway حقيقي: `$BIN/inputsrc/debug/kibo-inputsrc sway --check` ثم `--next` ثم `--watch --seconds 5` مع تغيير التخطيط من النظام.
 - KDE: سجّل وجود `org.kde.keyboard` و`/Layouts` (غير منفَّذ في المرحلة 0).
 - GNOME: لا API عام (غير متاح).
 - Hyprland: سجّل وجود `hyprctl` وسلوك التخطيط (غير منفَّذ).
 
 ### S6 — الحافظة
 
-- Sway/Hyprland: `kibo-clip watch --seconds 6` ثم انسخ نصًا من تطبيق آخر (المتوقع حدث انتخاب).
+- Sway/Hyprland: `$BIN/clip/debug/kibo-clip watch --seconds 6` ثم انسخ نصًا من تطبيق آخر (المتوقع حدث انتخاب).
 - KDE Plasma 6.4+: تحقق أن الـ compositor يعرض `ext_data_control_manager_v1` (probe يطبع `data-control(wlr/ext)`).
-- X11: `kibo-clip watch --seconds 6` مع `printf hi | xclip -selection clipboard`.
+- X11: `$BIN/clip/debug/kibo-clip x11-watch --seconds 6` مع `printf hi | xclip -selection clipboard`.
 
 ### S7 — AT-SPI
 
-- على Wayland: `GTK_A11Y=atspi kibo-atspi --watch --seconds 8` مع تركيز حقل عادي ثم حقل كلمة مرور في تطبيق GTK4. المتوقع: أحداث تركيز مع `password=true` لحقل كلمة المرور، ودون أسماء/نصوص.
+- على Wayland: `GTK_A11Y=atspi $BIN/atspi/debug/kibo-atspi --watch --seconds 8` مع تركيز حقل عادي ثم حقل كلمة مرور في تطبيق GTK4. المتوقع: أحداث تركيز مع `password=true` لحقل كلمة المرور، ودون أسماء/نصوص.
 - على X11: `gtk4` حقل AT-SPI غالبًا يعمل؛ اختبر أيضًا Qt/Chromium إن أمكن (غير مُتحقَّق).
 
 ### S8 — الصينية
 
-- على KDE (أو Sway مع waybar): شغّل `kibo-sni --wait`، تحقق من ظهور الأيقونة `AR`، انقر عليها (قائمة: إظهار/إخفاء، الوضع، المصدر الحالي، التالي، الإعدادات، خروج) وتغيّر العنوان عند النقر، ثم أعِد تشغيل المضيف/اللوحة وتحقق من إعادة التسجيل.
+- على KDE (أو Sway مع waybar): شغّل `$BIN/sni/debug/kibo-sni --wait`، تحقق من ظهور الأيقونة `AR`، انقر عليها (قائمة: إظهار/إخفاء، الوضع، المصدر الحالي، التالي، الإعدادات، خروج) وتغيّر العنوان عند النقر، ثم أعِد تشغيل المضيف/اللوحة وتحقق من إعادة التسجيل.
 - على GNOME بلا امتداد AppIndicator: المتوقع `tray: unsupported (no StatusNotifierWatcher)` مع بديل واضح.
 
 ## 4. ما أرسله لي

@@ -1,5 +1,5 @@
 === Kibo Phase 0: capability probe on Xvfb + openbox ===
-date: 2026-12-26T11:49:59Z
+date: 2026-12-26T12:06:49Z
 --- text ---
 Kibo Phase 0 probe · x11 · unknown desktop
 env: XDG_SESSION_TYPE=(unset) WAYLAND_DISPLAY=(unset) DISPLAY=127.0.0.1:91 SWAYSOCK=false HYPRLAND=false

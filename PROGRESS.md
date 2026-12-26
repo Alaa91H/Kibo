@@ -44,7 +44,9 @@
 - `spike-x11.sh` → PASS=25 FAIL=0
 - `sni-selftest.sh` → 12 passed, 0 failed (mock watcher)
 - `clip-selftest.sh` → PASS (Wayland wlr-data-control + X11 XFixes)
-- `inputsrc-selftest.sh` → X11 9 PASS / 0 FAIL / 1 SKIP؛ Sway 4 PASS + مسارات الخطأ
+- `inputsrc-selftest.sh` → X11 9 PASS / 0 FAIL / 1 SKIP؛ Sway 9 PASS / 0 FAIL / 1 SKIP + مسارات الخطأ؛ `spike-wlroots-inputsrc.sh` (Sway مع جهاز لوحة مفاتيح افتراضية) PASS=4 FAIL=0
+- `just check` → exit 0
+- `spike-wlroots-inject.sh` → PASS=10 FAIL=0 (بعد التعديلات النهائية)
 - `atspi-selftest.sh` → PASS (Xvfb + GTK4)
 - `spike-probe.sh` → تقرير Sway وXvfb وSway+mock watcher
 
@@ -61,7 +63,7 @@
 - `virtual_keyboard_unstable_v1` غير مشحون في wayland-protocols 0.32 → XML منسوخ من wlroots 0.17.1.
 - اختبار AT-SPI على Wayland وQt/Chromium غير مُتحقَّق؛ اختبار الصينية على لوحة حقيقية غير مُتحقَّق.
 - `libgtk4-layer-shell-dev` غير متوفرة في Ubuntu 24.04 → بناء من المصدر.
-- `just`، `cargo-deny`، `cargo-machete` غير مثبّتين في بيئة WSL (لم تُضف `deny.toml` قبل حسم الرخصة).
+- `cargo-deny` و`cargo-machete` غير مثبّتين في بيئة WSL (لم تُضف `deny.toml` قبل حسم الرخصة).
 
 ## الخطوة التالية
 بانتظار المستخدم: Go/No-Go، الرخصة، خيار GNOME، وإرسال الأقسام 8–15 من البرومبت (المعمارية، الخصوصية، الاختبارات/CI، التوزيع، المراحل، التقارير، المراجع) قبل بدء أي كود منتج.

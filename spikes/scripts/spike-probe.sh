@@ -31,7 +31,7 @@ echo "=== probe 1+3: headless Sway ==="
   echo "--- json ---"
   "$PROBE" --json
   echo "--- with session D-Bus + mock StatusNotifierWatcher ---"
-  dbus-run-session -- bash -c "printf 'xwayland disable\ninput type:keyboard xkb_layout us,ara\n' >/dev/null; \"$SNI\" --mock-watcher --run-for 6 >/tmp/kibo-mock-sni.log 2>&1 & sleep 1.0; \"$PROBE\" | grep -E 'tray|bus:'; \"$PROBE\" --json | grep -E '\"tray\"|\"connected\"'"
+  dbus-run-session -- bash -c "\"$SNI\" --mock-watcher --run-for 6 >/tmp/kibo-mock-sni.log 2>&1 & sleep 1.0; \"$PROBE\" | grep -E 'tray|bus:'; \"$PROBE\" --json | grep -E '\"tray\"|\"connected\"'"
   kill $SP 2>/dev/null; sleep 0.2; rm -rf "$RT"
 } 2>&1 | tee "$OUT/wsl-sway/probe.log"
 

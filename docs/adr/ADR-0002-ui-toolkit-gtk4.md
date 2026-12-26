@@ -34,7 +34,7 @@
 
 - **Qt (QML):** يخالف حزمة GTK4/libadwaita المذكورة في §5، وتكامل AT-SPI عبر Qt أقل مباشرة من GTK في هذا السياق، ولا ميزة إضافية مطلوبة.
 - **Electron/Web:** ثقيل ويخالف قواعد الحجم والأداء والاعتمادات.
-- **winits/layer-shell في مكتبة أخرى (smithay-client-toolkit + Cairo):** يزيد عمل إمكانية الوصول RTL وwidgets دون حاجة.
+- **بناء المنصة مباشرة على layer-shell في مكتبة أخرى (smithay-client-toolkit + Cairo):** يزيد عمل إمكانية الوصول RTL وwidgets دون حاجة.
 
 ## التبعات
 

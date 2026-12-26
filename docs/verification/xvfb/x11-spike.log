@@ -1,5 +1,5 @@
 === Kibo Phase 0: X11 spike (Xvfb + openbox) ===
-date: 2026-12-26T11:59:55Z
+date: 2026-12-26T12:07:05Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 xvfb: 
 openbox: Openbox 3.6.1
@@ -72,4 +72,4 @@ PASS S1/S4 X focus stayed in the app through move and drag
 PASS S1 Qt5 app received 5x 'a' via XTest
 PASS S2 Qt5 app received Arabic text
 === RESULT: PASS=25 FAIL=0 ===
-RC=0
+X11_RC=0

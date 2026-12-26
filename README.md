@@ -27,8 +27,8 @@
 
 ```bash
 # تهيئة بيئة Ubuntu 24.04 (مرة واحدة، بصلاحيات root)
-bash scripts/wsl-provision.sh
-bash scripts/wsl-install-layer-shell.sh
+sudo bash scripts/wsl-provision.sh
+sudo bash scripts/wsl-install-layer-shell.sh
 
 # الفحص: تنسيق + clippy (بلا تحذيرات) + اختبارات كل النماذج
 just check          # أو: bash scripts/check-spikes.sh

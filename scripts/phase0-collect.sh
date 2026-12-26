@@ -78,8 +78,8 @@ if [ "${XDG_SESSION_TYPE:-}" = "x11" ] || { [ -z "${WAYLAND_DISPLAY:-}" ] && [ -
     echo "--- kibo-inputsrc x11 --check ---"; "$INPUTSRC" x11 --check 2>&1; echo "exit=$?"
   fi
   if [ -x "$CLIP" ]; then
-    echo "--- kibo-clip (watch 5s; copy something now to see an event) ---"
-    "$CLIP" watch --seconds 5 2>&1; echo "exit=$?"
+    echo "--- kibo-clip x11-watch (5s; copy something now to see an event) ---"
+    "$CLIP" x11-watch --seconds 5 2>&1; echo "exit=$?"
   fi
   if [ -x "$ATSPI" ]; then
     echo "--- kibo-atspi (watch 6s; focus an entry and a password entry during this window) ---"
