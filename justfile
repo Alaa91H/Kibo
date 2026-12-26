@@ -4,14 +4,22 @@
 default:
     @just --list
 
-# تنسيق الكود
+# تنسيق الكود (spikes + منتج)
 fmt:
     cargo fmt --manifest-path spikes/Cargo.toml --all
+    cargo fmt --all
 
-# الفحص الكامل: تنسيق + clippy بلا تحذيرات + اختبارات كل نماذج المرحلة 0
+# الفحص الكامل: تنسيق + clippy بلا تحذيرات + اختبارات (نماذج المرحلة 0 + منتج M1)
 check:
-    cargo fmt --manifest-path spikes/Cargo.toml --all -- --check
     bash scripts/check-spikes.sh
+    bash scripts/check-product.sh
+
+# اختبارات M1 التكاملية (تتطلب Sway/grim/xdotool/Xvfb/openbox في WSL)
+test-m1-sway:
+    bash scripts/test-m1-sway.sh
+
+test-m1-x11:
+    bash scripts/test-m1-x11.sh
 
 # بناء كل النماذج (مجلد هدف لكل crate كما في check-spikes.sh)
 build *crates:

@@ -1,0 +1,82 @@
+=== Kibo M1: X11 end-to-end (Xvfb + openbox, product binary kibo) ===
+date: 2026-12-26T12:43:47Z
+kernel: Linux 6.18.58.1-microsoft-standard-WSL2
+xvfb: 
+openbox: Openbox 3.6.1
+gtk: 4.14.5
+display=127.0.0.1:91 xkb: rules:      evdev model:      pc105 layout:     us,ara 
+xdpyinfo:     XTEST   dimensions:    1280x800 pixels (325x203 millimeters) 
+--- CLI: doctor --json ---
+doctor json: {   "session": "x11",   "session_type_env": "x11",   "wayland_display": null,   "display": "127.0.0.1:91",   "desktop": null,   "sway_ipc": false,   "hyprland_ipc": false,   "wayland": null,   "wayland_error": null,   "x11": {     "xtest": true,     "xfixes": true,     "xkb": true,     "screen": "1280x800"   },   "x11_error": null,   "tray": "no-watcher",   "remote_desktop_portal": null } 
+PASS doctor --json: session=x11, xtest=true, xkb=true
+PASS doctor text: key injection supported (XTest), input source X11 XKB
+--- start field app ---
+field: xid=4194308 active=True cycles=1
+PASS field app focused before keyboard starts
+--- start kibo --test-io (X11) ---
+kibo: KIBO ready backend=x11-xtest layout=us layout_name="English (US)" tray=unavailable input_source="X11 XKB"
+PASS ready: backend=x11-xtest, layout=us (English (US)), input_source=X11 XKB
+x11 line: KIBO x11 xid=6291460 x=244 y=480 size=792x296
+window geometry: x=244 y=480 w=792 h=296 (logged x=244 y=480 size=792x296)
+PASS window x matches placement log (244 ~ 244)
+PASS window y matches placement log (480 ~ 480)
+PASS window size matches geometry log (792x296)
+meta0: us|English (US)|0|792|296
+PASS initial rows: layout=us name="English (US)" shift=0
+PASS us row1 col0 = a
+--- X11 hints ---
+WM_HINTS: WM_HINTS(WM_HINTS):
+		Client accepts input or input focus: False
+		Initial state is Normal State.
+_NET_WM_STATE: _NET_WM_STATE(ATOM) = _NET_WM_STATE_SKIP_TASKBAR, _NET_WM_STATE_ABOVE
+_NET_WM_WINDOW_TYPE: _NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_UTILITY
+PASS WM_HINTS.input = False
+PASS _NET_WM_STATE_ABOVE set
+PASS window type UTILITY
+--- 20 real pointer clicks on 'a' (row1 col0) ---
+focus baseline: active=True cycles=2 xfocus=4194308 expected=4194308
+PASS 20 real pointer clicks typed 20x 'a' into the focused app
+PASS clicks did not take keyboard focus from the app (focus_cycles stayed 2, X focus on field)
+--- Shift latch -> A ---
+meta shift: us|English (US)|1|792|296
+PASS Shift click latches shift (geometry shift=1)
+PASS row1 col0 label is A at shift level
+PASS shift resets after one shifted key
+PASS shifted key typed 'A'
+--- Backspace and Enter ---
+PASS Backspace removed the last character
+PASS Backspace sent as key event (control=backspace)
+PASS Enter sent as key event (control=enter)
+--- drag grip by (+40,-30) ---
+move log: KIBO moved mode=x11 x=284 y=448
+PASS grip drag moved the X11 window (KIBO moved mode=x11 x=284 y=448)
+PASS dragged window x (+40) (284 ~ 284)
+PASS dragged window y (-30) (448 ~ 450)
+PASS X focus stayed in the app through drag
+--- language button: XKB group -> Arabic ---
+switch log: KIBO layout switched name="Arabic" xkb=ara via="X11 XKB"
+PASS language button switched the XKB group via X11 (name=Arabic, xkb=ara)
+meta ara: ara|Arabic|0|792|296
+PASS rows rebuilt from the Arabic layout (layout=ara shift=0)
+PASS ara row0 col0 = ض
+PASS ara row1 col0 = ش
+--- lam-alef key ---
+lam-alef at row=2 col=6
+PASS lam-alef key typed U+0644 U+0627 (not U+FEFB)
+PASS key log confirms codepoints=U+0644,U+0627
+--- Arabic Shift -> fatha ---
+ara shift row0 col0 label=◌َ meta=ara|Arabic|1|792|296
+PASS Arabic shift level shows fatha with dotted circle (◌َ)
+PASS shifted Arabic key typed fatha U+064E
+PASS key log confirms fatha codepoint U+064E
+PASS focus stayed in the app through Arabic typing (focus_cycles=2, X focus on field)
+--- remote commands hide, show, quit ---
+map state after hide: IsUnMapped
+PASS remote 'kibo hide' unmapped the keyboard window
+PASS remote 'kibo show' mapped the keyboard window again (single instance)
+scripts/test-m1-x11.sh: line 310: 33636 Aborted                 (core dumped) openbox > "$RT/openbox.log" 2>&1
+PASS remote 'kibo quit' terminated the running instance
+kibo log errors (stderr lines):
+libEGL warning: DRI3 error: Could not get DRI3 device
+libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering
+=== RESULT: PASS=38 FAIL=0 ===

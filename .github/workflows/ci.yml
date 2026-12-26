@@ -1,4 +1,4 @@
-name: phase0
+name: ci
 
 on:
   push:
@@ -27,3 +27,25 @@ jobs:
           fi
       - name: Format, lint and test spikes
         run: bash scripts/check-spikes.sh
+
+  product:
+    # Product workspace (M1): kibo-core, kibo-platform, kibo-app.
+    # Integration tests (headless Sway, Xvfb) run locally: scripts/test-m1-*.sh.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config \
+            libgtk-4-dev libxkbcommon-dev libwayland-dev libwayland-bin \
+            wayland-protocols libxcb1-dev libxkbcommon-x11-dev
+          if ! pkg-config --exists gtk4-layer-shell-0; then
+            sudo bash scripts/wsl-install-layer-shell.sh
+          fi
+      - name: Format, lint, test and build product workspace
+        run: bash scripts/check-product.sh

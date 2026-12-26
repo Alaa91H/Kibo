@@ -1,0 +1,319 @@
+#!/usr/bin/env bash
+# Kibo M1 — X11 session (Xvfb + openbox, 1280x800) end-to-end test of `kibo`.
+# Verifies: x11-xtest backend, X11 window hints (no focus, above, utility),
+# placement, 20 pointer clicks delivering 'a' with focus kept, Shift latch,
+# Backspace/Enter, language switch through XKB groups -> Arabic rows, lam-alef
+# codepoints, harakat shift, drag, hide/show/quit remote commands.
+set -u
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+SPIKES=$ROOT/spikes
+KIBO="$HOME/kibo-target-product/debug/kibo"
+OUT=$ROOT/docs/verification/xvfb
+LOG=$OUT/m1-x11.log
+mkdir -p "$OUT"
+
+if [ -z "${KIBO_IN_DBUS:-}" ]; then
+  export KIBO_IN_DBUS=1
+  exec dbus-run-session -- bash "$0" "$@"
+fi
+
+exec > >(tee "$LOG") 2>&1
+
+PASS=0; FAIL=0
+pass() { echo "PASS $*"; PASS=$((PASS+1)); }
+fail() { echo "FAIL $*"; FAIL=$((FAIL+1)); }
+expect_near() {
+  local diff=$(( $2 > $3 ? $2 - $3 : $3 - $2 ))
+  if [ "$diff" -le "$4" ]; then pass "$1 ($3 ~ $2)"; else fail "$1 expected≈$2 got=$3 (tol $4)"; fi
+}
+
+echo "=== Kibo M1: X11 end-to-end (Xvfb + openbox, product binary kibo) ==="
+echo "date: $(date -u +%FT%TZ)"
+echo "kernel: $(uname -sr)"
+echo "xvfb: $(Xvfb -version 2>&1 | grep -m1 'X.Org X Server' | tr -d '\n')"
+echo "openbox: $(openbox --version 2>&1 | head -1)"
+echo "gtk: $(pkg-config --modversion gtk4)"
+
+RT=$(mktemp -d /tmp/kibo-rt-m1x11.XXXXXX); chmod 700 "$RT"
+XVFB_PID=""; OB_PID=""; FIELD_PID=""; KIBO_PID=""
+cleanup() {
+  [ -n "$KIBO_PID" ] && kill "$KIBO_PID" 2>/dev/null
+  [ -n "$FIELD_PID" ] && kill "$FIELD_PID" 2>/dev/null
+  [ -n "$OB_PID" ] && kill "$OB_PID" 2>/dev/null
+  [ -n "$XVFB_PID" ] && kill "$XVFB_PID" 2>/dev/null
+  sleep 0.2
+  rm -rf "$RT"
+}
+trap cleanup EXIT
+
+export DISPLAY=127.0.0.1:91
+unset WAYLAND_DISPLAY WAYLAND_SOCKET
+Xvfb :91 -screen 0 1280x800x24 -listen tcp -ac -noreset > "$RT/xvfb.log" 2>&1 &
+XVFB_PID=$!
+for _ in $(seq 1 50); do xdpyinfo -display "$DISPLAY" >/dev/null 2>&1 && break; sleep 0.1; done
+xdpyinfo -display "$DISPLAY" >/dev/null 2>&1 || { echo "Xvfb did not start"; cat "$RT/xvfb.log"; exit 1; }
+openbox > "$RT/openbox.log" 2>&1 &
+OB_PID=$!
+sleep 0.6
+setxkbmap -layout us,ara
+echo "display=$DISPLAY xkb: $(setxkbmap -query 2>/dev/null | tr '\n' ' ')"
+echo "xdpyinfo: $(xdpyinfo -display "$DISPLAY" | grep -E 'dimensions|XTEST' | tr '\n' ' ')"
+
+export XDG_CONFIG_HOME="$RT/config"
+export XDG_SESSION_TYPE=x11
+
+# ---------- CLI: doctor with the X11 session ----------
+echo "--- CLI: doctor --json ---"
+"$KIBO" doctor --json > "$RT/doctor.json" 2>"$RT/doctor.err"
+echo "doctor json: $(tr '\n' ' ' < "$RT/doctor.json" | head -c 600)"
+if python3 - "$RT/doctor.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding="utf-8"))
+assert d["session"]=="x11", d
+assert d["x11"]["xtest"] is True, d
+assert d["x11"]["xkb"] is True, d
+PY
+then pass "doctor --json: session=x11, xtest=true, xkb=true"; else fail "doctor --json contents unexpected"; fi
+"$KIBO" doctor > "$RT/doctor.txt" 2>&1
+if grep -q "key injection" "$RT/doctor.txt" && grep -q "XTest" "$RT/doctor.txt" && grep -q "X11 XKB" "$RT/doctor.txt"; then
+  pass "doctor text: key injection supported (XTest), input source X11 XKB"
+else
+  fail "doctor text unexpected: $(tr '\n' '|' < "$RT/doctor.txt")"
+fi
+
+# ---------- helpers ----------
+wait_keys() { # before_count -> echoes new count
+  local before=$1
+  for _ in $(seq 1 150); do
+    local now=$(grep -c '^KIBO keys_end' "$RT/kibo.log" 2>/dev/null || true)
+    if [ "${now:-0}" -gt "$before" ]; then echo "$now"; return 0; fi
+    sleep 0.1
+  done
+  return 1
+}
+geom() { python3 "$ROOT/scripts/m1-geom.py" "$RT/kibo.log" "$@"; }
+meta_shift() { geom meta | cut -d'|' -f3; }
+field_get() { python3 - "$RT/field.json" "$1" <<'PY'
+import json,sys
+print(json.load(open(sys.argv[1],encoding="utf-8")).get(sys.argv[2],""))
+PY
+}
+wait_field() { # expected -> 0 when the field text equals expected
+  local want=$1
+  for _ in $(seq 1 80); do
+    [ "$(field_get text)" = "$want" ] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+click_key() { # row col
+  local line x y
+  line=$(geom key "$1" "$2") || { fail "no geometry for key $1,$2"; return 1; }
+  x=$(echo "$line" | cut -d'|' -f2); y=$(echo "$line" | cut -d'|' -f3)
+  xdotool mousemove $((OX + x)) $((OY + y)) click 1
+}
+click_button() { # name
+  local line x y
+  line=$(geom button "$1") || { fail "no geometry for button $1"; return 1; }
+  x=$(echo "$line" | cut -d'|' -f1); y=$(echo "$line" | cut -d'|' -f2)
+  xdotool mousemove $((OX + x)) $((OY + y)) click 1
+}
+win_geometry() { # xid -> sets GX0 GY0 GW GH
+  local g
+  g=$(xwininfo -id "$1" 2>/dev/null)
+  GX0=$(echo "$g" | sed -n 's/.*Absolute upper-left X: *\([0-9-]*\).*/\1/p')
+  GY0=$(echo "$g" | sed -n 's/.*Absolute upper-left Y: *\([0-9-]*\).*/\1/p')
+  GW=$(echo "$g" | sed -n 's/.*Width: *\([0-9]*\).*/\1/p')
+  GH=$(echo "$g" | sed -n 's/.*Height: *\([0-9]*\).*/\1/p')
+}
+
+# ---------- Field app ----------
+echo "--- start field app ---"
+GDK_BACKEND=x11 GTK_USE_PORTAL=0 GSK_RENDERER=cairo python3 "$SPIKES/harness/python/field_gtk.py" \
+  --out "$RT/field.json" --title "KiboField" >"$RT/field.log" 2>&1 &
+FIELD_PID=$!
+for _ in $(seq 1 80); do [ -s "$RT/field.json" ] && break; sleep 0.1; done
+sleep 0.3
+FIELD_XID=$(xdotool search --name '^KiboField$' 2>/dev/null | head -1)
+[ -n "$FIELD_XID" ] && xdotool windowactivate --sync "$FIELD_XID" 2>/dev/null
+[ -n "$FIELD_XID" ] && xdotool windowfocus --sync "$FIELD_XID" 2>/dev/null
+for _ in $(seq 1 30); do [ "$(field_get active)" = "True" ] && break; sleep 0.1; done
+echo "field: xid=${FIELD_XID:-none} active=$(field_get active) cycles=$(field_get focus_cycles)"
+[ "$(field_get active)" = "True" ] && pass "field app focused before keyboard starts" || fail "field app not focused"
+
+# ---------- Launch kibo (X11) ----------
+echo "--- start kibo --test-io (X11) ---"
+GDK_BACKEND=x11 GTK_USE_PORTAL=0 GSK_RENDERER=cairo "$KIBO" --test-io < /dev/null > "$RT/kibo.log" 2>&1 &
+KIBO_PID=$!
+for _ in $(seq 1 150); do grep -q '^KIBO x11 xid=' "$RT/kibo.log" 2>/dev/null && break; sleep 0.1; done
+READY=$(grep -m1 '^KIBO ready' "$RT/kibo.log" 2>/dev/null)
+echo "kibo: $READY"
+if echo "$READY" | grep -q '^KIBO ready backend=x11-xtest layout=us layout_name="English (US)"' && echo "$READY" | grep -q 'input_source="X11 XKB"'; then
+  pass "ready: backend=x11-xtest, layout=us (English (US)), input_source=X11 XKB"
+else
+  fail "ready line unexpected"; sed -n '1,20p' "$RT/kibo.log"
+fi
+X11LINE=$(grep -m1 '^KIBO x11 xid=' "$RT/kibo.log")
+echo "x11 line: $X11LINE"
+OV_XID=$(echo "$X11LINE" | sed -n 's/.* xid=\([0-9]*\).*/\1/p')
+LOG_X=$(echo "$X11LINE" | sed -n 's/.* x=\([0-9-]*\) y=.*/\1/p')
+LOG_Y=$(echo "$X11LINE" | sed -n 's/.* y=\([0-9-]*\) size=.*/\1/p')
+LOG_SIZE=$(echo "$X11LINE" | sed -n 's/.* size=\([0-9]*x[0-9]*\).*/\1/p')
+if [ -z "$OV_XID" ]; then fail "no xid in KIBO x11 line"; sed -n '1,30p' "$RT/kibo.log"; exit 1; fi
+for _ in $(seq 1 100); do
+  N=$(grep -c '^KIBO keys_end' "$RT/kibo.log" 2>/dev/null || true)
+  [ "${N:-0}" -ge 1 ] && break
+  sleep 0.1
+done
+sleep 0.5
+win_geometry "$OV_XID"
+OX=$GX0; OY=$GY0
+echo "window geometry: x=$OX y=$OY w=$GW h=$GH (logged x=$LOG_X y=$LOG_Y size=$LOG_SIZE)"
+expect_near "window x matches placement log" "$LOG_X" "$OX" 4
+expect_near "window y matches placement log" "$LOG_Y" "$OY" 4
+[ "${GW}x${GH}" = "${LOG_X:+$LOG_SIZE}" ] && pass "window size matches geometry log ($LOG_SIZE)" || fail "window size ${GW}x${GH} != logged $LOG_SIZE"
+META=$(geom meta); echo "meta0: $META"
+IFS='|' read -r M_LAYOUT M_NAME M_SHIFT M_W M_H <<< "$META"
+if [ "$M_LAYOUT" = "us" ] && [ "$M_NAME" = "English (US)" ] && [ "$M_SHIFT" = "0" ]; then
+  pass "initial rows: layout=us name=\"English (US)\" shift=0"
+else
+  fail "initial meta unexpected: $META"
+fi
+[ "$(geom key 1 0 | cut -d'|' -f1)" = "a" ] && pass "us row1 col0 = a" || fail "us row1 col0 label: $(geom key 1 0)"
+
+# ---------- X11 hints ----------
+echo "--- X11 hints ---"
+HINTS=$(xprop -id "$OV_XID" WM_HINTS 2>&1)
+STATE=$(xprop -id "$OV_XID" _NET_WM_STATE 2>&1)
+WTYPE=$(xprop -id "$OV_XID" _NET_WM_WINDOW_TYPE 2>&1)
+echo "WM_HINTS: $HINTS"
+echo "_NET_WM_STATE: $STATE"
+echo "_NET_WM_WINDOW_TYPE: $WTYPE"
+case "$HINTS" in *'Client accepts input or input focus: False'*) pass "WM_HINTS.input = False";; *) fail "WM_HINTS.input not False";; esac
+case "$STATE" in *'_NET_WM_STATE_ABOVE'*) pass "_NET_WM_STATE_ABOVE set";; *) fail "_NET_WM_STATE_ABOVE missing";; esac
+case "$WTYPE" in *'_NET_WM_WINDOW_TYPE_UTILITY'*) pass "window type UTILITY";; *) fail "window type not UTILITY";; esac
+
+# ---------- 20 pointer clicks on 'a' ----------
+echo "--- 20 real pointer clicks on 'a' (row1 col0) ---"
+[ -n "$FIELD_XID" ] && xdotool windowactivate --sync "$FIELD_XID" 2>/dev/null
+[ -n "$FIELD_XID" ] && xdotool windowfocus --sync "$FIELD_XID" 2>/dev/null
+sleep 0.6
+BASE_CYCLES=$(field_get focus_cycles)
+echo "focus baseline: active=$(field_get active) cycles=$BASE_CYCLES xfocus=$(xdotool getwindowfocus 2>/dev/null) expected=$FIELD_XID"
+for _ in $(seq 1 20); do click_key 1 0; sleep 0.22; done
+sleep 0.5
+EXP=$(python3 -c 'print("a"*20,end="")')
+if wait_field "$EXP"; then pass "20 real pointer clicks typed 20x 'a' into the focused app"; else fail "expected 20x a got \"$(field_get text)\" (len $(field_get text | wc -c))"; fi
+FOCUSED=$(xdotool getwindowfocus 2>/dev/null)
+if [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "$BASE_CYCLES" ] && [ "$FOCUSED" = "$FIELD_XID" ]; then
+  pass "clicks did not take keyboard focus from the app (focus_cycles stayed $BASE_CYCLES, X focus on field)"
+else
+  fail "focus changed after clicks: $(field_get active) cycles=$(field_get focus_cycles)/$BASE_CYCLES xfocus=$FOCUSED expected=$FIELD_XID"
+fi
+
+echo "--- Shift latch -> A ---"
+click_key 2 0
+N=$(wait_keys "$N") || fail "no geometry block after Shift"
+echo "meta shift: $(geom meta)"
+if [ "$(meta_shift)" = "1" ]; then pass "Shift click latches shift (geometry shift=1)"; else fail "shift not latched: $(geom meta)"; fi
+[ "$(geom key 1 0 | cut -d'|' -f1)" = "A" ] && pass "row1 col0 label is A at shift level" || fail "shift label row1 col0: $(geom key 1 0)"
+click_key 1 0
+N=$(wait_keys "$N") || fail "no geometry block after shifted key"
+if [ "$(meta_shift)" = "0" ]; then pass "shift resets after one shifted key"; else fail "shift did not reset: $(geom meta)"; fi
+EXP=$(python3 -c 'print("a"*20 + "A", end="")')
+if wait_field "$EXP"; then pass "shifted key typed 'A'"; else fail "expected 20a+A got \"$(field_get text)\""; fi
+
+echo "--- Backspace and Enter ---"
+click_key 2 12
+EXP=$(python3 -c 'print("a"*20,end="")')
+if wait_field "$EXP"; then pass "Backspace removed the last character"; else fail "after backspace expected 20a got \"$(field_get text)\""; fi
+grep -q '^KIBO key control=backspace injected=true' "$RT/kibo.log" && pass "Backspace sent as key event (control=backspace)" || fail "no backspace control log"
+click_key 3 3
+sleep 0.4
+grep -q '^KIBO key control=enter injected=true' "$RT/kibo.log" && pass "Enter sent as key event (control=enter)" || fail "no enter control log"
+
+echo "--- drag grip by (+40,-30) ---"
+G=$(geom button grip); GX=$(echo "$G" | cut -d'|' -f1); GY=$(echo "$G" | cut -d'|' -f2)
+DX=$((OX + GX)); DY=$((OY + GY))
+xdotool mousemove --sync "$DX" "$DY" mousedown 1
+sleep 0.15
+for i in 1 2 3 4 5 6 7 8; do
+  xdotool mousemove --sync $((DX + 5 * i)) $((DY - 4 * i))
+  sleep 0.05
+done
+sleep 0.1
+xdotool mouseup 1
+sleep 0.6
+MV=$(grep -m1 '^KIBO moved' "$RT/kibo.log"); echo "move log: $MV"
+if [ -n "$MV" ]; then pass "grip drag moved the X11 window ($MV)"; else fail "no KIBO moved log after drag"; fi
+win_geometry "$OV_XID"
+expect_near "dragged window x (+40)" $((OX + 40)) "$GX0" 4
+expect_near "dragged window y (-30)" $((OY - 30)) "$GY0" 4
+OX=$GX0; OY=$GY0
+FOCUSED=$(xdotool getwindowfocus 2>/dev/null)
+if [ "$FOCUSED" = "$FIELD_XID" ] && [ "$(field_get active)" = "True" ]; then pass "X focus stayed in the app through drag"; else fail "X focus changed after drag: $FOCUSED expected=$FIELD_XID"; fi
+
+echo "--- language button: XKB group -> Arabic ---"
+click_button lang
+for _ in $(seq 1 60); do grep -q '^KIBO layout switched' "$RT/kibo.log" && break; sleep 0.1; done
+SW=$(grep -m1 '^KIBO layout switched' "$RT/kibo.log"); echo "switch log: $SW"
+if echo "$SW" | grep -q 'name="Arabic" xkb=ara via="X11 XKB"'; then pass "language button switched the XKB group via X11 (name=Arabic, xkb=ara)"; else fail "layout switch log unexpected: $SW"; fi
+N=$(wait_keys "$N") || fail "no geometry block after layout switch"
+META=$(geom meta); echo "meta ara: $META"
+if [ "$(echo "$META" | cut -d'|' -f1)" = "ara" ] && [ "$(meta_shift)" = "0" ]; then pass "rows rebuilt from the Arabic layout (layout=ara shift=0)"; else fail "Arabic meta unexpected: $META"; fi
+[ "$(geom key 0 0 | cut -d'|' -f1)" = "ض" ] && pass "ara row0 col0 = ض" || fail "ara row0 col0 label: $(geom key 0 0)"
+[ "$(geom key 1 0 | cut -d'|' -f1)" = "ش" ] && pass "ara row1 col0 = ش" || fail "ara row1 col0 label: $(geom key 1 0)"
+
+echo "--- lam-alef key ---"
+LA=$(geom find "لا") || { fail "lam-alef key not found in geometry"; LA="0|0"; }
+LA_ROW=$(echo "$LA" | cut -d'|' -f1); LA_COL=$(echo "$LA" | cut -d'|' -f2)
+echo "lam-alef at row=$LA_ROW col=$LA_COL"
+click_key "$LA_ROW" "$LA_COL"
+EXP=$(python3 -c 'print("a"*20 + "\u0644\u0627", end="")')
+if wait_field "$EXP"; then pass "lam-alef key typed U+0644 U+0627 (not U+FEFB)"; else fail "expected 20a+lam-alef got \"$(field_get text)\""; fi
+grep -q '^KIBO key label="لا" text="لا" codepoints=U+0644,U+0627 injected=true' "$RT/kibo.log" && pass "key log confirms codepoints=U+0644,U+0627" || fail "lam-alef key log missing"
+
+echo "--- Arabic Shift -> fatha ---"
+click_key 2 0
+N=$(wait_keys "$N") || fail "no geometry block after Arabic Shift"
+SH=$(geom key 0 0 | cut -d'|' -f1)
+echo "ara shift row0 col0 label=$SH meta=$(geom meta)"
+if [ "$(meta_shift)" = "1" ] && [ "$SH" = "◌َ" ]; then pass "Arabic shift level shows fatha with dotted circle (◌َ)"; else fail "Arabic shift key label unexpected: $SH"; fi
+click_key 0 0
+N=$(wait_keys "$N") || fail "no geometry block after fatha key"
+EXP=$(python3 -c 'print("a"*20 + "\u0644\u0627\u064e", end="")')
+if wait_field "$EXP"; then pass "shifted Arabic key typed fatha U+064E"; else fail "expected 20a+[0644,0627,064E], got \"$(field_get text)\""; fi
+grep -q 'codepoints=U+064E injected=true' "$RT/kibo.log" && pass "key log confirms fatha codepoint U+064E" || fail "fatha key log missing"
+FOCUSED=$(xdotool getwindowfocus 2>/dev/null)
+if [ "$(field_get active)" = "True" ] && [ "$FOCUSED" = "$FIELD_XID" ] && [ "$(field_get focus_cycles)" = "$BASE_CYCLES" ]; then
+  pass "focus stayed in the app through Arabic typing (focus_cycles=$BASE_CYCLES, X focus on field)"
+else
+  fail "focus changed: $(field_get active) cycles=$(field_get focus_cycles)/$BASE_CYCLES xfocus=$FOCUSED"
+fi
+
+echo "--- remote commands hide, show, quit ---"
+"$KIBO" hide > "$RT/hide.out" 2>&1
+sleep 0.8
+MAP=$(xwininfo -id "$OV_XID" 2>/dev/null | sed -n 's/.*Map State: *//p')
+echo "map state after hide: $MAP"
+[ "$MAP" = "IsUnMapped" ] && pass "remote 'kibo hide' unmapped the keyboard window" || fail "map state after hide: $MAP"
+"$KIBO" show > "$RT/show.out" 2>&1
+VIEW="" 
+for _ in $(seq 1 40); do
+  VIEW=$(xwininfo -id "$OV_XID" 2>/dev/null | sed -n 's/.*Map State: *//p')
+  [ "$VIEW" = "IsViewable" ] && break
+  sleep 0.1
+done
+[ "$VIEW" = "IsViewable" ] && pass "remote 'kibo show' mapped the keyboard window again (single instance)" || fail "map state after show: $VIEW"
+"$KIBO" quit > "$RT/quit.out" 2>&1
+QUIT_OK=0
+for _ in $(seq 1 40); do
+  if ! kill -0 "$KIBO_PID" 2>/dev/null; then QUIT_OK=1; break; fi
+  sleep 0.1
+done
+if [ "$QUIT_OK" = "1" ]; then pass "remote 'kibo quit' terminated the running instance"; KIBO_PID=""; else fail "kibo process still running after 'kibo quit'"; fi
+
+echo "kibo log errors (stderr lines):"
+grep -vE '^(KIBO |$)' "$RT/kibo.log" | head -10
+echo "=== RESULT: PASS=$PASS FAIL=$FAIL ==="
+[ "$FAIL" = "0" ]
