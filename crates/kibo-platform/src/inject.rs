@@ -32,18 +32,31 @@ pub enum ControlKey {
     Delete,
     Left,
     Right,
+    Up,
+    Down,
+    Home,
+    End,
+    PageUp,
+    PageDown,
 }
 
 impl ControlKey {
-    /// Linux evdev key code (Backspace 14, Tab 15, Enter 28, Left 105,
-    /// Right 106, Delete 111).
+    /// Linux evdev key code (Backspace 14, Tab 15, Enter 28, Home 102, Up 103,
+    /// PageUp 104, Left 105, Right 106, End 107, Down 108, PageDown 109,
+    /// Delete 111).
     pub fn evdev(self) -> u16 {
         match self {
             ControlKey::Backspace => 14,
             ControlKey::Tab => 15,
             ControlKey::Enter => 28,
+            ControlKey::Home => 102,
+            ControlKey::Up => 103,
+            ControlKey::PageUp => 104,
             ControlKey::Left => 105,
             ControlKey::Right => 106,
+            ControlKey::End => 107,
+            ControlKey::Down => 108,
+            ControlKey::PageDown => 109,
             ControlKey::Delete => 111,
         }
     }
@@ -57,6 +70,12 @@ impl ControlKey {
             ControlKey::Delete => "delete",
             ControlKey::Left => "left",
             ControlKey::Right => "right",
+            ControlKey::Up => "up",
+            ControlKey::Down => "down",
+            ControlKey::Home => "home",
+            ControlKey::End => "end",
+            ControlKey::PageUp => "pageup",
+            ControlKey::PageDown => "pagedown",
         }
     }
 }
@@ -87,8 +106,8 @@ impl Injector {
         }
     }
 
-    /// Send a control key (Backspace, Tab, Enter, Delete, Left, Right) to the
-    /// focused application.
+    /// Send a control key (Backspace, Tab, Enter, Delete, arrows, Home, End,
+    /// PageUp, PageDown) to the focused application.
     pub fn tap_control(&mut self, key: ControlKey) -> Result<()> {
         match &mut self.inner {
             Inner::Wayland(vkbd) => vkbd.tap_layout_key(key.evdev(), Duration::from_millis(8)),
@@ -109,6 +128,12 @@ mod tests {
         assert_eq!(ControlKey::Left.evdev(), 105);
         assert_eq!(ControlKey::Right.evdev(), 106);
         assert_eq!(ControlKey::Delete.evdev(), 111);
+        assert_eq!(ControlKey::Up.evdev(), 103);
+        assert_eq!(ControlKey::Down.evdev(), 108);
+        assert_eq!(ControlKey::Home.evdev(), 102);
+        assert_eq!(ControlKey::End.evdev(), 107);
+        assert_eq!(ControlKey::PageUp.evdev(), 104);
+        assert_eq!(ControlKey::PageDown.evdev(), 109);
     }
 
     #[test]
@@ -119,6 +144,12 @@ mod tests {
         assert_eq!(ControlKey::Delete.name(), "delete");
         assert_eq!(ControlKey::Left.name(), "left");
         assert_eq!(ControlKey::Right.name(), "right");
+        assert_eq!(ControlKey::Up.name(), "up");
+        assert_eq!(ControlKey::Down.name(), "down");
+        assert_eq!(ControlKey::Home.name(), "home");
+        assert_eq!(ControlKey::End.name(), "end");
+        assert_eq!(ControlKey::PageUp.name(), "pageup");
+        assert_eq!(ControlKey::PageDown.name(), "pagedown");
     }
 
     #[test]

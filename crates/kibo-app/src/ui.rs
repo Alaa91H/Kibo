@@ -18,6 +18,7 @@ pub(crate) struct Shell {
     pub translate_button: Button,
     pub translate_box: GtkBox,
     pub translate_target: Button,
+    pub translate_source: Button,
     pub translate_swap: Button,
     pub translate_text: Label,
     pub translate_run: Button,
@@ -156,18 +157,24 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     let translate_box = GtkBox::new(Orientation::Horizontal, 6);
     translate_box.add_css_class("kibo-translate");
     translate_box.set_visible(false);
-    let translate_target = Button::with_label("→ EN");
-    translate_target.set_focus_on_click(false);
-    translate_target.set_can_focus(false);
-    translate_target.add_css_class("kibo-translate-target");
-    translate_target.set_tooltip_text(Some(strings.translate_language_tooltip));
-    translate_box.append(&translate_target);
+    let translate_source = Button::with_label("Auto →");
+    translate_source.set_focus_on_click(false);
+    translate_source.set_can_focus(false);
+    translate_source.add_css_class("kibo-translate-target");
+    translate_source.set_tooltip_text(Some(strings.translate_source_tooltip));
+    translate_box.append(&translate_source);
     let translate_swap = Button::with_label("⇄");
     translate_swap.set_focus_on_click(false);
     translate_swap.set_can_focus(false);
     translate_swap.add_css_class("kibo-chip");
     translate_swap.set_tooltip_text(Some(strings.translate_swap_tooltip));
     translate_box.append(&translate_swap);
+    let translate_target = Button::with_label("→ EN");
+    translate_target.set_focus_on_click(false);
+    translate_target.set_can_focus(false);
+    translate_target.add_css_class("kibo-translate-target");
+    translate_target.set_tooltip_text(Some(strings.translate_language_tooltip));
+    translate_box.append(&translate_target);
     let translate_text = Label::new(Some(strings.translate_placeholder));
     translate_text.add_css_class("kibo-translate-text");
     translate_text.add_css_class("kibo-translate-empty");
@@ -229,6 +236,7 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
         translate_button,
         translate_box,
         translate_target,
+        translate_source,
         translate_swap,
         translate_text,
         translate_run,

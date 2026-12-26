@@ -13,11 +13,17 @@ use crate::i18n::Lang;
 /// Longest label shown on a clipboard history button.
 const CLIPBOARD_LABEL_CHARS: usize = 28;
 
-/// Language-neutral glyphs for the control row.
+/// Language-neutral labels for the control row.
 const TAB_LABEL: &str = "⇥";
 const LEFT_LABEL: &str = "←";
 const RIGHT_LABEL: &str = "→";
 const DELETE_LABEL: &str = "⌦";
+const UP_LABEL: &str = "↑";
+const DOWN_LABEL: &str = "↓";
+const HOME_LABEL: &str = "Home";
+const END_LABEL: &str = "End";
+const PAGE_UP_LABEL: &str = "PgUp";
+const PAGE_DOWN_LABEL: &str = "PgDn";
 
 /// Page currently shown in the key area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,6 +68,12 @@ fn control_row() -> Vec<KeySpec> {
         control_key(ControlKey::Left, LEFT_LABEL),
         control_key(ControlKey::Right, RIGHT_LABEL),
         control_key(ControlKey::Delete, DELETE_LABEL),
+        control_key(ControlKey::Up, UP_LABEL),
+        control_key(ControlKey::Down, DOWN_LABEL),
+        control_key(ControlKey::Home, HOME_LABEL),
+        control_key(ControlKey::End, END_LABEL),
+        control_key(ControlKey::PageUp, PAGE_UP_LABEL),
+        control_key(ControlKey::PageDown, PAGE_DOWN_LABEL),
     ]
 }
 
@@ -158,24 +170,28 @@ fn clipboard_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     rows
 }
 
-/// Target-language choices for the translation panel (16 languages, 4 rows).
-fn language_rows() -> Vec<Vec<KeySpec>> {
+/// Language choices for the translation panel (16 languages, four per row).
+/// In source mode an `Auto` key is prepended so local detection can be chosen
+/// again (TL-09); in target mode only real languages are listed.
+fn language_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     let ui = Lang::detect();
-    LANGUAGES
-        .chunks(4)
-        .map(|chunk| {
-            chunk
-                .iter()
-                .map(|lang| KeySpec {
-                    kind: KeyKind::Language(lang.code),
-                    label: match ui {
-                        Lang::Ar => lang.name_ar.to_string(),
-                        Lang::En => lang.name_en.to_string(),
-                    },
-                })
-                .collect()
-        })
-        .collect()
+    let mut keys = Vec::new();
+    if st.language_pick_source {
+        keys.push(KeySpec {
+            kind: KeyKind::LanguageAuto,
+            label: st.strings.language_auto.to_string(),
+        });
+    }
+    for lang in LANGUAGES {
+        keys.push(KeySpec {
+            kind: KeyKind::Language(lang.code),
+            label: match ui {
+                Lang::Ar => lang.name_ar.to_string(),
+                Lang::En => lang.name_en.to_string(),
+            },
+        });
+    }
+    keys.chunks(4).map(|chunk| chunk.to_vec()).collect()
 }
 
 /// Key rows for the page currently selected in `st`.
@@ -185,7 +201,7 @@ pub(crate) fn key_specs_for(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
         Page::Symbols => symbols_rows(st),
         Page::Emoji => emoji_rows(st),
         Page::Clipboard => clipboard_rows(st),
-        Page::Languages => language_rows(),
+        Page::Languages => language_rows(st),
     }
 }
 

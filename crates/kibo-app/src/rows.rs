@@ -44,8 +44,13 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                 KeyKind::Control(ControlKey::Backspace) | KeyKind::Control(ControlKey::Delete) => {
                     button.set_size_request(56, 44)
                 }
+                KeyKind::Control(
+                    ControlKey::Home | ControlKey::End | ControlKey::PageUp | ControlKey::PageDown,
+                ) => button.set_size_request(62, 44),
                 KeyKind::Control(ControlKey::Enter) => button.set_size_request(64, 44),
-                KeyKind::Control(_) | KeyKind::Language(_) => button.set_size_request(52, 44),
+                KeyKind::Control(_) | KeyKind::Language(_) | KeyKind::LanguageAuto => {
+                    button.set_size_request(52, 44)
+                }
                 KeyKind::Text(text) if text == " " => button.set_size_request(200, 44),
                 KeyKind::Text(_) => {}
             }
@@ -172,7 +177,14 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
                 state.borrow_mut().set_status(&msg);
             }
         }
-        KeyKind::Language(code) => crate::translator::set_target(state, code),
+        KeyKind::Language(code) => {
+            if state.borrow().language_pick_source {
+                crate::translator::set_source(state, code);
+            } else {
+                crate::translator::set_target(state, code);
+            }
+        }
+        KeyKind::LanguageAuto => crate::translator::set_source(state, "auto"),
         KeyKind::Control(key) => {
             let key = *key;
             let mut st = state.borrow_mut();
@@ -257,6 +269,7 @@ fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32) {
     ];
     if st.translator_open {
         buttons.push(("tr_target", &st.translate_target));
+        buttons.push(("tr_source", &st.translate_source));
         buttons.push(("tr_swap", &st.translate_swap));
         buttons.push(("tr_run", &st.translate_run));
         buttons.push(("tr_close", &st.translate_close));

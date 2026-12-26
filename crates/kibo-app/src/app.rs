@@ -31,6 +31,7 @@ pub enum KeyKind {
     Shift,
     Control(ControlKey),
     Language(&'static str),
+    LanguageAuto,
 }
 
 #[derive(Debug, Clone)]
@@ -56,6 +57,7 @@ pub struct KeyboardApp {
     pub translate_button: Button,
     pub translate_box: gtk::Box,
     pub translate_target: Button,
+    pub translate_source: Button,
     pub translate_swap: Button,
     pub translate_text: Label,
     pub translate_run: Button,
@@ -87,6 +89,7 @@ pub struct KeyboardApp {
     pub clipboard_status: Option<String>,
     pub clipboard_rx: Receiver<ClipboardEvent>,
     pub translator_open: bool,
+    pub language_pick_source: bool,
     pub translator_pending: bool,
     pub translator_text: String,
     pub translator_seq: u64,
@@ -235,6 +238,7 @@ impl KeyboardApp {
             translate_button: shell.translate_button,
             translate_box: shell.translate_box,
             translate_target: shell.translate_target,
+            translate_source: shell.translate_source,
             translate_swap: shell.translate_swap,
             translate_text: shell.translate_text,
             translate_run: shell.translate_run,
@@ -266,6 +270,7 @@ impl KeyboardApp {
             clipboard_status: None,
             clipboard_rx,
             translator_open: false,
+            language_pick_source: false,
             translator_pending: false,
             translator_text: String::new(),
             translator_seq: 0,
@@ -294,6 +299,7 @@ impl KeyboardApp {
                     let mut app = st.borrow_mut();
                     app.tracker.on_break();
                     app.page = Page::Letters;
+                    app.language_pick_source = false;
                     drop(app);
                     rows::rebuild_rows(&st);
                 }
@@ -414,6 +420,9 @@ impl KeyboardApp {
         self.tracker.on_break();
         if page != Page::Letters {
             self.shift_latched = false;
+        }
+        if page != Page::Languages {
+            self.language_pick_source = false;
         }
         let msg = match page {
             Page::Clipboard => {

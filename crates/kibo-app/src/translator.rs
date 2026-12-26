@@ -58,6 +58,13 @@ pub(crate) fn refresh(st: &mut KeyboardApp) {
     }
     let target = st.config.translation.target.to_uppercase();
     st.translate_target.set_label(&format!("→ {target}"));
+    let source = st.config.translation.source.clone();
+    let source_label = if source.eq_ignore_ascii_case("auto") {
+        st.strings.language_auto.to_string()
+    } else {
+        source.to_uppercase()
+    };
+    st.translate_source.set_label(&format!("{source_label} →"));
 }
 
 fn report_error(st: &mut KeyboardApp, message: &str) {
@@ -83,6 +90,9 @@ fn set_open(state: &Rc<RefCell<KeyboardApp>>, open: bool) {
     {
         let mut st = state.borrow_mut();
         st.translator_open = open;
+        if open {
+            st.language_pick_source = false;
+        }
         // Panel typing and inserted results are not part of the tracked word.
         st.tracker.on_break();
         // Closing on the language page must not leave the picker behind.
@@ -109,13 +119,14 @@ fn set_open(state: &Rc<RefCell<KeyboardApp>>, open: bool) {
 /// Connect the toolbar and panel buttons to the panel actions.
 pub(crate) fn wire(state: &Rc<RefCell<KeyboardApp>>) {
     type Action = fn(&Rc<RefCell<KeyboardApp>>);
-    let buttons: [(Button, Action); 5] = {
+    let buttons: [(Button, Action); 6] = {
         let s = state.borrow();
         [
             (s.translate_button.clone(), toggle),
             (s.translate_run.clone(), request),
             (s.translate_close.clone(), close),
-            (s.translate_target.clone(), open_languages),
+            (s.translate_target.clone(), open_choose_target),
+            (s.translate_source.clone(), open_choose_source),
             (s.translate_swap.clone(), swap),
         ]
     };
@@ -137,15 +148,28 @@ fn persist_config(st: &KeyboardApp) -> bool {
     }
 }
 
-/// Open the language page from the panel's target button (TL-10).
-pub(crate) fn open_languages(state: &Rc<RefCell<KeyboardApp>>) {
+/// Open the language page to pick the target language (TL-10).
+pub(crate) fn open_choose_target(state: &Rc<RefCell<KeyboardApp>>) {
+    open_language_page(state, false);
+}
+
+/// Open the language page to pick the source language or `Auto` (TL-09).
+pub(crate) fn open_choose_source(state: &Rc<RefCell<KeyboardApp>>) {
+    open_language_page(state, true);
+}
+
+fn open_language_page(state: &Rc<RefCell<KeyboardApp>>, source: bool) {
     {
         let mut st = state.borrow_mut();
         if !st.translator_open {
             return;
         }
+        st.language_pick_source = source;
         st.set_page(Page::Languages);
-        st.emit("KIBO translate languages=open");
+        st.emit(&format!(
+            "KIBO translate languages=open mode={}",
+            if source { "source" } else { "target" }
+        ));
     }
     rows::rebuild_rows(state);
 }
@@ -157,7 +181,7 @@ pub(crate) fn set_target(state: &Rc<RefCell<KeyboardApp>>, code: &'static str) {
     };
     {
         let mut st = state.borrow_mut();
-        if !st.translator_open || st.page != Page::Languages {
+        if !st.translator_open || st.page != Page::Languages || st.language_pick_source {
             return;
         }
         // A new target makes an in-flight request (old direction) stale.
@@ -171,6 +195,33 @@ pub(crate) fn set_target(state: &Rc<RefCell<KeyboardApp>>, code: &'static str) {
             "KIBO translate target={} saved={saved}",
             lang.code
         ));
+    }
+    rows::rebuild_rows(state);
+}
+
+/// Pick the source language (or `"auto"` for local detection), persist it and
+/// return to the key rows. Changing the source cancels an in-flight request (TL-09).
+pub(crate) fn set_source(state: &Rc<RefCell<KeyboardApp>>, code: &'static str) {
+    let resolved = if code == "auto" {
+        "auto"
+    } else {
+        match find_language(code) {
+            Some(lang) => lang.code,
+            None => return,
+        }
+    };
+    {
+        let mut st = state.borrow_mut();
+        if !st.translator_open || st.page != Page::Languages || !st.language_pick_source {
+            return;
+        }
+        cancel_on_edit(&mut st);
+        st.config.translation.source = resolved.to_string();
+        let saved = persist_config(&st);
+        st.set_page(Page::Letters);
+        st.set_status("");
+        refresh(&mut st);
+        st.emit(&format!("KIBO translate source={resolved} saved={saved}"));
     }
     rows::rebuild_rows(state);
 }
@@ -232,7 +283,7 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
         return false;
     }
     match kind {
-        KeyKind::Language(_) => return false,
+        KeyKind::Language(_) | KeyKind::LanguageAuto => return false,
         KeyKind::Shift => {}
         KeyKind::Text(text) => {
             let mut st = state.borrow_mut();

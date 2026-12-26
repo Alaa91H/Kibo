@@ -150,6 +150,12 @@ mod tests {
             (105, "Left"),
             (106, "Right"),
             (111, "Delete"),
+            (103, "Up"),
+            (108, "Down"),
+            (102, "Home"),
+            (107, "End"),
+            (104, "Prior"),
+            (109, "Next"),
         ] {
             let code = xkb::Keycode::new(u32::from(evdev) + XKB_EVDEV_OFFSET);
             let sym = state.key_get_one_sym(code);
