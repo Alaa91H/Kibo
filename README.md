@@ -8,18 +8,20 @@ It types into the focused application without taking keyboard focus away, follow
 
 ## Status
 
-Current release: **0.1.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) for the full status snapshot and known limitations.
+Current release: **0.2.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) for the full status snapshot and known limitations.
 
 | Milestone | Scope | Status |
 |---|---|---|
 | Phase 0 | Feasibility spikes for injection, overlay windows, tray, clipboard, input source | Complete |
 | M1 | Product core: GTK4 keyboard, Wayland/X11 backends, layout switch, CLI, `doctor`, tray | Complete |
 | M2a | Numbers/symbols page, emoji picker, clipboard history | Complete |
-| M2b | Control keys: Tab, Left, Right, Delete | Complete |
+| M2b | Control keys: Tab, Left, Right, Delete, plus Up/Down and Home/End/PgUp/PgDn navigation keys | Complete |
 | M2c | Translation engine and `kibo translate` CLI | Complete |
-| M2d | In-window translation panel (free online services only) | Complete |
+| M2d | In-window translation panel (free online services only) with target and source pickers | Complete |
 | M3a | Writing aid: local word-completion suggestions (English + Arabic) | Complete |
-| M2/M3 remaining work, voice input | Settings, autocorrect/grammar, Up/Down keys, voice input, more desktops | Planned |
+| M3b | Writing aid: personal dictionary (`kibo dictionary`) merged into suggestions | Complete |
+| 0.2.0 | Desktop entry, SVG icon, install script and release tarball integration | Complete |
+| M2/M3 remaining work, voice input | Settings, autocorrect/grammar, key repeat, voice input, more desktops | Planned |
 
 ## Features
 
@@ -28,10 +30,11 @@ Current release: **0.1.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 - **Text injection** — `zwp_virtual_keyboard_v1` on Wayland, XTest on X11. Arabic presentation forms (lam-alef) are decomposed to logical characters, and harakat are sent with Shift.
 - **Layout switching** — Sway IPC and X11 XKB groups; the language button switches the system layout, and rows rebuild for the new layout.
 - **Pages** — `123` numbers and symbols, an emoji picker (32 emoji), and clipboard history (last 8 text entries, in memory only).
-- **Control keys** — Tab, Left, Right and Delete on a fourth row of the letters page.
+- **Control keys** — Tab, Left, Right, Delete, Up, Down, Home, End, PageUp and PageDown on a fourth row of the letters page.
 - **Translation (online only)** — MyMemory (default) or a LibreTranslate server URL you configure. Network use requires explicit consent. No local translation engine and no model downloads.
-- **Translation panel** — toolbar button opens an in-window panel with editable text, target-language picker, direction swap, Translate and Close buttons. The result is typed into the focused application.
-- **Word suggestions** — a fixed three-slot bar above the keys shows up to three completions for the word typed on Kibo, from built-in English (305 words) and Arabic (280 words) lists. Accepting a suggestion types only the missing letters.
+- **Translation panel** — toolbar button opens an in-window panel with editable text, target-language and source-language pickers, direction swap, Translate and Close buttons. The result is typed into the focused application.
+- **Word suggestions** — a fixed three-slot bar above the keys shows up to three completions for the word typed on Kibo, from built-in English (305 words) and Arabic (280 words) lists plus your personal dictionary. Accepting a suggestion types only the missing letters.
+- **Personal dictionary** — `kibo dictionary` adds, removes, imports, exports and resets your own words in a local file that feeds the suggestion bar.
 - **CLI** — `kibo doctor [--json]` reports platform capabilities as `supported`, `partial` or `unsupported` with a reason for each feature.
 - **Bilingual UI** — Arabic and English interface strings.
 
@@ -39,12 +42,13 @@ Current release: **0.1.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 
 | Path | Contents |
 |---|---|
-| `crates/kibo-core` | Pure logic: keysyms, XKB layout, config, pages, clipboard history, translation helpers, word suggestions |
+| `crates/kibo-core` | Pure logic: keysyms, XKB layout, config, pages, clipboard history, translation helpers, word suggestions, personal dictionary |
 | `crates/kibo-platform` | Linux integration: injection (Wayland vkbd, X11 XTest), capability probe and doctor, input source adapters, clipboard watchers, network translation providers, tray |
 | `crates/kibo-app` | The `kibo` binary: GTK4 window, pages, Shift, language button, translation panel, suggestion bar, drag, i18n |
 | `spikes/` | Phase 0 feasibility prototypes and test harnesses (not part of the product workspace) |
 | `docs/` | Project status, architecture, roadmap, decisions, session log |
-| `scripts/` | Environment setup, checks and integration test suites |
+| `packaging/` | Desktop entry and scalable SVG application icon |
+| `scripts/` | Environment setup, checks, install script and integration test suites |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for details.
 
@@ -65,6 +69,16 @@ cargo build -p kibo-app
 ./target/debug/kibo
 ```
 
+### Install for the current user
+
+The release tarball contains the `kibo` binary, `README.md`, `CHANGELOG.md`, `LICENSE`, the desktop entry and the SVG icon. After a release build you can also install from the repository:
+
+```bash
+scripts/install.sh --binary target/release/kibo
+```
+
+This installs `kibo` to `$PREFIX/bin` (default `~/.local/bin`), the desktop entry to `$PREFIX/share/applications/io.github.alaa91h.Kibo.desktop` and the icon to `$PREFIX/share/icons/hicolor/scalable/apps/io.github.alaa91h.Kibo.svg`. Set `PREFIX` to another prefix if needed.
+
 ### Commands
 
 | Command | Purpose |
@@ -73,6 +87,7 @@ cargo build -p kibo-app
 | `kibo hide` / `kibo toggle` / `kibo quit` | Hide, toggle or quit the running instance over D-Bus |
 | `kibo doctor [--json]` | Report platform capabilities and feature status with reasons |
 | `kibo translate ...` | Translate text through the configured online provider |
+| `kibo dictionary list\|add WORD\|remove WORD\|import FILE\|export FILE\|reset\|path` | Manage the local personal dictionary used by word suggestions |
 | `kibo --version` | Print the version (release builds take it from the git tag) |
 
 ### Pages
@@ -85,7 +100,7 @@ The toolbar has buttons for `123` (numbers and symbols), `😀` (32 emoji) and `
 
 ### Control keys
 
-A fourth row on the letters page only: `⇥` (Tab), `←` (Left), `→` (Right), `⌦` (Delete). They are sent as real key events through the same path as `⌫` and `⏎` (Wayland keymap `us`, X11 XTest), so they work while focus stays in the application. Up/Down and key repeat are not implemented yet.
+A fourth row on the letters page only: `⇥` (Tab), `←` (Left), `→` (Right), `⌦` (Delete), `↑` (Up), `↓` (Down), `Home`, `End`, `PgUp` (PageUp) and `PgDn` (PageDown). They are sent as real key events through the same path as `⌫` and `⏎` (Wayland keymap `us`, X11 XTest), so they work while focus stays in the application. Key repeat is not implemented yet.
 
 ### Word suggestions
 
@@ -98,13 +113,31 @@ A three-slot bar above the keys is always present inside the window (empty slots
 - The tracked word comes from Kibo key presses only; it ends on space, punctuation, emoji, control keys, page changes, layout changes and opening or closing the translation panel. Backspace over an Arabic diacritic removes only the mark.
 - Set `keyboard.suggestions` to `false` in the configuration to disable the bar.
 
-Autocorrect, grammar checking, spell checking and a personal dictionary are not implemented yet.
+### Personal dictionary
+
+`kibo dictionary` manages a local list of your own words for the suggestion bar, stored at `$XDG_DATA_HOME/kibo/dictionary.txt` (default `~/.local/share/kibo/dictionary.txt`), one word per line, sorted and readable only by you.
+
+```bash
+kibo dictionary add Kibology
+kibo dictionary list
+kibo dictionary remove Kibology
+kibo dictionary import words.txt
+kibo dictionary export words.txt
+kibo dictionary reset
+kibo dictionary path
+```
+
+- Words may use Latin or Arabic letters plus ASCII digits, apostrophe and hyphen, and must be 2–40 characters. Latin words are stored lowercase; Arabic diacritics and tatweel are removed; imports validate every line before changing anything.
+- Personal words are merged with the built-in lists under the same matching, ordering and duplicate rules (prefix of at least 2 characters, up to 3 suggestions, longest first).
+- The file is re-read on each suggestion refresh, so changes made with the CLI apply without restarting the app. Only explicit commands change the dictionary; Kibo never learns from typed text.
+
+Autocorrect, grammar checking and spell checking are not implemented yet.
 
 ### Translation
 
 Translation uses free online services only: **MyMemory** (default, no API key) or a **LibreTranslate** server URL that you configure. There is no local translation engine and no model download. Network providers never send anything without explicit consent: set `translation.network_consent` to `true` in the configuration (persistent consent), or pass `--allow-network` for one CLI call. Setting `"provider": null` disables translation with a clear message.
 
-**In-window panel** — the `🌐` toolbar button opens a panel with the target language, an editable text buffer, and Translate and Close buttons. While the panel is open, key clicks edit the panel buffer instead of the focused application. `⏎` or Translate sends the text to the configured service on a background thread and types the cleaned result into the focused application without pressing Enter and without touching the clipboard. The panel requires `translation.network_consent=true` and shows a clear message on any error. Editing the text, changing the target or swapping direction cancels an in-flight request; closing the panel discards any late reply. The target button (`→ XX`) opens a 16-language picker page and saves the choice in `config.json`; the swap button (`⇄`) switches the translation direction, clears the buffer and fails with a clear message when the source cannot be determined. A manual source picker, language search, preview and undo are not implemented yet.
+**In-window panel** — the `🌐` toolbar button opens a panel with source and target language buttons, an editable text buffer, and Translate and Close buttons. While the panel is open, key clicks edit the panel buffer instead of the focused application. `⏎` or Translate sends the text to the configured service on a background thread and types the cleaned result into the focused application without pressing Enter and without touching the clipboard. The panel requires `translation.network_consent=true` and shows a clear message on any error. Editing the text, changing the source or target, or swapping direction cancels an in-flight request; closing the panel discards any late reply. The target button (`→ XX`) opens a 16-language picker page and saves the choice in `config.json`; the source button (`Auto →` or `XX →`) opens the same page in source mode with an `Auto` key for local detection and saves the chosen source. The swap button (`⇄`) switches the translation direction, clears the buffer and fails with a clear message when the source cannot be determined. Language search, preview and undo are not implemented yet.
 
 **Command line**
 
@@ -180,7 +213,7 @@ Integration suites need a prepared WSL2 Ubuntu 24.04 environment with Sway, grim
 
 ## Releases
 
-The version number comes only from git tags of the form `vMAJOR.MINOR.PATCH`. On a tag push, the CI workflow derives the version from the tag, sets the workspace package version, builds the release binary, verifies `kibo --version`, packages a tarball with a SHA-256 checksum and publishes a GitHub release. See [CHANGELOG.md](CHANGELOG.md).
+The version number comes only from git tags of the form `vMAJOR.MINOR.PATCH`. On a tag push, the CI workflow derives the version from the tag, sets the workspace package version, builds the release binary, verifies `kibo --version`, packages a tarball with the binary, documentation, desktop entry, icon and a SHA-256 checksum, and publishes a GitHub release. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Documentation
 

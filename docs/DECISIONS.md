@@ -1,6 +1,6 @@
 # Design Decisions
 
-This file records the design decisions behind Kibo. Records use identifiers `ADR-0001` to `ADR-0009`; earlier milestones tracked them as separate files and they are consolidated here.
+This file records the design decisions behind Kibo. Records use identifiers `ADR-0001` to `ADR-0010`; earlier milestones tracked them as separate files and they are consolidated here.
 
 | ID | Decision | Status |
 |---|---|---|
@@ -9,10 +9,11 @@ This file records the design decisions behind Kibo. Records use identifiers `ADR
 | ADR-0003 | License: GPL-3.0-or-later | Accepted |
 | ADR-0004 | Product architecture and M1 scope | Accepted |
 | ADR-0005 | Pages, emoji picker and clipboard history | Accepted |
-| ADR-0006 | Control keys: Tab, Left, Right, Delete | Accepted |
+| ADR-0006 | Control keys: Tab, Left, Right, Delete; navigation cluster | Accepted (extended in 0.2.0) |
 | ADR-0007 | Translation engine and `kibo translate` CLI | Accepted (extended by ADR-0008) |
-| ADR-0008 | In-window translation panel; free online services only | Accepted |
+| ADR-0008 | In-window translation panel; free online services only | Accepted (source picker added in 0.2.0) |
 | ADR-0009 | Writing aid: local word-completion suggestions | Accepted |
+| ADR-0010 | Personal dictionary storage, CLI and suggestion merging | Accepted |
 
 ## ADR-0001 — Key injection paths and backend selection
 
@@ -83,9 +84,10 @@ This file records the design decisions behind Kibo. Records use identifiers `ADR
 - `ControlKey` covers Tab (15), Left (105), Right (106), Delete (111) plus Backspace (14) and Enter (28) with one shared name used in logs.
 - Add a fourth row to the letters page only with Tab, Left, Right and Delete glyphs.
 - Send control keys as real key events through the fixed `us` keymap on Wayland and XTest on X11, so they work while focus stays in the application.
-- Up/Down, Home/End, PageUp/PageDown and key repeat are deferred.
+- Extended in 0.2.0: `ControlKey` adds Home (102), Up (103), PageUp (104), End (107), Down (108) and PageDown (109); the fourth row shows `↑`, `↓`, `Home`, `End`, `PgUp` and `PgDn` next to Tab, Left, Right and Delete.
+- Key repeat is still deferred.
 
-**Consequences.** Editing works in text fields that accept standard key events. The control row is not shown on other pages.
+**Consequences.** Editing and navigation work in applications that accept standard key events. The control row is not shown on other pages; on single-line GTK entries, Up/Down may move widget focus by toolkit design.
 
 ## ADR-0007 — Translation engine and `kibo translate` CLI
 
@@ -109,13 +111,14 @@ This file records the design decisions behind Kibo. Records use identifiers `ADR
 **Decision.**
 - Remove local translation engines and model downloads from the plan permanently.
 - Default provider is MyMemory, with explicit consent still required. `"provider": null` disables translation with a clear message. LibreTranslate remains available through a user-configured server URL.
-- Add a translation panel opened by the `🌐` button: target language, editable buffer, Translate and Close buttons. While open, key clicks edit the panel buffer.
+- Add a translation panel opened by the `🌐` button: source and target language buttons, editable buffer, Translate and Close buttons. While open, key clicks edit the panel buffer.
 - Enter sends the text on a worker thread; the cleaned result is typed into the focused application without pressing Enter and without touching the clipboard.
 - Add a target-language picker page (16 languages) reached from the target button; persist the choice in `config.json` atomically, preserving unknown top-level fields and refusing to overwrite a corrupt file.
+- Extended in 0.2.0: add a source button (`Auto →` or `XX →`) that opens the same language page in source mode, with an extra `Auto` key for local detection. Picking a language or `Auto` persists `translation.source` in `config.json` and returns to the letters page.
 - Add a swap button that switches translation direction, clears the buffer and cancels a running request; fail with a clear message when the source is unknown.
-- Cancel in-flight requests when the buffer is edited, the target changes or the direction is swapped; discard late replies after the panel closes. Closing the panel on the language page returns to the letters page.
+- Cancel in-flight requests when the buffer is edited, the source or target changes, or the direction is swapped; discard late replies after the panel closes. Closing the panel on the language page returns to the letters page.
 
-**Consequences.** Translation quality and availability depend on free external services. Not yet included: manual source picker, language search/favorites, preview/undo, window identity check, a first-use consent screen, 429 backoff, cache, killing the worker thread on close, protection for sensitive fields, extra providers.
+**Consequences.** Translation quality and availability depend on free external services. Not yet included: language search/favorites, preview/undo, window identity check, a first-use consent screen, 429 backoff, cache, killing the worker thread on close, protection for sensitive fields, extra providers.
 
 ## ADR-0009 — Writing aid: local word-completion suggestions
 
@@ -131,4 +134,17 @@ This file records the design decisions behind Kibo. Records use identifiers `ADR
 - `keyboard.suggestions` (default `true`) shows or hides the bar. Switching the layout ends the tracked word so a stale suggestion is never injected into the new language.
 - `doctor` reports `writing aid` as `partial`; `voice input` remains `unsupported`.
 
-**Consequences.** Suggestions cover only words in the built-in lists. Autocorrect, grammar checking, spell checking and a personal dictionary are not included. The injection-failure path and extending an accepted word are covered by unit tests, not by an end-to-end test.
+**Consequences.** Suggestions cover only words in the built-in lists plus the personal dictionary added in ADR-0010. Autocorrect, grammar checking and spell checking are not included. The injection-failure path and extending an accepted word are covered by unit tests, not by an end-to-end test.
+
+## ADR-0010 — Personal dictionary (WA-08)
+
+**Context.** WA-08 asks for a personal dictionary learned from explicit user actions only, without reading the target field or logging typed text. The suggestion bar already matches prefixes against local word lists; users need their own names and terms without waiting for a release.
+
+**Decision.**
+- Store the dictionary as plain UTF-8 text, one word per line, sorted and unique, at `$XDG_DATA_HOME/kibo/dictionary.txt` (default `~/.local/share/kibo/dictionary.txt`). Saves are atomic (temporary file then rename) and the file is restricted to the owner (0600) on Unix. Maximum 5000 words.
+- Manage it exclusively through explicit CLI commands: `kibo dictionary list|add|remove|import|export|reset|path`. The app only reads the file; nothing is learned from typed text and there is no in-app editor yet.
+- Validation and normalization in `kibo-core::dictionary`: only Latin or Arabic letters plus ASCII digits, apostrophe and hyphen; at least one letter; 2–40 characters. Latin letters are stored lowercase; Arabic diacritics and tatweel are removed so matching stays consistent with `WordTracker`. Blank lines and `#` comments are ignored. An invalid line rejects the whole file with its line number, and imports validate everything before changing anything.
+- Merge personal words into suggestions through `suggestions_with(prefix, max, extra)` (used by `WordTracker::suggestions_with`) under the same prefix, ordering and de-duplication rules as built-in words. `suggestions_for` keeps the built-in-only behaviour.
+- The app re-reads the dictionary on each suggestion refresh so CLI changes apply without restarting the app.
+
+**Consequences.** Personal words work offline and are easy to back up or script. The file is not encrypted, Latin casing is normalized to lowercase, Arabic diacritics are dropped, and adding words needs the CLI or a text editor.

@@ -52,6 +52,15 @@ Short record of completed development sessions. Dates use the project time zone 
 - Follow-up fixes: layout switch and page changes end the tracked word; case-aware completion suffix (`completion_suffix`) so `Hel` → `Hello` and `HEL` → `HELLO`; `accept_suggestion` updates word and raw text together; shared script-range helpers with the translation module.
 - Extended the Sway suite with a capitalized prefix case and a `suggestions=false` phase; extended the X11 suite with Arabic suggestions and layout-switch invalidation.
 
+### 0.2.0 — navigation keys, personal dictionary, source picker, packaging
+
+- Added navigation keys to the control row and `ControlKey`: Up, Down, Home, End, PageUp, PageDown, with keymap names and unit tests.
+- Added `kibo-core::dictionary` (validation, normalization, atomic save, owner-only permissions) and the `kibo dictionary` CLI (`list`, `add`, `remove`, `import`, `export`, `reset`, `path`).
+- Added `suggestions_with` / `WordTracker::suggestions_with` and merged the personal dictionary into the suggestion bar, re-reading the file on each refresh.
+- Added the translation panel source picker (`Auto →` / `XX →`), a source-mode language page with an `Auto` key, persistence of `translation.source` and cancellation on source changes.
+- Added desktop entry, SVG icon, `scripts/install.sh` and release tarball share files.
+- Verified: `scripts/check-product.sh` passed (fmt, Clippy, 86 unit tests: kibo-core 48, kibo-platform 32, kibo-app 6); Sway suite PASS=148 FAIL=0; X11 suite PASS=101 FAIL=0; translation CLI PASS=28 FAIL=0; spikes check passed; install script and desktop/icon file validation passed.
+
 ### Hardening and release preparation
 
 - Fixed cancellation edge cases in the translation panel, config write guards, clipboard error handling, window width, and X11 focus/hide behaviour found during end-to-end testing.

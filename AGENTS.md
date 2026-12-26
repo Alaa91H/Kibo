@@ -6,11 +6,12 @@ This file describes how Kibo is organised, built, tested and released. Follow it
 
 | Path | Responsibility |
 |---|---|
-| `crates/kibo-core` | Pure domain logic with no OS calls: keysyms, XKB layout rows, config, static pages, clipboard history, translation text helpers, word suggestions |
+| `crates/kibo-core` | Pure domain logic with no OS calls: keysyms, XKB layout rows, config, static pages, clipboard history, translation text helpers, word suggestions, personal dictionary |
 | `crates/kibo-platform` | Linux desktop integration: injection backends, capability probe and `doctor`, input source adapters, clipboard watchers, translation providers, tray icon |
 | `crates/kibo-app` | The `kibo` binary: GTK4 window, pages, translation panel, suggestion bar, i18n, X11 window hints |
 | `spikes/` | Phase 0 feasibility prototypes and their test harnesses; excluded from the product workspace |
-| `scripts/` | Environment setup, checks and integration suites |
+| `packaging/` | Desktop entry and scalable SVG application icon |
+| `scripts/` | Environment setup, checks, user install script and integration suites |
 | `docs/` | Project status, architecture, roadmap, decisions, session log |
 
 ## Build and check
