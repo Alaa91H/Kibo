@@ -20,7 +20,8 @@ pub struct KeyboardConfig {
     pub side_margin: i32,
     /// Distance from the bottom screen edge (Wayland margin / X11 placement).
     pub bottom_margin: i32,
-    /// Keep the keyboard above other windows where the platform allows it.
+    /// Keep the keyboard above other windows (X11 `_NET_WM_STATE_ABOVE`; on
+    /// Wayland the layer-shell `top` layer is always used).
     pub always_on_top: bool,
     /// Force an XKB layout name (for example `ara`) instead of the system layout.
     pub layout_override: Option<String>,
@@ -77,17 +78,6 @@ impl Config {
             },
             Err(_) => Self::default(),
         }
-    }
-
-    /// Save to disk with private permissions (`0600`).
-    pub fn save(&self) -> Result<()> {
-        let path = config_path().context("no config directory (HOME is not set)")?;
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).context("create config directory")?;
-        }
-        let text = self.to_json()?;
-        std::fs::write(&path, text).with_context(|| format!("write {}", path.display()))?;
-        Ok(())
     }
 
     fn validate(&self) -> Result<()> {

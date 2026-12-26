@@ -37,7 +37,12 @@ impl LayoutId {
         }
         let mapped = if lower.contains("arabic") || display_name.contains("العربية") {
             Some("ara")
-        } else if lower.contains("english (us)") || lower == "us" || lower == "english" {
+        } else if lower.contains("english (us)")
+            || lower.contains("english (usa)")
+            || lower == "us"
+            || lower == "usa"
+            || lower == "english"
+        {
             Some("us")
         } else if lower.contains("english (uk)") || lower == "gb" {
             Some("gb")
@@ -148,9 +153,6 @@ impl KeyboardLayout {
     }
 }
 
-/// Row used by the UI: physical letter rows, punctuation row handled by the app.
-pub const ROWS: [&[u32]; 3] = [ROW_AD, ROW_AC, ROW_AB];
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,6 +236,12 @@ mod tests {
             Some("ara")
         );
         assert_eq!(LayoutId::from_system_name(""), None);
+        assert_eq!(
+            LayoutId::from_system_name("USA")
+                .as_ref()
+                .map(|l| l.name.as_str()),
+            Some("us")
+        );
     }
 
     #[test]
