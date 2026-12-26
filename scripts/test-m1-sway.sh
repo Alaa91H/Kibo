@@ -375,6 +375,46 @@ META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 2
 click_key 1 1
 if wait_field "${TXT1}s"; then pass "A after closing with ✕, key clicks inject into the app again"; else fail "A injection after ✕ failed: got \"$(field_get text)\""; fi
 
+echo "--- A: translation target picker, persistence and swap ---"
+TXT2=$(field_get text)
+click_button tr
+N=$(wait_keys "$N") || fail "A no geometry block after reopening panel for target"
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+click_button tr_target
+N=$(wait_keys "$N") || fail "A no geometry block after target button"
+if [ "$(geom page)" = "languages" ]; then pass "A target button opens the language page (page=languages)"; else fail "A page after target button: $(geom page)"; fi
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+FR=$(geom find "French") || fail "A French language key not in geometry"
+click_key "$(echo "$FR" | cut -d'|' -f1)" "$(echo "$FR" | cut -d'|' -f2)"
+N=$(wait_keys "$N") || fail "A no geometry block after picking French"
+if [ "$(geom page)" = "letters" ] && grep -q '^KIBO translate target=fr saved=true' "$RT/kibo.log"; then pass "A picking French sets target=fr, saves it and returns to the key rows"; else fail "A target pick failed: page=$(geom page) log=$(grep '^KIBO translate target' "$RT/kibo.log" | tail -1)"; fi
+if python3 - "$RT/config/kibo/config.json" <<'PY'
+import json,sys
+t=json.load(open(sys.argv[1],encoding="utf-8"))["translation"]
+assert t["target"]=="fr", t
+assert t["provider"]=="libretranslate" and t["network_consent"] is True, t
+PY
+then pass "A last target is persisted in config.json without losing provider settings"; else fail "A config.json after target pick: $(cat "$RT/config/kibo/config.json")"; fi
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+# Buffer still holds 'slo' from the cancelled request: clear it, then type hello.
+for _ in 1 2 3; do click_label "⌫"; sleep 0.12; done
+for LAB in h e l l o; do click_label "$LAB"; sleep 0.12; done
+click_button tr_swap
+grep -q '^KIBO translate swap source=fr target=en saved=true' "$RT/kibo.log" && pass "A swap uses the typed text language: source=fr (old target), target=en (detected)" || fail "A swap log: $(grep '^KIBO translate swap' "$RT/kibo.log" | tail -2)"
+if [ "$(field_get text)" = "$TXT2" ]; then pass "A swap cleared the panel buffer without injecting into the app"; else fail "A swap changed the field: got \"$(field_get text)\""; fi
+click_button tr_swap
+grep -q '^KIBO translate swap source=en target=fr saved=true' "$RT/kibo.log" && pass "A second swap uses the explicit source and swaps back" || fail "A second swap log: $(grep '^KIBO translate swap' "$RT/kibo.log" | tail -2)"
+if python3 - "$RT/config/kibo/config.json" <<'PY'
+import json,sys
+t=json.load(open(sys.argv[1],encoding="utf-8"))["translation"]
+assert t["source"]=="en" and t["target"]=="fr", t
+PY
+then pass "A swapped languages are persisted (source=en, target=fr)"; else fail "A config.json after swap: $(cat "$RT/config/kibo/config.json")"; fi
+click_button tr
+N=$(wait_keys "$N") || fail "A no geometry block after closing panel (languages test)"
+grep -q '^KIBO translate panel=closed' "$RT/kibo.log" || fail "A panel not closed after the languages test"
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+
 FO0=$(field_get entry_focus_out); [ -n "$FO0" ] || FO0=0
 TABK=$(geom find "⇥") || fail "A Tab key not in geometry"
 click_key "$(echo "$TABK" | cut -d'|' -f1)" "$(echo "$TABK" | cut -d'|' -f2)"

@@ -1,5 +1,5 @@
 === Kibo M1: X11 end-to-end (Xvfb + openbox, product binary kibo) ===
-date: 2026-12-26T14:45:13Z
+date: 2026-12-26T14:51:58Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 xvfb: 
 openbox: Openbox 3.6.1
@@ -94,6 +94,12 @@ PASS translation request carried q=مرحبا, source=ar (auto-detected), target
 PASS window focus stayed in the app through the translation panel (focus_cycles=2)
 PASS translate button closes the translation panel
 PASS after closing the panel, key clicks inject into the app again
+--- translation target picker and swap error (X11) ---
+PASS X11: target button opens the language page
+PASS X11: picking French sets target=fr, saves it and returns to the key rows
+PASS X11: target fr is persisted in config.json without losing provider settings
+PASS X11: swapping with an empty buffer and auto source fails with a clear reason
+PASS X11: failed swap injected nothing into the app
 --- 123/symbols, emoji and clipboard pages ---
 PASS clipboard button opens the history page (page=clipboard)
 PASS clipboard watcher reported 'Xclip سلام' (chars=10 entries=1)
@@ -128,4 +134,4 @@ PASS remote 'kibo quit' terminated the running instance
 kibo log errors (stderr lines):
 libEGL warning: DRI3 error: Could not get DRI3 device
 libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering
-=== RESULT: PASS=82 FAIL=0 ===
+=== RESULT: PASS=87 FAIL=0 ===

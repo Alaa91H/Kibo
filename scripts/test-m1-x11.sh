@@ -415,6 +415,31 @@ click_key 0 0
 EXP_CLOSE=$(python3 -c 'import sys; print(sys.argv[1] + "\u0636", end="")' "$EXP_TR")
 if wait_field "$EXP_CLOSE"; then pass "after closing the panel, key clicks inject into the app again"; else fail "injection after closing panel failed: got \"$(field_get text)\" expected \"$EXP_CLOSE\""; fi
 
+echo "--- translation target picker and swap error (X11) ---"
+TXT_TR=$(field_get text)
+click_button tr
+N=$(wait_keys "$N") || fail "no geometry block after reopening panel for target"
+click_button tr_target
+N=$(wait_keys "$N") || fail "no geometry block after target button"
+[ "$(geom page)" = "languages" ] && pass "X11: target button opens the language page" || fail "X11 page after target button: $(geom page)"
+FR=$(geom find "French") || fail "X11 French language key not in geometry"
+click_key "$(echo "$FR" | cut -d'|' -f1)" "$(echo "$FR" | cut -d'|' -f2)"
+N=$(wait_keys "$N") || fail "no geometry block after picking French"
+if [ "$(geom page)" = "letters" ] && grep -q '^KIBO translate target=fr saved=true' "$RT/kibo.log"; then pass "X11: picking French sets target=fr, saves it and returns to the key rows"; else fail "X11 target pick failed: page=$(geom page) log=$(grep '^KIBO translate target' "$RT/kibo.log" | tail -1)"; fi
+if python3 - "$RT/config/kibo/config.json" <<'PY'
+import json,sys
+t=json.load(open(sys.argv[1],encoding="utf-8"))["translation"]
+assert t["target"]=="fr", t
+assert t["provider"]=="libretranslate" and t["network_consent"] is True, t
+PY
+then pass "X11: target fr is persisted in config.json without losing provider settings"; else fail "X11 config.json after target pick: $(cat "$RT/config/kibo/config.json")"; fi
+click_button tr_swap
+grep -q '^KIBO translate swap_failed error="source unknown"' "$RT/kibo.log" && pass "X11: swapping with an empty buffer and auto source fails with a clear reason" || fail "X11 swap error log: $(grep '^KIBO translate swap' "$RT/kibo.log" | tail -2)"
+if [ "$(field_get text)" = "$TXT_TR" ]; then pass "X11: failed swap injected nothing into the app"; else fail "X11 failed swap changed the field: got \"$(field_get text)\""; fi
+click_button tr
+N=$(wait_keys "$N") || fail "no geometry block after closing panel (target test)"
+
+
 echo "--- 123/symbols, emoji and clipboard pages ---"
 PAGE_CYCLES=$(field_get focus_cycles)
 click_button clip

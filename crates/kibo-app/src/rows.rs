@@ -45,7 +45,7 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                     button.set_size_request(56, 44)
                 }
                 KeyKind::Control(ControlKey::Enter) => button.set_size_request(64, 44),
-                KeyKind::Control(_) => button.set_size_request(52, 44),
+                KeyKind::Control(_) | KeyKind::Language(_) => button.set_size_request(52, 44),
                 KeyKind::Text(text) if text == " " => button.set_size_request(200, 44),
                 KeyKind::Text(_) => {}
             }
@@ -167,6 +167,7 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
                 state.borrow_mut().set_status(&msg);
             }
         }
+        KeyKind::Language(code) => crate::translator::set_target(state, code),
         KeyKind::Control(key) => {
             let key = *key;
             let mut st = state.borrow_mut();
@@ -243,6 +244,8 @@ fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32) {
         ("lang", &st.lang_button),
     ];
     if st.translator_open {
+        buttons.push(("tr_target", &st.translate_target));
+        buttons.push(("tr_swap", &st.translate_swap));
         buttons.push(("tr_run", &st.translate_run));
         buttons.push(("tr_close", &st.translate_close));
     }

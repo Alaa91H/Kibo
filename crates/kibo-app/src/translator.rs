@@ -12,10 +12,11 @@ use std::time::Duration;
 
 use gtk4::glib::{self, ControlFlow};
 use gtk4::prelude::*;
+use kibo_core::translate::{detect as detect_language, language as find_language};
 use kibo_platform::inject::ControlKey;
 use kibo_platform::translate::{self, Outcome, Request};
 
-use crate::app::{KeyKind, KeyboardApp, escape};
+use crate::app::{KeyKind, KeyboardApp, Page, escape};
 use crate::rows;
 
 /// Longest text kept in the panel buffer.
@@ -98,6 +99,95 @@ fn set_open(state: &Rc<RefCell<KeyboardApp>>, open: bool) {
     rows::rebuild_rows(state);
 }
 
+/// Open the language page from the panel's target button (TL-10).
+pub(crate) fn open_languages(state: &Rc<RefCell<KeyboardApp>>) {
+    {
+        let mut st = state.borrow_mut();
+        if !st.translator_open {
+            return;
+        }
+        st.set_page(Page::Languages);
+        st.emit("KIBO translate languages=open");
+    }
+    rows::rebuild_rows(state);
+}
+
+/// Pick the target language, persist it and return to the key rows.
+pub(crate) fn set_target(state: &Rc<RefCell<KeyboardApp>>, code: &'static str) {
+    let Some(lang) = find_language(code) else {
+        return;
+    };
+    {
+        let mut st = state.borrow_mut();
+        st.config.translation.target = lang.code.to_string();
+        let saved = match st.config.save() {
+            Ok(()) => true,
+            Err(err) => {
+                eprintln!("kibo: saving config failed: {err:#}");
+                false
+            }
+        };
+        if st.page == Page::Languages {
+            st.set_page(Page::Letters);
+        }
+        refresh(&mut st);
+        st.emit(&format!(
+            "KIBO translate target={} saved={saved}",
+            lang.code
+        ));
+    }
+    rows::rebuild_rows(state);
+}
+
+/// Swap source and target (⇄). The source comes from the config or from the
+/// text typed in the panel; the buffer is cleared because its language may no
+/// longer match the new source (TL-10).
+pub(crate) fn swap(state: &Rc<RefCell<KeyboardApp>>) {
+    let mut st = state.borrow_mut();
+    if !st.translator_open {
+        return;
+    }
+    let Some(old_target) = find_language(&st.config.translation.target) else {
+        st.emit("KIBO translate swap_failed error=\"unsupported target\"");
+        return;
+    };
+    let old_source = if st.config.translation.source.eq_ignore_ascii_case("auto") {
+        detect_language(&st.translator_text)
+    } else {
+        find_language(&st.config.translation.source)
+    };
+    let Some(old_source) = old_source else {
+        let hint = st.strings.translate_swap_unavailable;
+        st.set_status(hint);
+        st.emit("KIBO translate swap_failed error=\"source unknown\"");
+        return;
+    };
+    if old_source.code == old_target.code {
+        let hint = st.strings.translate_swap_unavailable;
+        st.set_status(hint);
+        st.emit("KIBO translate swap_failed error=\"same language\"");
+        return;
+    }
+    st.config.translation.target = old_source.code.to_string();
+    st.config.translation.source = old_target.code.to_string();
+    let saved = match st.config.save() {
+        Ok(()) => true,
+        Err(err) => {
+            eprintln!("kibo: saving config failed: {err:#}");
+            false
+        }
+    };
+    st.translator_text.clear();
+    refresh(&mut st);
+    let (source, target) = (
+        st.config.translation.source.clone(),
+        st.config.translation.target.clone(),
+    );
+    st.emit(&format!(
+        "KIBO translate swap source={source} target={target} saved={saved}"
+    ));
+}
+
 /// Any edit cancels an in-flight request: its stale reply must not overwrite
 /// the new text (TL-05: any edit cancels the running request).
 fn cancel_on_edit(st: &mut KeyboardApp) {
@@ -115,6 +205,7 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
         return false;
     }
     match kind {
+        KeyKind::Language(_) => return false,
         KeyKind::Shift => {}
         KeyKind::Text(text) => {
             let mut st = state.borrow_mut();

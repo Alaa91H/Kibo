@@ -94,6 +94,41 @@ impl Config {
         serde_json::to_string_pretty(self).context("encode config")
     }
 
+    /// Save to the user config path, keeping unknown fields from an existing
+    /// file (only `keyboard` and `translation` are rewritten).
+    pub fn save(&self) -> Result<()> {
+        let path = config_path().context("no config directory (HOME is not set)")?;
+        self.save_to(&path)
+    }
+
+    /// Save to `path` (used by `save` and by tests).
+    pub fn save_to(&self, path: &std::path::Path) -> Result<()> {
+        let mut root: serde_json::Value = std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .filter(serde_json::Value::is_object)
+            .unwrap_or_else(|| serde_json::json!({}));
+        let object = root
+            .as_object_mut()
+            .context("config root is not an object")?;
+        object.insert(
+            "keyboard".into(),
+            serde_json::to_value(&self.keyboard).context("encode keyboard config")?,
+        );
+        object.insert(
+            "translation".into(),
+            serde_json::to_value(&self.translation).context("encode translation config")?,
+        );
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("create config directory {}", parent.display()))?;
+        }
+        let mut text = serde_json::to_string_pretty(&root).context("encode config")?;
+        text.push('\n');
+        std::fs::write(path, text).with_context(|| format!("write {}", path.display()))?;
+        Ok(())
+    }
+
     /// Load from disk; a missing or invalid file yields the defaults.
     pub fn load() -> Self {
         let Some(path) = config_path() else {
@@ -207,6 +242,37 @@ mod tests {
         assert!(bad_url.is_err());
         let auto_target = Config::from_json(r#"{"translation":{"target":"auto"}}"#);
         assert!(auto_target.is_err());
+    }
+
+    #[test]
+    fn save_to_updates_known_sections_and_keeps_unknown_fields() {
+        let dir = std::env::temp_dir().join(format!("kibo-config-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.json");
+        std::fs::write(
+            &path,
+            r#"{"keyboard":{"side_margin":10},"translation":{"target":"fr"},"future":{"x":1}}"#,
+        )
+        .expect("seed config");
+        let mut config = Config::load();
+        config.translation = Config::from_json(
+            r#"{"translation":{"provider":"mymemory","source":"en","target":"ar","network_consent":true}}"#,
+        )
+        .expect("translation")
+        .translation;
+        config.translation.target = "de".into();
+        config.save_to(&path).expect("save");
+        let raw: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("json");
+        assert_eq!(raw["future"]["x"], 1);
+        assert_eq!(raw["keyboard"]["side_margin"], 24);
+        assert_eq!(raw["translation"]["provider"], "mymemory");
+        assert_eq!(raw["translation"]["target"], "de");
+        assert_eq!(raw["translation"]["network_consent"], true);
+        let loaded =
+            Config::from_json(&std::fs::read_to_string(&path).expect("read")).expect("reload");
+        assert_eq!(loaded.translation.target, "de");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

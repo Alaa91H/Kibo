@@ -1,5 +1,5 @@
 === Kibo M1: Sway end-to-end (product binary kibo) ===
-date: 2026-12-26T14:44:33Z
+date: 2026-12-26T14:51:10Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 sway: sway version 1.9
 gtk: 4.14.5
@@ -74,6 +74,14 @@ PASS A cancelled request inserted nothing when its delayed reply arrived
 PASS A only the earlier successful translation was inserted (inserted=true count=1)
 PASS A close button (✕) closes the translation panel
 PASS A after closing with ✕, key clicks inject into the app again
+--- A: translation target picker, persistence and swap ---
+PASS A target button opens the language page (page=languages)
+PASS A picking French sets target=fr, saves it and returns to the key rows
+PASS A last target is persisted in config.json without losing provider settings
+PASS A swap uses the typed text language: source=fr (old target), target=en (detected)
+PASS A swap cleared the panel buffer without injecting into the app
+PASS A second swap uses the explicit source and swaps back
+PASS A swapped languages are persisted (source=en, target=fr)
 PASS A Tab was delivered as a key event (Entry focus moved to the next widget: focus_out 0 -> 1)
 PASS A Tab sent as key event (control=tab)
 PASS A window focus stayed in the app through control keys and Tab (focus_cycles=1)
@@ -161,4 +169,4 @@ libEGL warning: MESA-LOADER: failed to retrieve device information
 libEGL warning: failed to get driver name for fd -1
 MESA: error: ZINK: failed to choose pdev
 libEGL warning: egl: failed to create dri2 screen
-=== RESULT: PASS=99 FAIL=0 ===
+=== RESULT: PASS=106 FAIL=0 ===

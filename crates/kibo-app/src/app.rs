@@ -29,6 +29,7 @@ pub enum KeyKind {
     Text(String),
     Shift,
     Control(ControlKey),
+    Language(&'static str),
 }
 
 #[derive(Debug, Clone)]
@@ -53,7 +54,8 @@ pub struct KeyboardApp {
     pub clip_button: Button,
     pub translate_button: Button,
     pub translate_box: gtk::Box,
-    pub translate_target: Label,
+    pub translate_target: Button,
+    pub translate_swap: Button,
     pub translate_text: Label,
     pub translate_run: Button,
     pub translate_close: Button,
@@ -229,6 +231,7 @@ impl KeyboardApp {
             translate_button: shell.translate_button,
             translate_box: shell.translate_box,
             translate_target: shell.translate_target,
+            translate_swap: shell.translate_swap,
             translate_text: shell.translate_text,
             translate_run: shell.translate_run,
             translate_close: shell.translate_close,
@@ -336,6 +339,20 @@ impl KeyboardApp {
                 .borrow()
                 .translate_run
                 .connect_clicked(move |_| translator::request(&st));
+        }
+        {
+            let st = Rc::clone(&state);
+            state
+                .borrow()
+                .translate_target
+                .connect_clicked(move |_| translator::open_languages(&st));
+        }
+        {
+            let st = Rc::clone(&state);
+            state
+                .borrow()
+                .translate_swap
+                .connect_clicked(move |_| translator::swap(&st));
         }
         {
             let st = Rc::clone(&state);

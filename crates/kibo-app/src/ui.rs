@@ -17,7 +17,8 @@ pub(crate) struct Shell {
     pub clip_button: Button,
     pub translate_button: Button,
     pub translate_box: GtkBox,
-    pub translate_target: Label,
+    pub translate_target: Button,
+    pub translate_swap: Button,
     pub translate_text: Label,
     pub translate_run: Button,
     pub translate_close: Button,
@@ -45,7 +46,11 @@ window.kibo-window { background-color: #14323d; }
 .kibo-chip-active { background: #e0a030; color: #14323d; }
 .kibo-status { color: #ffd27d; font-size: 12px; }
 .kibo-translate { background: #0e232b; border-radius: 8px; padding: 4px 8px; }
-.kibo-translate-target { color: #e0a030; font-weight: bold; font-size: 13px; }
+.kibo-translate-target {
+    background: none; border: none; box-shadow: none; color: #e0a030;
+    font-weight: bold; font-size: 13px; padding: 2px 6px; min-height: 0;
+}
+.kibo-translate-target:hover { background: #1f5d70; }
 .kibo-translate-text { color: #e6f4f8; font-size: 14px; }
 .kibo-translate-empty { color: #7fa3ad; }
 .kibo-grip { background: #0e232b; border-radius: 6px; color: #9fc4ce; }
@@ -144,9 +149,18 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     let translate_box = GtkBox::new(Orientation::Horizontal, 6);
     translate_box.add_css_class("kibo-translate");
     translate_box.set_visible(false);
-    let translate_target = Label::new(Some("→ EN"));
+    let translate_target = Button::with_label("→ EN");
+    translate_target.set_focus_on_click(false);
+    translate_target.set_can_focus(false);
     translate_target.add_css_class("kibo-translate-target");
+    translate_target.set_tooltip_text(Some(strings.translate_language_tooltip));
     translate_box.append(&translate_target);
+    let translate_swap = Button::with_label("⇄");
+    translate_swap.set_focus_on_click(false);
+    translate_swap.set_can_focus(false);
+    translate_swap.add_css_class("kibo-chip");
+    translate_swap.set_tooltip_text(Some(strings.translate_swap_tooltip));
+    translate_box.append(&translate_swap);
     let translate_text = Label::new(Some(strings.translate_placeholder));
     translate_text.add_css_class("kibo-translate-text");
     translate_text.add_css_class("kibo-translate-empty");
@@ -192,6 +206,7 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
         translate_button,
         translate_box,
         translate_target,
+        translate_swap,
         translate_text,
         translate_run,
         translate_close,

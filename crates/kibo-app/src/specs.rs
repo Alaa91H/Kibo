@@ -4,9 +4,11 @@
 use kibo_core::history::summarize;
 use kibo_core::keys::display_label;
 use kibo_core::pages::{EMOJI_ROWS, SYMBOL_ROWS};
+use kibo_core::translate::LANGUAGES;
 use kibo_platform::inject::ControlKey;
 
 use crate::app::{KeyKind, KeySpec, KeyboardApp};
+use crate::i18n::Lang;
 
 /// Longest label shown on a clipboard history button.
 const CLIPBOARD_LABEL_CHARS: usize = 28;
@@ -24,6 +26,7 @@ pub enum Page {
     Symbols,
     Emoji,
     Clipboard,
+    Languages,
 }
 
 impl Page {
@@ -33,6 +36,7 @@ impl Page {
             Page::Symbols => "symbols",
             Page::Emoji => "emoji",
             Page::Clipboard => "clipboard",
+            Page::Languages => "languages",
         }
     }
 }
@@ -154,6 +158,26 @@ fn clipboard_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     rows
 }
 
+/// Target-language choices for the translation panel (16 languages, 4 rows).
+fn language_rows() -> Vec<Vec<KeySpec>> {
+    let ui = Lang::detect();
+    LANGUAGES
+        .chunks(4)
+        .map(|chunk| {
+            chunk
+                .iter()
+                .map(|lang| KeySpec {
+                    kind: KeyKind::Language(lang.code),
+                    label: match ui {
+                        Lang::Ar => lang.name_ar.to_string(),
+                        Lang::En => lang.name_en.to_string(),
+                    },
+                })
+                .collect()
+        })
+        .collect()
+}
+
 /// Key rows for the page currently selected in `st`.
 pub(crate) fn key_specs_for(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     match st.page {
@@ -161,6 +185,7 @@ pub(crate) fn key_specs_for(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
         Page::Symbols => symbols_rows(st),
         Page::Emoji => emoji_rows(st),
         Page::Clipboard => clipboard_rows(st),
+        Page::Languages => language_rows(),
     }
 }
 
@@ -174,5 +199,7 @@ mod tests {
         assert_eq!(Page::Symbols.name(), "symbols");
         assert_eq!(Page::Emoji.name(), "emoji");
         assert_eq!(Page::Clipboard.name(), "clipboard");
+        assert_eq!(Page::Languages.name(), "languages");
+        assert_eq!(LANGUAGES.len(), 16);
     }
 }
