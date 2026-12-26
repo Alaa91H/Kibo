@@ -1,0 +1,21 @@
+[package]
+name = "kibo-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Kibo virtual keyboard application (GTK4)."
+
+[[bin]]
+name = "kibo"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+gtk4.workspace = true
+gdk4-x11.workspace = true
+gtk4-layer-shell.workspace = true
+x11rb.workspace = true
+kibo-core = { path = "../kibo-core" }
+kibo-platform = { path = "../kibo-platform" }

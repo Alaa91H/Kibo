@@ -1,0 +1,220 @@
+//! Kibo — Linux virtual keyboard (CLI entry point and single-instance wiring).
+
+mod app;
+mod i18n;
+mod rows;
+mod ui;
+mod window;
+mod x11;
+
+use std::cell::RefCell;
+use std::process::ExitCode;
+use std::rc::Rc;
+
+use clap::{Parser, Subcommand};
+use gtk4::Application;
+use gtk4::gio::{ApplicationFlags, SimpleAction};
+use gtk4::glib::ExitCode as GlibExitCode;
+use gtk4::prelude::*;
+use kibo_platform::probe::Capabilities;
+
+use crate::app::KeyboardApp;
+
+const APP_ID: &str = "io.github.alaa91h.Kibo";
+
+#[derive(Parser, Debug)]
+#[command(
+    name = "kibo",
+    version,
+    about = "Kibo — لوحة مفاتيح افتراضية ذكية لينكس · Linux virtual keyboard"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Command>,
+    /// Test harness mode: print key geometry and read control commands on stdin.
+    #[arg(long, hide = true)]
+    test_io: bool,
+}
+
+#[derive(Subcommand, Debug)]
+enum Command {
+    /// Show the keyboard
+    Show,
+    /// Hide the keyboard
+    Hide,
+    /// Toggle the keyboard
+    Toggle,
+    /// Quit the running instance
+    Quit,
+    /// Check platform capabilities (supported, partial, unsupported with reasons)
+    Doctor {
+        /// Print machine-readable JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Translate text (not implemented in this milestone)
+    Translate {
+        /// Text to translate
+        text: Vec<String>,
+        /// Target language
+        #[arg(long)]
+        to: Option<String>,
+    },
+}
+
+type Runtime = Rc<RefCell<Option<Rc<RefCell<KeyboardApp>>>>>;
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match cli.command {
+        Some(Command::Doctor { json }) => doctor(json),
+        Some(Command::Translate { .. }) => {
+            eprintln!(
+                "kibo translate: unsupported — الترجمة غير منفذة في هذه المرحلة (M1). \
+                 No translation engine is bundled yet; no text was translated."
+            );
+            ExitCode::from(2)
+        }
+        Some(Command::Show) | None => launch("show", cli.test_io),
+        Some(Command::Hide) => launch("hide", cli.test_io),
+        Some(Command::Toggle) => launch("toggle", cli.test_io),
+        Some(Command::Quit) => launch("quit", cli.test_io),
+    }
+}
+
+fn doctor(json: bool) -> ExitCode {
+    let caps = Capabilities::detect();
+    if json {
+        println!("{}", caps.to_json());
+    } else {
+        print!("{}", caps.doctor_text());
+    }
+    ExitCode::SUCCESS
+}
+
+fn action_arg(action: &str) -> &'static str {
+    match action {
+        "hide" => "hide",
+        "toggle" => "toggle",
+        "quit" => "quit",
+        _ => "show",
+    }
+}
+
+fn launch(action: &str, test_io: bool) -> ExitCode {
+    let app = Application::builder()
+        .application_id(APP_ID)
+        .flags(ApplicationFlags::HANDLES_COMMAND_LINE)
+        .build();
+    let runtime: Runtime = Rc::new(RefCell::new(None));
+    // Windows are created lazily by actions; keep GApplication happy.
+    app.connect_activate(|_| {});
+
+    for name in ["show", "hide", "toggle", "quit"] {
+        let simple = SimpleAction::new(name, None);
+        let rt = Rc::clone(&runtime);
+        let app_weak = app.downgrade();
+        simple.connect_activate(move |_, _| {
+            if let Some(app) = app_weak.upgrade() {
+                let _ = apply_action(&app, &rt, name, &mut |rt, app| ensure_app(app, rt, test_io));
+            }
+        });
+        app.add_action(&simple);
+    }
+
+    {
+        let rt = Rc::clone(&runtime);
+        app.connect_command_line(move |app, cmdline| {
+            let args = cmdline.arguments();
+            let action = args
+                .iter()
+                .find_map(|arg| {
+                    arg.to_str().and_then(|value| match value {
+                        "show" | "hide" | "toggle" | "quit" => Some(value),
+                        _ => None,
+                    })
+                })
+                .unwrap_or("show");
+            let code = apply_action(app, &rt, action, &mut |rt, app| {
+                ensure_app(app, rt, test_io)
+            });
+            GlibExitCode::from(u8::try_from(code).unwrap_or(1))
+        });
+    }
+
+    let status = app.run_with_args(&["kibo", action_arg(action)]);
+    ExitCode::from(u8::from(status))
+}
+
+fn ensure_app(
+    app: &Application,
+    runtime: &Runtime,
+    test_io: bool,
+) -> Result<Rc<RefCell<KeyboardApp>>, String> {
+    if let Some(existing) = runtime.borrow().as_ref() {
+        return Ok(Rc::clone(existing));
+    }
+    app.activate();
+    let created = KeyboardApp::create(app, test_io).map_err(|err| format!("{err:#}"))?;
+    *runtime.borrow_mut() = Some(Rc::clone(&created));
+    Ok(created)
+}
+
+type EnsureFn<'a> =
+    &'a mut dyn FnMut(&Runtime, &Application) -> Result<Rc<RefCell<KeyboardApp>>, String>;
+
+/// Apply one keyboard action. `ensure` creates the window lazily on demand.
+fn apply_action(app: &Application, runtime: &Runtime, action: &str, ensure: EnsureFn<'_>) -> i32 {
+    match action {
+        "quit" => {
+            app.quit();
+            0
+        }
+        "hide" => {
+            let existing = runtime.borrow().as_ref().map(Rc::clone);
+            if let Some(state) = existing {
+                app::hide_window(&state);
+            }
+            0
+        }
+        "show" | "toggle" => {
+            let was_running = runtime.borrow().is_some();
+            match ensure(runtime, app) {
+                Ok(state) => {
+                    if action == "toggle" && was_running {
+                        if state.borrow().window.is_visible() {
+                            app::hide_window(&state);
+                        } else {
+                            app::show_window(&state);
+                        }
+                    } else if action == "show" {
+                        app::show_window(&state);
+                    }
+                    0
+                }
+                Err(reason) => {
+                    println!(
+                        "KIBO unsupported status=unsupported reason=\"{}\"",
+                        app::escape(&reason)
+                    );
+                    eprintln!("kibo: غير مدعوم · unsupported — {reason}");
+                    2
+                }
+            }
+        }
+        _ => 1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn action_arg_maps_unknown_to_show() {
+        assert_eq!(action_arg("quit"), "quit");
+        assert_eq!(action_arg("hide"), "hide");
+        assert_eq!(action_arg("toggle"), "toggle");
+        assert_eq!(action_arg("other"), "show");
+    }
+}

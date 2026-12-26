@@ -1,0 +1,384 @@
+//! Keyboard application state, dynamic key rows, tray and test hooks.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::mpsc::{self, Receiver};
+
+use anyhow::{Context as _, Result, anyhow, bail};
+use gtk4 as gtk;
+use gtk4::prelude::*;
+use gtk4::{Application, ApplicationWindow, Button, Label};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+use kibo_core::config::Config;
+use kibo_core::keys::display_label;
+use kibo_core::layout::{KeyboardLayout, LayoutId};
+use kibo_platform::inject::{BackendKind, Injector};
+use kibo_platform::input_source::InputSource;
+use kibo_platform::probe::Capabilities;
+use kibo_platform::tray::{TrayCommand, spawn as spawn_tray};
+
+use crate::i18n::{Lang, Strings, strings};
+pub use crate::window::{hide_window, show_window};
+use crate::{rows, ui, window, x11};
+
+/// How a key behaves when clicked.
+#[derive(Debug, Clone)]
+pub enum KeyKind {
+    Text(String),
+    Shift,
+    Backspace,
+    Enter,
+}
+
+#[derive(Debug, Clone)]
+pub struct KeySpec {
+    pub kind: KeyKind,
+    pub label: String,
+}
+
+/// A key button in the current rows, used for geometry reports in tests.
+pub struct KeyWidget {
+    pub row: usize,
+    pub col: usize,
+    pub label: String,
+    pub button: Button,
+}
+
+pub struct KeyboardApp {
+    pub window: ApplicationWindow,
+    pub rows_box: gtk::Box,
+    pub lang_button: Button,
+    pub hide_button: Button,
+    pub status_label: Label,
+    pub grip: gtk::Box,
+    pub key_widgets: Vec<KeyWidget>,
+    pub backend: BackendKind,
+    pub config: Config,
+    pub strings: Strings,
+    pub layout: KeyboardLayout,
+    pub layout_name: String,
+    pub shift_latched: bool,
+    pub injector: Injector,
+    pub input_source: Option<InputSource>,
+    pub xid: Option<u32>,
+    pub x11_pos: (i32, i32),
+    pub wayland_side: i32,
+    pub wayland_bottom: i32,
+    pub tray_active: bool,
+    pub test_io: bool,
+    pub tray_rx: Receiver<TrayCommand>,
+}
+
+/// Escape a value for a `key="value"` log field.
+pub fn escape(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace(['\n', '\r'], " ")
+}
+
+pub(crate) fn codepoints(text: &str) -> String {
+    text.chars()
+        .map(|ch| format!("U+{:04X}", ch as u32))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn resolve_initial_layout(config: &Config) -> Result<(KeyboardLayout, String)> {
+    if let Some(name) = &config.keyboard.layout_override {
+        match KeyboardLayout::load(LayoutId::new(name.clone())) {
+            Ok(layout) => return Ok((layout, name.clone())),
+            Err(err) => {
+                eprintln!("kibo: layout_override '{name}' failed: {err:#}; using the system layout")
+            }
+        }
+    }
+    let mut system_name: Option<String> = None;
+    if let Some(source) = InputSource::detect() {
+        match source.active_layout() {
+            Ok(name) if !name.is_empty() => system_name = Some(name),
+            Ok(_) => {}
+            Err(err) => eprintln!("kibo: cannot read the active layout: {err:#}"),
+        }
+    }
+    if let Some(name) = &system_name {
+        match LayoutId::from_system_name(name) {
+            Some(id) => match KeyboardLayout::load(id) {
+                Ok(layout) => return Ok((layout, name.clone())),
+                Err(err) => eprintln!("kibo: cannot load layout '{name}': {err:#}"),
+            },
+            None => eprintln!("kibo: system layout '{name}' is not mapped; showing 'us'"),
+        }
+    }
+    let layout = KeyboardLayout::load(LayoutId::us()).context("cannot load the 'us' XKB layout")?;
+    Ok((layout, system_name.unwrap_or_else(|| "us".into())))
+}
+
+fn monitor_geometry() -> Option<gtk::gdk::Rectangle> {
+    let display = gtk::gdk::Display::default()?;
+    let monitor = display
+        .monitors()
+        .item(0)
+        .and_then(|m| m.downcast::<gtk::gdk::Monitor>().ok())?;
+    Some(monitor.geometry())
+}
+
+pub(crate) fn x11_position(width: i32, height: i32, bottom_margin: i32) -> (i32, i32) {
+    match monitor_geometry() {
+        Some(area) => (
+            area.x() + (area.width() - width) / 2,
+            area.y() + area.height() - height - bottom_margin,
+        ),
+        None => (40, 40),
+    }
+}
+
+impl KeyboardApp {
+    /// Build the window, connect the injection backend and present the keyboard.
+    pub fn create(application: &Application, test_io: bool) -> Result<Rc<RefCell<Self>>> {
+        let caps = Capabilities::detect();
+        let choice = caps.backend();
+        let kind = choice
+            .kind
+            .ok_or_else(|| anyhow!("key injection is {}: {}", choice.status, choice.detail))?;
+        if kind == BackendKind::WaylandVkbd && !caps.wayland.as_ref().is_some_and(|w| w.layer_shell)
+        {
+            bail!(
+                "Wayland session offers virtual-keyboard-v1 but no wlr-layer-shell-v1; \
+                 Kibo needs layer-shell for its no-focus overlay"
+            );
+        }
+
+        // Connect the backend first: on a headless compositor the virtual
+        // keyboard creates the seat keyboard that the layout is read from.
+        let injector = Injector::connect(kind)
+            .with_context(|| format!("cannot start {} key injection", kind.label()))?;
+
+        let config = Config::load();
+        let lang = Lang::detect();
+        let strings = strings(lang);
+        let (layout, layout_name) = resolve_initial_layout(&config)?;
+
+        let shell = ui::build_shell(application, &strings);
+        let input_source = InputSource::detect();
+        let (tray_tx, tray_rx) = mpsc::channel();
+        let tray_active = spawn_tray(tray_tx, layout.id().short_label());
+
+        let margins = (config.keyboard.side_margin, config.keyboard.bottom_margin);
+        if kind == BackendKind::WaylandVkbd {
+            let window = &shell.window;
+            window.init_layer_shell();
+            window.set_namespace(Some("kibo"));
+            window.set_layer(Layer::Top);
+            window.set_keyboard_mode(KeyboardMode::None);
+            window.set_anchor(Edge::Left, true);
+            window.set_anchor(Edge::Right, false);
+            window.set_anchor(Edge::Bottom, true);
+            window.set_anchor(Edge::Top, false);
+            window.set_exclusive_zone(0);
+            window.set_margin(Edge::Left, margins.0);
+            window.set_margin(Edge::Bottom, margins.1);
+        }
+
+        let state = Rc::new(RefCell::new(KeyboardApp {
+            window: shell.window,
+            rows_box: shell.rows_box,
+            lang_button: shell.lang_button,
+            hide_button: shell.hide_button,
+            status_label: shell.status_label,
+            grip: shell.grip,
+            key_widgets: Vec::new(),
+            backend: kind,
+            config,
+            strings,
+            layout,
+            layout_name,
+            shift_latched: false,
+            injector,
+            input_source,
+            xid: None,
+            x11_pos: (40, 40),
+            wayland_side: margins.0,
+            wayland_bottom: margins.1,
+            tray_active,
+            test_io,
+            tray_rx,
+        }));
+
+        {
+            let st = Rc::clone(&state);
+            state
+                .borrow()
+                .hide_button
+                .connect_clicked(move |_| window::hide_window(&st));
+        }
+        {
+            let st = Rc::clone(&state);
+            state.borrow().lang_button.connect_clicked(move |_| {
+                let changed = st.borrow_mut().switch_layout();
+                if changed {
+                    rows::rebuild_rows(&st);
+                }
+            });
+        }
+        window::attach_drag(&state);
+
+        if kind == BackendKind::X11Xtest {
+            let st_realize = Rc::clone(&state);
+            state
+                .borrow()
+                .window
+                .connect_realize(move |win| match x11::x11_window_id(win) {
+                    Ok(xid) => st_realize.borrow_mut().xid = Some(xid),
+                    Err(err) => eprintln!("kibo: cannot read the X11 window id: {err:#}"),
+                });
+            let st_map = Rc::clone(&state);
+            state
+                .borrow()
+                .window
+                .connect_map(move |_| window::on_x11_map(&st_map));
+        }
+
+        window::spawn_tray_poller(&state, application);
+        if test_io {
+            window::spawn_stdin_poller(&state, application);
+        }
+
+        rows::rebuild_rows(&state);
+        {
+            let st = state.borrow();
+            println!(
+                "KIBO ready backend={} layout={} layout_name=\"{}\" tray={} input_source=\"{}\"",
+                st.backend.label(),
+                st.layout.id().name,
+                escape(&st.layout_name),
+                if st.tray_active {
+                    "registered"
+                } else {
+                    "unavailable"
+                },
+                st.input_source.map(|s| s.describe()).unwrap_or("none")
+            );
+        }
+
+        // Present only after the map handler is connected: on X11 the map
+        // signal fires synchronously inside present(), and the handler borrows
+        // the state, so no borrow may be held here.
+        let window = state.borrow().window.clone();
+        window.present();
+        Ok(state)
+    }
+
+    pub fn set_status(&mut self, text: &str) {
+        self.status_label.set_label(text);
+        self.status_label.set_visible(!text.is_empty());
+    }
+
+    pub(crate) fn emit(&self, line: &str) {
+        println!("{line}");
+    }
+
+    /// Keys for the current layout and shift state.
+    pub fn key_specs(&self) -> Vec<Vec<KeySpec>> {
+        let text_key = |text: String| -> KeySpec {
+            let label = display_label(&text);
+            KeySpec {
+                kind: KeyKind::Text(text),
+                label,
+            }
+        };
+        let mut rows: Vec<Vec<KeySpec>> = self
+            .layout
+            .row_texts(self.shift_latched)
+            .into_iter()
+            .map(|row| row.into_iter().map(text_key).collect())
+            .collect();
+
+        // Home row gets Shift on the left and Backspace on the right.
+        rows[2].insert(
+            0,
+            KeySpec {
+                kind: KeyKind::Shift,
+                label: self.strings.shift.to_string(),
+            },
+        );
+        rows[2].push(KeySpec {
+            kind: KeyKind::Backspace,
+            label: self.strings.backspace.to_string(),
+        });
+
+        // Bottom row: punctuation, space, period, Enter.
+        let punctuation = if self.layout.id().name == "ara" {
+            "،"
+        } else {
+            ","
+        };
+        rows.push(vec![
+            text_key(punctuation.to_string()),
+            KeySpec {
+                kind: KeyKind::Text(" ".into()),
+                label: self.strings.space.to_string(),
+            },
+            text_key(".".to_string()),
+            KeySpec {
+                kind: KeyKind::Enter,
+                label: self.strings.enter.to_string(),
+            },
+        ]);
+        rows
+    }
+
+    /// Switch the system input layout through the adapter and update the rows.
+    pub fn switch_layout(&mut self) -> bool {
+        let Some(source) = self.input_source else {
+            self.set_status(self.strings.no_input_source);
+            self.emit("KIBO layout switch_failed error=\"no input source adapter\"");
+            return false;
+        };
+        match source.next_layout() {
+            Ok(name) => {
+                let Some(id) = LayoutId::from_system_name(&name) else {
+                    let msg = format!("{}: {name}", self.strings.unsupported_layout);
+                    self.set_status(&msg);
+                    self.emit(&format!(
+                        "KIBO layout switch_failed error=\"unsupported layout '{}'\"",
+                        escape(&name)
+                    ));
+                    return false;
+                };
+                match KeyboardLayout::load(id.clone()) {
+                    Ok(layout) => {
+                        self.layout = layout;
+                        self.layout_name = name;
+                        self.set_status("");
+                        self.emit(&format!(
+                            "KIBO layout switched name=\"{}\" xkb={} via=\"{}\"",
+                            escape(&self.layout_name),
+                            id.name,
+                            source.describe()
+                        ));
+                        true
+                    }
+                    Err(err) => {
+                        let msg = format!("{}: {err:#}", self.strings.layout_load_failed);
+                        self.set_status(&msg);
+                        self.emit(&format!(
+                            "KIBO layout switch_failed error=\"{}\"",
+                            escape(&format!("{err:#}"))
+                        ));
+                        false
+                    }
+                }
+            }
+            Err(err) => {
+                let msg = format!("{}: {err:#}", self.strings.layout_switch_failed);
+                self.set_status(&msg);
+                self.emit(&format!(
+                    "KIBO layout switch_failed error=\"{}\"",
+                    escape(&format!("{err:#}"))
+                ));
+                false
+            }
+        }
+    }
+}

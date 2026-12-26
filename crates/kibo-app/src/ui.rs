@@ -1,0 +1,121 @@
+//! Window shell widgets and styling.
+
+use gtk4 as gtk;
+use gtk4::prelude::*;
+use gtk4::{
+    Align, Application, ApplicationWindow, Box as GtkBox, Button, CssProvider, Label, Orientation,
+};
+
+use crate::i18n::Strings;
+
+/// Widgets of the keyboard window shell (rows are rebuilt on layout changes).
+pub(crate) struct Shell {
+    pub window: ApplicationWindow,
+    pub rows_box: GtkBox,
+    pub lang_button: Button,
+    pub hide_button: Button,
+    pub status_label: Label,
+    pub grip: GtkBox,
+}
+
+const CSS: &str = r#"
+window.kibo-window { background-color: #14323d; }
+.kibo-title { font-weight: bold; color: #e6f4f8; font-size: 15px; }
+.kibo-key {
+    background: #1f5d70; color: #ffffff; border: none; border-radius: 8px;
+    min-width: 40px; min-height: 44px; padding: 2px 8px; font-size: 17px; box-shadow: none;
+}
+.kibo-key:hover { background: #2a7389; }
+.kibo-key:active { background: #3c92ab; }
+.kibo-key-active { background: #e0a030; color: #14323d; }
+.kibo-chip {
+    background: #1f5d70; color: #ffffff; border: none; border-radius: 12px;
+    padding: 4px 12px; min-height: 28px; box-shadow: none; font-size: 13px;
+}
+.kibo-chip:hover { background: #2a7389; }
+.kibo-status { color: #ffd27d; font-size: 12px; }
+.kibo-grip { background: #0e232b; border-radius: 6px; color: #9fc4ce; }
+"#;
+
+fn install_css() {
+    let provider = CssProvider::new();
+    provider.load_from_string(CSS);
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
+pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell {
+    let window = ApplicationWindow::builder()
+        .application(application)
+        .title("Kibo")
+        .decorated(false)
+        .resizable(false)
+        .build();
+    window.add_css_class("kibo-window");
+    install_css();
+
+    let root = GtkBox::new(Orientation::Vertical, 6);
+    root.set_margin_top(8);
+    root.set_margin_bottom(8);
+    root.set_margin_start(8);
+    root.set_margin_end(8);
+
+    // Toolbar: title, language switch button, hide button.
+    let toolbar = GtkBox::new(Orientation::Horizontal, 6);
+    let title = Label::new(Some(strings.app_title));
+    title.add_css_class("kibo-title");
+    title.set_hexpand(true);
+    title.set_halign(Align::Start);
+    toolbar.append(&title);
+
+    let lang_button = Button::with_label("EN ⇄");
+    lang_button.set_focus_on_click(false);
+    lang_button.set_can_focus(false);
+    lang_button.add_css_class("kibo-chip");
+    lang_button.set_tooltip_text(Some(strings.switch_layout));
+    toolbar.append(&lang_button);
+
+    let hide_button = Button::with_label(strings.hide);
+    hide_button.set_focus_on_click(false);
+    hide_button.set_can_focus(false);
+    hide_button.add_css_class("kibo-chip");
+    hide_button.set_tooltip_text(Some(strings.hide_tooltip));
+    toolbar.append(&hide_button);
+    root.append(&toolbar);
+
+    // Status line (hidden unless there is something to report).
+    let status_label = Label::new(None);
+    status_label.add_css_class("kibo-status");
+    status_label.set_wrap(true);
+    status_label.set_visible(false);
+    root.append(&status_label);
+
+    // Key rows, rebuilt from the active layout.
+    let rows_box = GtkBox::new(Orientation::Vertical, 4);
+    root.append(&rows_box);
+
+    // Drag grip at the bottom: only drags that start here move the keyboard.
+    let grip = GtkBox::new(Orientation::Horizontal, 0);
+    grip.add_css_class("kibo-grip");
+    grip.set_size_request(-1, 28);
+    let grip_label = Label::new(Some(strings.drag));
+    grip_label.set_hexpand(true);
+    grip_label.set_halign(Align::Center);
+    grip.append(&grip_label);
+    root.append(&grip);
+
+    window.set_child(Some(&root));
+    Shell {
+        window,
+        rows_box,
+        lang_button,
+        hide_button,
+        status_label,
+        grip,
+    }
+}
