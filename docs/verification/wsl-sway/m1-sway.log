@@ -1,5 +1,5 @@
 === Kibo M1: Sway end-to-end (product binary kibo) ===
-date: 2026-12-26T15:48:53Z
+date: 2026-12-26T15:55:17Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 sway: sway version 1.9
 gtk: 4.14.5
@@ -81,6 +81,8 @@ PASS A accepting suggestion slot 1 completed 'he' -> 'hello'
 PASS A slot-1 accept is logged (word=hello, 3 chars inserted)
 PASS A Backspace refreshed the suggestions ('hell' -> 'hello')
 PASS A empty suggestion slot injects nothing after the word ended
+PASS A capitalized prefix 'Hel' + slot 1 (hello) completed to 'Hello'
+PASS A capitalized accept logged (word=Hello, 2 chars inserted)
 --- A: translation target picker, persistence and swap ---
 PASS A target button opens the language page (page=languages)
 PASS A picking French sets target=fr, saves it and returns to the key rows
@@ -139,6 +141,13 @@ PASS B focus stayed in the app through Arabic typing (active=true, focus_cycles=
 PASS B accepting suggestion 0 completed 'مرح' -> 'مرحبا' in the app
 PASS B quit closed the second instance
 
+=== Phase B2: suggestions disabled in config ===
+kibo: KIBO ready backend=wayland-vkbd layout=us layout_name="English (US)" tray=unavailable input_source="sway IPC" clipboard=wlr-data-control
+screenshot B2 initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 300, "w": 792, "h": 396, "pixels": 132548}
+field ready: active=True cycles=1
+PASS B2 suggestions=false: the bar stays empty and clicking a slot injects nothing
+PASS B2 quit closed the suggestions-disabled instance
+
 === Phase C: tray icon with mock StatusNotifierWatcher ===
 mock watcher: mock-watcher: owned org.kde.StatusNotifierWatcher (mock host, not a real panel)|tray: registered (StatusNotifierItem via ksni; mock data; AR/EN/DE/ZH sources are simulated)|
 kibo: KIBO ready backend=wayland-vkbd layout=us layout_name="English (US)" tray=registered input_source="sway IPC" clipboard=wlr-data-control
@@ -182,4 +191,4 @@ libEGL warning: MESA-LOADER: failed to retrieve device information
 libEGL warning: failed to get driver name for fd -1
 MESA: error: ZINK: failed to choose pdev
 libEGL warning: egl: failed to create dri2 screen
-=== RESULT: PASS=117 FAIL=0 ===
+=== RESULT: PASS=121 FAIL=0 ===

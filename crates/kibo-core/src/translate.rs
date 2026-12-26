@@ -112,7 +112,7 @@ pub fn language(code: &str) -> Option<&'static Language> {
         .find(|lang| lang.code.eq_ignore_ascii_case(wanted))
 }
 
-fn is_arabic_letter(ch: char) -> bool {
+pub(crate) fn is_arabic_letter(ch: char) -> bool {
     ch.is_alphabetic()
         && matches!(
             ch as u32,
@@ -120,7 +120,7 @@ fn is_arabic_letter(ch: char) -> bool {
         )
 }
 
-fn is_latin_letter(ch: char) -> bool {
+pub(crate) fn is_latin_letter(ch: char) -> bool {
     ch.is_alphabetic() && matches!(ch as u32, 0x0041..=0x005A | 0x0061..=0x007A | 0x00C0..=0x024F)
 }
 

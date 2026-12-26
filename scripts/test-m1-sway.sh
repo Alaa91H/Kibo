@@ -404,6 +404,16 @@ TXT3=$(field_get text)
 click_button sugg0
 sleep 0.3
 if [ "$(field_get text)" = "$TXT3" ]; then pass "A empty suggestion slot injects nothing after the word ended"; else fail "A empty suggestion slot changed the field: \"$(field_get text)\""; fi
+# Capitalized prefix: Shift+H, e, l -> typed "Hel"; accepting 'hello' types "lo" -> "Hello".
+TXT5=$(field_get text)
+click_label "⇧"
+N=$(wait_keys "$N") || fail "A no geometry block after Shift (suggestion case test)"
+click_label "H"
+N=$(wait_keys "$N") || fail "A no geometry block after shifted H"
+for LAB in e l; do click_label "$LAB"; sleep 0.12; done
+click_button sugg1
+if wait_field "${TXT5}Hello"; then pass "A capitalized prefix 'Hel' + slot 1 (hello) completed to 'Hello'"; else fail "A capitalized suggestion failed: got \"$(field_get text)\" expected \"${TXT5}Hello\""; fi
+grep -q '^KIBO suggest accept word="Hello" chars=2 inserted=true' "$RT/kibo.log" && pass "A capitalized accept logged (word=Hello, 2 chars inserted)" || fail "A no capitalized accept log"
 
 echo "--- A: translation target picker, persistence and swap ---"
 TXT2=$(field_get text)
@@ -580,6 +590,31 @@ if wait_field "$EXP_SUG"; then pass "B accepting suggestion 0 completed 'مرح'
 "$KIBO" quit > "$RT/quit_b.out" 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "B quit closed the second instance"; KIBO_PID=""; else fail "B second instance still running"; fi
+
+# =====================================================================
+# Phase B2 — suggestions disabled in config
+# =====================================================================
+echo ""
+echo "=== Phase B2: suggestions disabled in config ==="
+python3 - "$RT/config/kibo/config.json" <<'PY'
+import json,sys
+p=sys.argv[1]
+d=json.load(open(p,encoding="utf-8"))
+d.setdefault("keyboard",{})["suggestions"]=False
+json.dump(d,open(p,"w",encoding="utf-8"),ensure_ascii=False,indent=2)
+PY
+start_kibo
+take_bbox "$RT/shot_b2_initial.png" "B2 initial"
+start_field
+ACCEPTS0=$(grep -c '^KIBO suggest accept' "$RT/kibo.log" || true)
+for LAB in h e l; do click_label "$LAB"; sleep 0.12; done
+click_button sugg0
+sleep 0.4
+ACCEPTS1=$(grep -c '^KIBO suggest accept' "$RT/kibo.log" || true)
+if [ "$(field_get text)" = "hel" ] && [ "$ACCEPTS1" = "$ACCEPTS0" ]; then pass "B2 suggestions=false: the bar stays empty and clicking a slot injects nothing"; else fail "B2 suggestions=false failed: field=\"$(field_get text)\" accepts $ACCEPTS0->$ACCEPTS1"; fi
+"$KIBO" quit > "$RT/quit_b2.out" 2>&1
+for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
+if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "B2 quit closed the suggestions-disabled instance"; KIBO_PID=""; else fail "B2 instance still running"; fi
 
 # =====================================================================
 # Phase C — tray icon registration with the Phase 0 mock watcher

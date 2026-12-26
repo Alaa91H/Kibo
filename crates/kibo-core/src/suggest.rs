@@ -5,6 +5,8 @@
 //! the user is typing with Kibo. It is not a spell checker and not a grammar
 //! checker.
 
+use crate::translate::{is_arabic_letter, is_latin_letter};
+
 /// English completion words (lowercase ASCII; sorted, unique).
 #[rustfmt::skip]
 pub const EN_WORDS: &[&str] = &[
@@ -103,19 +105,6 @@ fn is_arabic_mark(ch: char) -> bool {
     )
 }
 
-fn is_arabic_letter(ch: char) -> bool {
-    ch.is_alphabetic()
-        && !is_arabic_mark(ch)
-        && matches!(
-            ch as u32,
-            0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF
-        )
-}
-
-fn is_latin_letter(ch: char) -> bool {
-    ch.is_alphabetic() && matches!(ch as u32, 0x0041..=0x005A | 0x0061..=0x007A | 0x00C0..=0x024F)
-}
-
 fn is_word_char(ch: char) -> bool {
     is_arabic_letter(ch) || is_latin_letter(ch) || ch.is_ascii_digit() || ch == '\'' || ch == '-'
 }
@@ -155,6 +144,26 @@ pub fn suggestions_for(prefix: &str, max: usize) -> Vec<String> {
     });
     out.truncate(max);
     out
+}
+
+/// Letters to type when accepting `suggestion` after `typed` was entered.
+///
+/// The suggestion list is lowercase, so the suffix follows the typed case:
+/// `hel` + `hello` → `lo`, `Hel` + `hello` → `lo` (gives `Hello`) and
+/// `HEL` + `hello` → `LO` (gives `HELLO`). An empty or equal-length result
+/// means there is nothing to add.
+pub fn completion_suffix(typed: &str, suggestion: &str) -> String {
+    let typed_len = typed.chars().count();
+    if typed_len == 0 || suggestion.chars().count() <= typed_len {
+        return String::new();
+    }
+    let rest: String = suggestion.chars().skip(typed_len).collect();
+    let letters: Vec<char> = typed.chars().filter(|ch| ch.is_alphabetic()).collect();
+    if letters.iter().all(|ch| ch.is_ascii_uppercase()) {
+        rest.to_ascii_uppercase()
+    } else {
+        rest
+    }
 }
 
 /// Tracks the word currently being typed through Kibo clicks.
@@ -287,6 +296,17 @@ mod tests {
         // The limit is respected.
         assert_eq!(suggestions_for("he", 1).len(), 1);
         assert_eq!(suggestions_for("co", 2).len(), 2);
+    }
+
+    #[test]
+    fn completion_suffix_follows_the_typed_case() {
+        assert_eq!(completion_suffix("hel", "hello"), "lo");
+        assert_eq!(completion_suffix("Hel", "hello"), "lo");
+        assert_eq!(completion_suffix("HEL", "hello"), "LO");
+        assert_eq!(completion_suffix("مرح", "مرحبا"), "با");
+        assert_eq!(completion_suffix("help", "help"), "");
+        assert_eq!(completion_suffix("", "hello"), "");
+        assert_eq!(completion_suffix("he", "helpful"), "lpful");
     }
 
     #[test]

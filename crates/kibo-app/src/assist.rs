@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk4::prelude::*;
+use kibo_core::suggest::completion_suffix;
 
 use crate::app::{KeyboardApp, Page, escape};
 use crate::rows;
@@ -53,18 +54,19 @@ pub(crate) fn accept(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
     let Some(word) = st.suggestions.get(index).cloned() else {
         return;
     };
-    let typed = st.tracker.word().chars().count();
-    let rest: String = word.chars().skip(typed).collect();
+    let typed = st.tracker.word().to_string();
+    let rest = completion_suffix(&typed, &word);
     if rest.is_empty() {
         return;
     }
     let chars = rest.chars().count();
+    let completed = format!("{typed}{rest}");
     match rows::inject_text(&mut st.injector, &rest) {
         Ok(()) => {
-            st.tracker.accept_word(&word);
+            st.tracker.accept_word(&completed);
             st.emit(&format!(
                 "KIBO suggest accept word=\"{}\" chars={chars} inserted=true",
-                escape(&word)
+                escape(&completed)
             ));
             refresh(&mut st);
         }
