@@ -1,7 +1,7 @@
 # Kibo — سجل التقدم
 
 ## الحالة
-المرحلة: **1 — نواة المنتج (M1) منجَزة** ضمن النطاق الموضّح أدناه | آخر تحديث: 2026-12-26
+المرحلة: **1 — نواة المنتج (M1) منجَزة** + **2أ — الصفحات والإيموجي وسجل الحافظة منجَزة** (ADR-0005) | آخر تحديث: 2026-12-26
 - اعتُمدت الافتراضات بعد «أكمل المشروع»: Go للمرحلة 1، الرخصة GPL-3.0-or-later، GTK4، GNOME = partial.
 - `PROMPT.md` ينتهي عند VO-08 (الأقسام 8–15 غير موجودة).
 
@@ -24,6 +24,16 @@
 - [x] `scripts/check-product.sh` + `just check` + وظيفة `product` في CI
 - [x] `LICENSE` (نص GPL-3.0 الرسمي)، ADR-0003 مقبول، ADR-0004 (المعمارية ونطاق M1)، README
 
+### المرحلة 2أ — الصفحات والإيموجي والحافظة (ADR-0005)
+- [x] `kibo-core::pages`: صفحة أرقام/رموز (3×10 مفاتيح ASCII) و32 إيموجي (4×8) كبيانات ثابتة + اختبارات
+- [x] `kibo-core::history`: `push_history` (آخر 8، بلا تكرار، الأحدث أولًا) و`summarize` لعنوان الزر + اختبارات
+- [x] `kibo-platform::clipboard`: مراقب بلا تركيز في خيط مستقل — Wayland `zwlr_data_control_manager_v1`، X11 XFixes؛ أحداث `Text`/`Error`؛ حد 2000 حرف ورفض الأكبر برسالة؛ X11 `INCR` يُبلَّغ كخطأ
+- [x] `kibo-app`: صفحات `letters`/`symbols`/`emoji`/`clipboard` وأزرار `123`/`abc` و`😀` و`📋` في شريط الأدوات؛ بناء الصفوف حسب الصفحة (`specs.rs`)؛ سجل حافظة حي يُحدَّث من حلقة GLib؛ أخطاء المراقبة/الفراغ في شريط الحالة؛ أوامر i18n جديدة
+- [x] `--test-io`: سطر `KIBO page name=<page>` وأزرار `mode`/`emoji`/`clip` في كتلة الهندسة؛ `scripts/m1-geom.py` يدعم الوضع `page`
+- [x] `KIBO ready ... clipboard=<wlr-data-control|x11-xfixes|unavailable>`؛ `doctor`: `clipboard watch` و`emoji panel` صادقان حسب البيئة
+- [x] `scripts/test-m1-sway.sh` → PASS=67 FAIL=0 (المرحلة D: صفحات، إيموجي، حافظة عبر `wl-copy`)
+- [x] `scripts/test-m1-x11.sh` → PASS=57 FAIL=0 (صفحات، إيموجي، حافظة عبر `xclip`)
+
 ### المرحلة 0 — إثبات الجدوى (مكتملة)
 - [x] تهيئة بيئة WSL2 Ubuntu 24.04 (Rust 1.99.1، Sway 1.9 headless، Xvfb+openbox، gtk4-layer-shell 1.3.0 من المصدر)
 - [x] `kibo-inject` (Wayland vkbd + X11 XTest + مؤشر وهمي)، `kibo-overlay`، `kibo-probe`، `kibo-sni`، `kibo-clip`، `kibo-inputsrc`، `kibo-atspi`
@@ -33,11 +43,9 @@
 
 ### غير منفَّذ بعد (مراحل لاحقة — M2+)
 - [ ] الترجمة (محرك محلي مثل Bergamot أو خدمة خارجية + واجهة) — `kibo translate` يعلن عدم الدعم فقط
-- [ ] الإيموجي
-- [ ] الحافظة: المراقبة (data-control / XFixes) وسجل الحافظة
 - [ ] مساعد الكتابة: التشكيل التلقائي، اقتراحات الكلمات، تدقيق
 - [ ] الإدخال الصوتي (whisper/onnx)
-- [ ] الوضع الكامل (123/رموز)، الأسهم والتبويب والحذف الأمامي، مفاتيح مكررة (repeat)
+- [ ] الأسهم والتبويب والحذف الأمامي، مفاتيح مكررة (repeat)
 - [ ] شاشة إعدادات/سمات/حجم خط/شفافية
 - [ ] مراقبة تغيير التخطيط الخارجي (watch) وتحديث الصينية عند التبديل
 - [ ] حقن Wayland عبر RemoteDesktop portal / libei (GNOME/KDE) — GNOME/KDE = partial
@@ -53,9 +61,9 @@
 - [ ] لوحة صينية حقيقية (KDE/waybar/امتداد GNOME)
 
 ## آخر أوامر ونتائجها
-- `bash scripts/check-product.sh` → fmt OK، clippy `-D warnings` بلا تحذيرات، اختبارات الوحدة كلها ناجحة (kibo-core 13، kibo-platform 10، kibo-app 2)، بناء `kibo` ناجح (`docs/verification/check-product.log`)
-- `bash scripts/test-m1-sway.sh` → PASS=47 FAIL=0 (`docs/verification/wsl-sway/m1-sway.log`)
-- `bash scripts/test-m1-x11.sh` → PASS=46 FAIL=0 (`docs/verification/xvfb/m1-x11.log`)
+- `bash scripts/check-product.sh` → fmt OK، clippy `-D warnings` بلا تحذيرات، اختبارات الوحدة كلها ناجحة (kibo-core 20، kibo-platform 14، kibo-app 3)، بناء `kibo` ناجح (`docs/verification/check-product.log`)
+- `bash scripts/test-m1-sway.sh` → PASS=67 FAIL=0 (`docs/verification/wsl-sway/m1-sway.log`)
+- `bash scripts/test-m1-x11.sh` → PASS=57 FAIL=0 (`docs/verification/xvfb/m1-x11.log`)
 - `bash scripts/check-spikes.sh` → fmt OK، clippy بلا تحذيرات، اختبارات النماذج ناجحة (`docs/verification/check-spikes.log`)
 - اختبارات المرحلة 0 التكاملية: inject 10/10، overlay 15/15، inputsrc-sway 4/4، x11-spike 25/25، sni 12/12، clip، atspi، probe (السجلات في `docs/verification/`)
 
@@ -64,6 +72,7 @@
 - ADR-0002 (مقبول): GTK4 + gtk4-layer-shell 1.3.0 (من المصدر على Ubuntu 24.04) + gdk4-x11/x11rb؛ إزالة `WM_TAKE_FOCUS` و`WM_HINTS.input=False` بعد map.
 - ADR-0003 (مقبول): GPL-3.0-or-later + `LICENSE` رسمي.
 - ADR-0004 (مقبول): ثلاث crates؛ منتج M1 كما في الجدول أعلاه؛ `--test-io` للاختبارات؛ صفوف 12/11/11 + `⇧`/`⌫` + سطر سفلي (`،`/`,` مسافة `.` `⏎`).
+- ADR-0005 (مقبول): صفحات `letters`/`symbols`/`emoji`/`clipboard`؛ إيموجي ثابت 32 (نقطة ترميز واحدة، بلا محرّفات تنويع)؛ أرقام/رموز ASCII 3×10؛ سجل حافظة في الذاكرة (8 عناصر، 2000 حرف كحد أقصى يُرفض الأكبر برسالة، الأحدث أولًا بلا تكرار)؛ النقر على عنصر يكتب نصه في التطبيق؛ Wayland wlr-data-control فقط (`ext` = partial في doctor) وX11 XFixes على CLIPBOARD فقط مع رفض INCR؛ X11 يقرأ النص الحالي عند الإقلاع؛ زر اللغة يعيد لصفحة الحروف ومغادرة الحروف تصفّر Shift.
 - افتراضيات M1 (لأن §§8–15 ناقصة): لا ترجمة/إيموجي/حافظة/صوت في M1؛ لا وضع 123؛ الأسهم/التبويب مؤجلة؛ GNOME/KDE partial؛ الصينية StatusNotifierItem فقط.
 - قرارات تنفيذية: Sway يقرأ ويبدّل على لوحة غير افتراضية إن وُجدت (keymap لوحة kibo يتحكم به العميل) وإلا `input type:keyboard xkb_switch_layout next`؛ اللغة الافتراضية للنظام تُقرأ من الاسم المعروض مع خريطة أسماء، والمجهول يرجع `us` مع رسالة عند التبديل؛ زر اللغة يبدّل تخطيط النظام ثم يقرأ الاسم الجديد ويعيد البناء؛ إن كان التخطيط النشط وحده (قبل == بعد) فلا يُسجَّل تبديل ويُطبع `KIBO layout switch_failed error="single layout"`.
 - قرارات تصحيحية بعد مراجعة M1: 
@@ -75,6 +84,7 @@
 - X11: أول map على Openbox (`focusNew=yes`) قد يأخذ التركيز للنافذة لحظيًا ثم يعيد Kibo التركيز للنافذة السابقة تلقائيًا (`KIBO x11 focus_restored`)؛ النقرات اللاحقة (وحتى بعد hide/show) لا تسحب التركيز.
 - X11/Openbox 3.6.1: تغيير `WM_HINTS` على نافذة أُعيد ربطها (بعد unmap) يسبب انهيار Openbox (SIGSEGV)؛ لذلك الإخفاء عبر iconify (نفس النافذة تُعاد) ولا يُغيَّر `WM_HINTS` عند إعادة الـ map. الإظهار/الإخفاء يعتمدان دعم مدير النوافذ لـ `WM_CHANGE_STATE` (مُتحقَّق على Openbox فقط).
 - X11: `hide` ثم `show` مع تغيّر حجم النافذة (مثل ظهور شريط الحالة) يُبقي الموضع المطلق للنافذة؛ الهندسة تُعاد قراءتها من `KIBO keys_*` عند تغيّر التخطيط فقط.
+- الحافظة (M2أ): السجل في الذاكرة فقط (8 عناصر، يزول مع إغلاق التطبيق)؛ لا لصق مباشر (النقر يكتب النص)؛ لا صور/ملفات ولا `PRIMARY`؛ X11 لا يدعم `INCR` (نصوص كبيرة) ويُبلّغ خطأً؛ `ext-data-control` غير منفَّذ؛ Wayland لا يعرض النص الموجود قبل تشغيل Kibo.
 - Sway: بعد حقن نص يستبدل keymap جهاز kibo الافتراضي؛ في بيئة بلا لوحة حقيقية (headless) لا يمكن تبديل التخطيط بعد أول حقن (الاختبار يستخدم مثيلًا جديدًا للمرحلة العربية). على سطح مكتب بلوحة حقيقية يستهدف المحوّل اللوحة الفعلية.
 - تبديل تخطيط غير معروف الاسم (خارج خريطة `from_system_name`) يبقي الصفوف الحالية مع رسالة «تخطيط غير مدعوم».
 - الصينية تتطلب `StatusNotifierWatcher` + مضيف؛ وإلا `tray=unavailable` (لا تعطيل). تسجيل المنتج اختُبر مع watcher وهمي (`kibo-sni --mock-watcher`) فقط، وليس مع لوحة حقيقية.
@@ -83,4 +93,4 @@
 - اختبارات M1 التكاملية تحتاج بيئة WSL المجهزة (Sway/grim/xdotool/Xvfb/openbox)؛ CI يشغّل فحص الوحدة والبناء فقط.
 
 ## الخطوة التالية
-إرسال الأقسام 8–15 من `PROMPT.md` (أو تأكيد استمرار الافتراضات)، ثم بدء M2: الحافظة + الإيموجي + الترجمة، ثم مساعد الكتابة والإدخال الصوتي، ثم GNOME/KDE/لوحة حقيقية.
+استكمال M2 حسب المتاح: الأسهم/Tab/Delete، ثم الترجمة (محرك محلي)، ثم مساعد الكتابة والإدخال الصوتي، ثم GNOME/KDE/لوحة حقيقية. إرسال الأقسام 8–15 من `PROMPT.md` قد يعدّل الترتيب.

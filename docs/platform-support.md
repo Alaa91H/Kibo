@@ -126,10 +126,11 @@
 
 | الاختبار | البيئة | النتيجة | السجل |
 |---|---|---|---|
-| منتج M1 كامل (نوافذ، نقرات، حقن، Shift، Backspace/Enter مع تحقق activations، تبديل لغة النظام، لا، فتحة، سحب، hide/show/quit، doctor، translate، تسجيل الصينية مع watcher وهمي) | Sway headless 1280×720 | PASS=47 FAIL=0 (مُتحقَّق (محاكاة)) | `docs/verification/wsl-sway/m1-sway.log` |
-| منتج M1 كامل (إرشادات X11، 20 نقرة، تركيز، استرجاع التركيز بعد أول map، تبديل XKB، لا، فتحة، سحب، hide/show مع الاحتفاظ بالموضع والتركيز، عدم سرقة التركيز بعد الإظهار، تخطيط واحد → لا تبديل وهمي) | Xvfb 1280×800 + openbox | PASS=46 FAIL=0 (مُتحقَّق (محاكاة)) | `docs/verification/xvfb/m1-x11.log` |
+| منتج كامل (نوافذ، نقرات، حقن، Shift، Backspace/Enter مع تحقق activations، تبديل لغة النظام، لا، فتحة، سحب، hide/show/quit، doctor، translate، تسجيل الصينية مع watcher وهمي، صفحات 123/إيموجي/حافظة مع `wl-copy`) | Sway headless 1280×720 | PASS=67 FAIL=0 (مُتحقَّق (محاكاة)) | `docs/verification/wsl-sway/m1-sway.log` |
+| منتج كامل (إرشادات X11، 20 نقرة، تركيز، استرجاع التركيز بعد أول map، تبديل XKB، لا، فتحة، سحب، hide/show مع الاحتفاظ بالموضع والتركيز، عدم سرقة التركيز بعد الإظهار، تخطيط واحد → لا تبديل وهمي، صفحات 123/إيموجي/حافظة مع `xclip`) | Xvfb 1280×800 + openbox | PASS=57 FAIL=0 (مُتحقَّق (محاكاة)) | `docs/verification/xvfb/m1-x11.log` |
 
 - Sway: تبديل اللغة عبر زر الواجهة نجح قبل أول حقن نص (بعد الحقن يستبدل keymap جهاز kibo الافتراضي في headless؛ راجع القيود في ADR-0004). المرحلة العربية استخدمت مثيلًا جديدًا. المرحلة C سجّلت الصينية ضد `kibo-sni --mock-watcher` (`tray=registered`).
 - X11: عند أول map يعطي Openbox التركيز للنافذة لحظيًا ثم يعيد Kibo التركيز تلقائيًا للنافذة السابقة (`KIBO x11 focus_restored`). الإخفاء عبر ICCCM `WM_CHANGE_STATE` (iconify) لأن تغيير `WM_HINTS` على نافذة أُعيد ربطها يسبب انهيار Openbox 3.6.1؛ الإظهار يعيد النافذة للموضع المسحوب والتركيز دون سرقة تركيز عند النقر (`focus_cycles` ثابت).
-- `doctor`: الميزات غير المنفَّذة (الحافظة، الترجمة، الإيموجي، مساعد الكتابة، الإدخال الصوتي) تُعلن `unsupported` مع سبب صريح «not implemented in this build».
+- M2أ (ADR-0005): صفحات `symbols`/`emoji`/`clipboard` تعمل على البيئتين؛ الحافظة تُراقَب بلا تركيز (`wlr-data-control` على Sway، XFixes على X11) والسجل 8 عناصر بلا تكرار؛ التركيز يبقى في التطبيق عبر كل النقرات. حدود: X11 بلا `INCR`، Wayland بلا `ext-data-control`، لا لصق مباشر ولا صور.
+- `doctor`: `clipboard watch` و`emoji panel` حسب دعم البيئة؛ غير المنفَّذ (الترجمة، مساعد الكتابة، الإدخال الصوتي) يُعلن `unsupported` مع سبب صريح «not implemented in this build».
 - GNOME/KDE/Hyprland/عتاد حقيقي/شاشات لمس/Qt وChromium على Wayland/لوحة صينية حقيقية: ما زالت **غير مُتحقَّق**.

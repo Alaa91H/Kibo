@@ -3,9 +3,9 @@
 لوحة مفاتيح افتراضية ذكية ومترجم لسطح مكتب Linux، مكتوبة بـ Rust.
 المواصفات المتاحة في `PROMPT.md` (تنتهي عند VO-08؛ الأقسام 8–15 غير موجودة).
 
-**الحالة الحالية: المرحلة 1 — نواة المنتج (M1).**
-توجد لوحة مفاتيح عاملة بحقن نص عربي/إنجليزي وتبديل لغة النظام على Sway (Wayland wlroots) وX11، مع صينية وأوامر CLI و`doctor`.
-الميزات الأخرى (الترجمة، الإيموجي، سجل الحافظة، مساعد الكتابة، الإدخال الصوتي، الوضع الكامل 123، الإعدادات) **غير منفَّذة بعد** — انظر `PROGRESS.md` و`docs/adr/ADR-0004-product-architecture-m1.md`.
+**الحالة الحالية: المرحلة 1 — نواة المنتج (M1) + المرحلة 2أ — الصفحات والإيموجي وسجل الحافظة.**
+توجد لوحة مفاتيح عاملة بحقن نص عربي/إنجليزي وتبديل لغة النظام على Sway (Wayland wlroots) وX11، مع صينية وأوامر CLI و`doctor`، بالإضافة إلى صفحة أرقام/رموز (`123`)، ومنتقي إيموجي مدمج (`😀`)، وسجل حافظة يُراقَب بلا تركيز (`📋`).
+الميزات الأخرى (الترجمة، مساعد الكتابة، الإدخال الصوتي، الأسهم/التبويب، الإعدادات) **غير منفَّذة بعد** — انظر `PROGRESS.md` و`docs/adr/ADR-0004-product-architecture-m1.md` و`docs/adr/ADR-0005-m2-pages-emoji-clipboard.md`.
 
 ## البنية
 
@@ -13,7 +13,7 @@
 |---|---|
 | `crates/kibo-core` | منطق نقي: `keys` (keysym → نص + تفكيك ربطات العربية)، `layout` (صفوف XKB)، `config` (JSON) |
 | `crates/kibo-platform` | تكامل لينكس: حقن (`zwp_virtual_keyboard_v1` / XTest)، فحص القدرات، محوّلات مصدر الإدخال (Sway IPC / X11 XKB)، الصينية (ksni) |
-| `crates/kibo-app` | التنفيذي `kibo`: نافذة GTK4 + layer-shell/X11 hints، صفوف ديناميكية، Shift، زر اللغة، سحب، i18n ar/en |
+| `crates/kibo-app` | التنفيذي `kibo`: نافذة GTK4 + layer-shell/X11 hints، صفحات (حروف/123/إيموجي/حافظة)، Shift، زر اللغة، سحب، i18n ar/en |
 | `spikes/` | نماذج المرحلة 0 (إثبات الجدوى) وأدلتها |
 | `docs/` | `platform-support.md`، ADR-0001..0004، `verification/` (سجلات التشغيل) |
 
@@ -38,9 +38,17 @@ cargo build -p kibo-app
 |---|---|
 | `kibo` / `kibo show` | إظهار لوحة المفاتيح (المثيل الوحيد يُنشأ عند أول نداء) |
 | `kibo hide` / `kibo toggle` / `kibo quit` | إخفاء / تبديل / إنهاء المثيل العامل عبر D-Bus |
-| `kibo doctor [--json]` | فحص القدرات: كل ميزة `supported` / `partial` / `unsupported` مع السبب؛ الميزات غير المنفَّذة في M1 (الحافظة، الترجمة، الإيموجي، مساعد الكتابة، الصوت) تُعلن `unsupported` بصراحة |
+| `kibo doctor [--json]` | فحص القدرات: كل ميزة `supported` / `partial` / `unsupported` مع السبب؛ `clipboard watch` و`emoji panel` صادقان حسب البيئة، وغير المنفَّذ (الترجمة، مساعد الكتابة، الصوت) يُعلن `unsupported` بصراحة |
 | `kibo translate ...` | **غير مدعوم في M1**: رسالة صريحة ورمز خروج 2 |
 | `kibo --test-io` | وضع الاختبارات: يطبع هندسة المفاتيح ويقرأ أوامر من stdin |
+
+### الصفحات (M2أ)
+
+شريط الأدوات فيه أزرار إضافية: `123`/`abc` (صفحة الأرقام والرموز)، `😀` (32 إيموجي في 4 صفوف)، `📋` (سجل الحافظة). النقر على زر مفتوح مرة أخرى يعيد إلى صفحة الحروف.
+
+- **الحافظة**: تُراقَب بلا تركيز عبر `wlr-data-control` على Wayland أو XFixes على X11؛ يُحفظ آخر 8 نصوص (الأحدث أولًا، بلا تكرار، حد 2000 حرف). النقر على عنصر يكتب نصه في التطبيق النشط. السجل في الذاكرة فقط؛ لا لصق مباشر ولا صور؛ X11 لا يدعم `INCR` (نصوص كبيرة).
+- **الإيموجي**: قائمة ثابتة مختارة (بلا بحث أو تصنيفات بعد).
+- **123**: أرقام غربية ورموز ASCII مع `⌫` ومسافة و`⏎`.
 
 ### الإعداد
 
@@ -64,16 +72,16 @@ cargo build -p kibo-app
 ### الاختبارات التكاملية (WSL مع Sway/grim/xdotool/Xvfb/openbox)
 
 ```bash
-bash scripts/test-m1-sway.sh   # Sway headless: 47 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
-bash scripts/test-m1-x11.sh    # Xvfb+openbox: 46 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
+bash scripts/test-m1-sway.sh   # Sway headless: 67 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
+bash scripts/test-m1-x11.sh    # Xvfb+openbox: 57 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
 ```
 
 ## الدعم حسب البيئة (M1)
 
-| البيئة | الحقن | النافذة بلا تركيز | تبديل اللغة | الصينية | الحالة |
-|---|---|---|---|---|---|
-| Sway / wlroots Wayland | `zwp_virtual_keyboard_v1` | layer-shell (top, keyboard_mode=none) | Sway IPC | StatusNotifierItem (اختُبر مع watcher وهمي) | **مُتحقَّق (محاكاة)** |
-| X11 | XTest | WM_HINTS.input=False + ABOVE + UTILITY؛ أول map يستعيد التركيز تلقائيًا؛ الإخفاء عبر ICCCM iconify | XKB groups | StatusNotifierItem (اختُبر مع watcher وهمي) | **مُتحقَّق (محاكاة)** |
+| البيئة | الحقن | النافذة بلا تركيز | تبديل اللغة | الصينية | الحافظة | الحالة |
+|---|---|---|---|---|---|---|
+| Sway / wlroots Wayland | `zwp_virtual_keyboard_v1` | layer-shell (top, keyboard_mode=none) | Sway IPC | StatusNotifierItem (اختُبر مع watcher وهمي) | `wlr-data-control` (آخر 8 نصوص) | **مُتحقَّق (محاكاة)** |
+| X11 | XTest | WM_HINTS.input=False + ABOVE + UTILITY؛ أول map يستعيد التركيز تلقائيًا؛ الإخفاء عبر ICCCM iconify | XKB groups | StatusNotifierItem (اختُبر مع watcher وهمي) | XFixes CLIPBOARD (بلا INCR) | **مُتحقَّق (محاكاة)** |
 | GNOME Wayland | غير منفَّذ (يلزم RemoteDesktop portal) | — | — | — | **partial** |
 | KDE Wayland / Hyprland | غير منفَّذ | — | — | — | غير مُتحقَّق |
 
