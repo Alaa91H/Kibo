@@ -21,7 +21,7 @@ use wayland_protocols_wlr::data_control::v1::client::{
     zwlr_data_control_offer_v1::{Event as OfferEvent, ZwlrDataControlOfferV1},
 };
 
-use crate::clipboard::{ClipboardEvent, MAX_TEXT_CHARS, deliver};
+use crate::clipboard::{ClipboardEvent, MAX_TEXT_CHARS, deliver, has_password_hint};
 
 /// Preferred text MIME types, best first.
 const TEXT_MIMES: [&str; 5] = [
@@ -203,6 +203,11 @@ pub(crate) fn watch(tx: Sender<ClipboardEvent>) -> Result<()> {
             .context("Wayland roundtrip failed")?;
         for offer in std::mem::take(&mut state.pending_selection) {
             let mimes = state.offers.remove(&offer.id()).unwrap_or_default();
+            // Password-manager selections carry the KDE hint MIME type: never
+            // read, store or show them on the history buttons.
+            if has_password_hint(mimes.iter().map(String::as_str)) {
+                continue;
+            }
             let Some(mime) = pick_text_mime(&mimes) else {
                 continue;
             };

@@ -6,12 +6,10 @@ use std::time::Duration;
 
 use gtk4 as gtk;
 use gtk4::Button;
-use gtk4::glib;
+use gtk4::glib::{self, ControlFlow};
 use gtk4::prelude::*;
 use kibo_core::keys::display_label;
-use kibo_platform::inject::ControlKey;
-
-use kibo_platform::inject::Injector;
+use kibo_platform::inject::{ControlKey, InjectAction, InjectDone};
 
 use crate::app::{KeyKind, KeyWidget, KeyboardApp, Page, codepoints, escape};
 
@@ -101,80 +99,179 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
     schedule_geometry(state);
 }
 
-fn request_rebuild(state: &Rc<RefCell<KeyboardApp>>) {
+pub(crate) fn request_rebuild(state: &Rc<RefCell<KeyboardApp>>) {
     let st = Rc::clone(state);
     glib::idle_add_local_once(move || rebuild_rows(&st));
 }
 
-/// Type text into the focused app. Line breaks become Enter key events and tabs
-/// become spaces, because control characters are not sent as text.
-pub(crate) fn inject_text(injector: &mut Injector, text: &str) -> anyhow::Result<()> {
-    let normalized = text
-        .replace("\r\n", "\n")
-        .replace('\r', "\n")
-        .replace('\t', " ");
-    let mut lines = normalized.split('\n');
-    if let Some(first) = lines.next() {
-        injector.type_text(first)?;
+/// What to log and update when one queued injection finishes (in order).
+pub(crate) enum InjectionTag {
+    Key {
+        label: String,
+        text: String,
+    },
+    Control(ControlKey),
+    Suggestion {
+        completed: String,
+        chars: usize,
+    },
+    Translation {
+        provider: String,
+        source: String,
+        target: String,
+        chars: usize,
+    },
+}
+
+/// Queue an injection action on the worker thread. The tracker and suggestion
+/// bar are updated by the callers immediately so the UI stays responsive; the
+/// completion is logged here from the GTK main loop when the worker reports it.
+pub(crate) fn queue_injection(st: &mut KeyboardApp, tag: InjectionTag, action: InjectAction) {
+    let id = st.injection_seq;
+    st.injection_seq = st.injection_seq.wrapping_add(1);
+    match st.injector.send(id, action) {
+        Ok(()) => {
+            st.injection_tags.insert(id, tag);
+        }
+        Err(err) => finish_injection(st, tag, Err(err)),
     }
-    for line in lines {
-        injector.tap_control(ControlKey::Enter)?;
-        injector.type_text(line)?;
+}
+
+pub(crate) fn spawn_injection_poller(state: &Rc<RefCell<KeyboardApp>>) {
+    let st = Rc::clone(state);
+    glib::timeout_add_local(Duration::from_millis(5), move || {
+        let events: Vec<InjectDone> = {
+            let s = st.borrow();
+            let mut events = Vec::new();
+            while let Ok(event) = s.injection_rx.try_recv() {
+                events.push(event);
+            }
+            events
+        };
+        for event in events {
+            let mut s = st.borrow_mut();
+            if let Some(tag) = s.injection_tags.remove(&event.id) {
+                finish_injection(&mut s, tag, event.result);
+            }
+        }
+        ControlFlow::Continue
+    });
+}
+
+fn finish_injection(st: &mut KeyboardApp, tag: InjectionTag, result: Result<(), String>) {
+    match tag {
+        InjectionTag::Key { label, text } => match result {
+            Ok(()) => st.emit(&format!(
+                "KIBO key label=\"{}\" text=\"{}\" codepoints={} injected=true",
+                escape(&label),
+                escape(&text),
+                codepoints(&text)
+            )),
+            Err(err) => {
+                st.emit(&format!(
+                    "KIBO key label=\"{}\" injected=false error=\"{}\"",
+                    escape(&label),
+                    escape(&err)
+                ));
+                st.tracker.on_break();
+                crate::assist::refresh(st);
+                let msg = format!("{} ({label}): {err}", st.strings.injection_failed);
+                st.set_status(&msg);
+            }
+        },
+        InjectionTag::Control(key) => match result {
+            Ok(()) => st.emit(&format!("KIBO key control={} injected=true", key.name())),
+            Err(err) => {
+                st.emit(&format!(
+                    "KIBO key control={} injected=false error=\"{}\"",
+                    key.name(),
+                    escape(&err)
+                ));
+                let msg = format!("{} ({}): {err}", st.strings.injection_failed, key.name());
+                st.set_status(&msg);
+            }
+        },
+        InjectionTag::Suggestion { completed, chars } => match result {
+            Ok(()) => st.emit(&format!(
+                "KIBO suggest accept word=\"{}\" chars={chars} inserted=true",
+                escape(&completed)
+            )),
+            Err(err) => {
+                st.emit(&format!(
+                    "KIBO suggest accept word=\"{}\" inserted=false error=\"{}\"",
+                    escape(&completed),
+                    escape(&err)
+                ));
+                st.tracker.on_break();
+                crate::assist::refresh(st);
+                let msg = format!("{}: {err}", st.strings.injection_failed);
+                st.set_status(&msg);
+            }
+        },
+        InjectionTag::Translation {
+            provider,
+            source,
+            target,
+            chars,
+        } => match result {
+            Ok(()) => {
+                st.set_status("");
+                st.emit(&format!(
+                    "KIBO translate provider={provider} source={source} target={target} chars={chars} inserted=true"
+                ));
+            }
+            Err(err) => {
+                st.emit(&format!(
+                    "KIBO translate provider={provider} source={source} target={target} chars={chars} inserted=false error=\"{}\"",
+                    escape(&err)
+                ));
+                let msg = format!("{}: {err}", st.strings.injection_failed);
+                st.set_status(&msg);
+            }
+        },
     }
-    Ok(())
 }
 
 fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
+    // Shift belongs to the key rows even while the translation panel is open,
+    // so shifted characters (uppercase, Arabic hamza forms) work in the panel.
+    if matches!(kind, KeyKind::Shift) {
+        let latched = {
+            let mut st = state.borrow_mut();
+            st.shift_latched = !st.shift_latched;
+            st.shift_latched
+        };
+        println!("KIBO key shift latched={}", if latched { 1 } else { 0 });
+        request_rebuild(state);
+        return;
+    }
     if crate::translator::handle_key(state, kind) {
         return;
     }
     match kind {
-        KeyKind::Shift => {
-            let latched = {
-                let mut st = state.borrow_mut();
-                st.shift_latched = !st.shift_latched;
-                st.shift_latched
-            };
-            println!("KIBO key shift latched={}", if latched { 1 } else { 0 });
-            request_rebuild(state);
-        }
+        KeyKind::Shift => {}
         KeyKind::Text(text) => {
-            let (error, was_shift, label) = {
+            let was_shift = {
                 let mut st = state.borrow_mut();
                 let label = display_label(text);
-                let result = inject_text(&mut st.injector, text);
-                match &result {
-                    Ok(()) => st.emit(&format!(
-                        "KIBO key label=\"{}\" text=\"{}\" codepoints={} injected=true",
-                        escape(&label),
-                        escape(text),
-                        codepoints(text)
-                    )),
-                    Err(err) => st.emit(&format!(
-                        "KIBO key label=\"{}\" injected=false error=\"{}\"",
-                        escape(&label),
-                        escape(&format!("{err:#}"))
-                    )),
-                }
-                if result.is_ok() {
-                    st.tracker.on_text(text);
-                    crate::assist::refresh(&mut st);
-                }
+                st.tracker.on_text(text);
+                crate::assist::refresh(&mut st);
                 let was_shift = st.shift_latched;
                 if was_shift {
                     st.shift_latched = false;
                 }
-                (result.err().map(|e| format!("{e:#}")), was_shift, label)
+                queue_injection(
+                    &mut st,
+                    InjectionTag::Key {
+                        label,
+                        text: text.clone(),
+                    },
+                    InjectAction::TypeText(text.clone()),
+                );
+                was_shift
             };
             if was_shift {
                 request_rebuild(state);
-            }
-            if let Some(err) = error {
-                let msg = format!(
-                    "{} ({label}): {err}",
-                    state.borrow().strings.injection_failed
-                );
-                state.borrow_mut().set_status(&msg);
             }
         }
         KeyKind::Language(code) => {
@@ -188,25 +285,16 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
         KeyKind::Control(key) => {
             let key = *key;
             let mut st = state.borrow_mut();
-            let name = key.name();
-            match st.injector.tap_control(key) {
-                Ok(()) => {
-                    match key {
-                        ControlKey::Backspace => st.tracker.on_backspace(),
-                        _ => st.tracker.on_break(),
-                    }
-                    crate::assist::refresh(&mut st);
-                    st.emit(&format!("KIBO key control={name} injected=true"));
-                }
-                Err(err) => {
-                    st.emit(&format!(
-                        "KIBO key control={name} injected=false error=\"{}\"",
-                        escape(&format!("{err:#}"))
-                    ));
-                    let msg = format!("{} ({name}): {err:#}", st.strings.injection_failed);
-                    st.set_status(&msg);
-                }
+            match key {
+                ControlKey::Backspace => st.tracker.on_backspace(),
+                _ => st.tracker.on_break(),
             }
+            crate::assist::refresh(&mut st);
+            queue_injection(
+                &mut st,
+                InjectionTag::Control(key),
+                InjectAction::TapControl(key),
+            );
         }
     }
 }
@@ -216,19 +304,60 @@ fn schedule_geometry(state: &Rc<RefCell<KeyboardApp>>) {
         return;
     }
     let st = Rc::clone(state);
-    glib::timeout_add_local_once(Duration::from_millis(150), move || emit_geometry(&st, 0));
+    glib::timeout_add_local_once(Duration::from_millis(150), move || {
+        emit_geometry(&st, 0, None)
+    });
 }
 
-fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32) {
-    let ready = {
+/// Snapshot of the allocated key geometry, or `None` while the layout is not
+/// settled. Right after a rebuild the new buttons can still have stub
+/// allocations (two rows at the same point) or the window may not have grown
+/// yet, which would log wrong click points.
+fn geometry_snapshot(st: &KeyboardApp) -> Option<String> {
+    if st.window.width() < 2 || st.window.height() < 2 || st.key_widgets.is_empty() {
+        return None;
+    }
+    let width = f32::from(u16::try_from(st.window.width()).unwrap_or(u16::MAX));
+    let height = f32::from(u16::try_from(st.window.height()).unwrap_or(u16::MAX));
+    let mut snapshot = format!("{}x{}", st.window.width(), st.window.height());
+    let mut centers: Vec<(i32, i32)> = Vec::new();
+    for key in &st.key_widgets {
+        let bounds = key.button.compute_bounds(&st.window)?;
+        if bounds.width() < 4.0
+            || bounds.height() < 4.0
+            || bounds.x() < -1.0
+            || bounds.y() < -1.0
+            || bounds.x() + bounds.width() > width + 1.0
+            || bounds.y() + bounds.height() > height + 1.0
+        {
+            return None;
+        }
+        let cx = (bounds.x() + bounds.width() / 2.0).round() as i32;
+        let cy = (bounds.y() + bounds.height() / 2.0).round() as i32;
+        if centers.contains(&(cx, cy)) {
+            return None;
+        }
+        centers.push((cx, cy));
+        snapshot.push_str(&format!(";{}:{}:{cx},{cy}", key.row, key.col));
+    }
+    Some(snapshot)
+}
+
+fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32, previous: Option<String>) {
+    let snapshot = {
         let st = state.borrow();
-        st.test_io && st.window.width() > 1 && st.window.height() > 1 && !st.key_widgets.is_empty()
+        if st.test_io {
+            geometry_snapshot(&st)
+        } else {
+            None
+        }
     };
-    if !ready {
-        if attempt < 30 {
+    // Emit only after two consecutive checks see the same valid layout.
+    if snapshot.is_none() || snapshot != previous {
+        if attempt < 40 {
             let st = Rc::clone(state);
             glib::timeout_add_local_once(Duration::from_millis(100), move || {
-                emit_geometry(&st, attempt + 1);
+                emit_geometry(&st, attempt + 1, snapshot);
             });
         }
         return;

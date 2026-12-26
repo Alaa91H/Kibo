@@ -27,13 +27,13 @@ Current release: **0.2.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 
 - **Virtual keyboard window** — GTK4 window built from the active XKB layout, with a Shift latch, Backspace/Enter, a drag handle, and `show` / `hide` / `toggle` / `quit` commands over D-Bus (single instance).
 - **No focus stealing** — Wayland layer-shell (`keyboard_mode=none`) on wlroots; on X11, `WM_HINTS.input=False`, no `WM_TAKE_FOCUS`, utility/above hints, and the previously focused window is restored after the first map.
-- **Text injection** — `zwp_virtual_keyboard_v1` on Wayland, XTest on X11. Arabic presentation forms (lam-alef) are decomposed to logical characters, and harakat are sent with Shift.
+- **Text injection** — `zwp_virtual_keyboard_v1` on Wayland, XTest on X11. Typing runs on a background worker thread, so long text does not freeze the window. On X11, characters the active layout produces are sent directly with their key codes; only characters outside the layout fall back to a temporary key-code remap. Arabic presentation forms (lam-alef) are decomposed to logical characters, and harakat are sent with Shift.
 - **Layout switching** — Sway IPC and X11 XKB groups; the language button switches the system layout, and rows rebuild for the new layout.
 - **Pages** — `123` numbers and symbols, an emoji picker (32 emoji), and clipboard history (last 8 text entries, in memory only).
 - **Control keys** — Tab, Left, Right, Delete, Up, Down, Home, End, PageUp and PageDown on a fourth row of the letters page.
 - **Translation (online only)** — MyMemory (default) or a LibreTranslate server URL you configure. Network use requires explicit consent. No local translation engine and no model downloads.
 - **Translation panel** — toolbar button opens an in-window panel with editable text, target-language and source-language pickers, direction swap, Translate and Close buttons. The result is typed into the focused application.
-- **Word suggestions** — a fixed three-slot bar above the keys shows up to three completions for the word typed on Kibo, from built-in English (305 words) and Arabic (280 words) lists plus your personal dictionary. Accepting a suggestion types only the missing letters.
+- **Word suggestions** — a fixed three-slot bar above the keys shows up to three completions for the word typed on Kibo, from built-in English (305 words) and Arabic (280 words) lists plus your personal dictionary. Shortest completions come first, and Arabic matching ignores hamza spelling, so `th` offers `the` and `ان` offers `أنا`. Accepting a suggestion types only the missing letters, or replaces the typed prefix when the Arabic spelling differs.
 - **Personal dictionary** — `kibo dictionary` adds, removes, imports, exports and resets your own words in a local file that feeds the suggestion bar.
 - **CLI** — `kibo doctor [--json]` reports platform capabilities as `supported`, `partial` or `unsupported` with a reason for each feature.
 - **Bilingual UI** — Arabic and English interface strings.
@@ -94,7 +94,7 @@ This installs `kibo` to `$PREFIX/bin` (default `~/.local/bin`), the desktop entr
 
 The toolbar has buttons for `123` (numbers and symbols), `😀` (32 emoji) and `📋` (clipboard history); pressing an open page button returns to the letters page.
 
-- **Clipboard** — watched without focus through `wlr-data-control` on Wayland or XFixes on X11. The last 8 text entries are kept in memory, newest first, without duplicates. Text longer than 2000 characters is refused with a message; X11 large transfers (`INCR`) are refused with an explicit error. Clicking an entry types its text; multi-line text sends Enter between lines and turns tabs into spaces.
+- **Clipboard** — watched without focus through `wlr-data-control` on Wayland or XFixes on X11. The last 8 text entries are kept in memory, newest first, without duplicates. Offers that carry the KDE password-manager hint (`x-kde-passwordManagerHint`) are skipped and never stored or shown (checked in the Wayland MIME list and the X11 `TARGETS` list). Text longer than 2000 characters is refused with a message; X11 large transfers (`INCR`) are refused with an explicit error. Clicking an entry types its text in the background; multi-line text sends Enter between lines and turns tabs into spaces.
 - **Emoji** — a fixed curated list, without search or categories yet.
 - **123** — Western digits and ASCII symbols with `⌫` on the third row, plus space and `⏎`.
 
@@ -106,10 +106,10 @@ A fourth row on the letters page only: `⇥` (Tab), `←` (Left), `→` (Right),
 
 A three-slot bar above the keys is always present inside the window (empty slots are insensitive) so the window height never changes. Suggestions come from a small built-in local word list (305 English, 280 Arabic words), with no network access, no keystroke log and no reading of the target application.
 
-- Prefix length is at least 2 characters; up to 3 suggestions are shown, longest first, then alphabetically.
-- Latin text is matched case-insensitively; Arabic is matched exactly after ignoring harakat and tatweel.
-- Example: `hel` → `helpful`, `hello`, `help`; `مرح` → `مرحبا`.
-- Accepting a suggestion types only the missing letters through the normal injection path (no clipboard and no Enter). The suffix follows the typed case: `Hel` + `hello` → `Hello`, `HEL` + `hello` → `HELLO`, mixed case `hEL` gives `hELlo`.
+- Prefix length is at least 2 characters; up to 3 suggestions are shown, shortest first, then alphabetically.
+- Latin text is matched case-insensitively; Arabic matching folds hamza forms (`أ إ آ ٱ` → `ا`, `ؤ` → `و`, `ئ` → `ي`) and ignores harakat and tatweel while keeping the original spelling for display and insertion.
+- Examples: `hel` → `help`, `hello`, `helpful`; `th` → `the`; `مرح` → `مرحبا`; `ان` → `أنا`.
+- Accepting a suggestion types only the missing letters through the normal injection path (no clipboard and no Enter). The suffix follows the typed case: `Hel` + `hello` → `Hello`, `HEL` + `hello` → `HELLO`, mixed case `hEL` gives `hELlo`. When the typed prefix differs from the suggestion only in Arabic hamza spelling, accepting erases the typed prefix and types the suggestion (`ان` + `أنا` → `أنا`).
 - The tracked word comes from Kibo key presses only; it ends on space, punctuation, emoji, control keys, page changes, layout changes and opening or closing the translation panel. Backspace over an Arabic diacritic removes only the mark.
 - Set `keyboard.suggestions` to `false` in the configuration to disable the bar.
 
@@ -128,7 +128,7 @@ kibo dictionary path
 ```
 
 - Words may use ASCII Latin or Arabic letters only and must be 2–40 characters, which keeps every stored word reachable by the suggestion prefix rules. Latin words are stored lowercase; Arabic diacritics and tatweel are removed; imports validate every line before changing anything.
-- Personal words are merged with the built-in lists under the same matching, ordering and duplicate rules (prefix of at least 2 characters, up to 3 suggestions, longest first).
+- Personal words are merged with the built-in lists under the same matching, ordering and duplicate rules (prefix of at least 2 characters, up to 3 suggestions, shortest first, then alphabetically, with the same Arabic hamza folding).
 - The file is re-read on each suggestion refresh, so changes made with the CLI apply without restarting the app. Only explicit commands change the dictionary; Kibo never learns from typed text.
 
 Autocorrect, grammar checking and spell checking are not implemented yet.
@@ -137,7 +137,7 @@ Autocorrect, grammar checking and spell checking are not implemented yet.
 
 Translation uses free online services only: **MyMemory** (default, no API key) or a **LibreTranslate** server URL that you configure. There is no local translation engine and no model download. Network providers never send anything without explicit consent: set `translation.network_consent` to `true` in the configuration (persistent consent), or pass `--allow-network` for one CLI call. Setting `"provider": null` disables translation with a clear message.
 
-**In-window panel** — the `🌐` toolbar button opens a panel with source and target language buttons, an editable text buffer, and Translate and Close buttons. While the panel is open, key clicks edit the panel buffer instead of the focused application. `⏎` or Translate sends the text to the configured service on a background thread and types the cleaned result into the focused application without pressing Enter and without touching the clipboard. The panel requires `translation.network_consent=true` and shows a clear message on any error. Editing the text, changing the source or target, or swapping direction cancels an in-flight request; closing the panel discards any late reply. The target button (`→ XX`) opens a 16-language picker page and saves the choice in `config.json`; the source button (`Auto →` or `XX →`) opens the same page in source mode with an `Auto` key for local detection and saves the chosen source. The swap button (`⇄`) switches the translation direction, clears the buffer and fails with a clear message when the source cannot be determined. Language search, preview and undo are not implemented yet.
+**In-window panel** — the `🌐` toolbar button opens a panel with source and target language buttons, an editable text buffer, and Translate and Close buttons. While the panel is open, key clicks edit the panel buffer instead of the focused application; Shift still latches and shifted keys edit the buffer like normal keys. `⏎` or Translate sends the text to the configured service on a background thread and types the cleaned result into the focused application without pressing Enter and without touching the clipboard. The panel requires `translation.network_consent=true` and shows a clear message on any error. Editing the text, changing the source or target, or swapping direction cancels an in-flight request; closing the panel discards any late reply. The target button (`→ XX`) opens a 16-language picker page and saves the choice in `config.json`; the source button (`Auto →` or `XX →`) opens the same page in source mode with an `Auto` key for local detection and saves the chosen source. The swap button (`⇄`) switches the translation direction, clears the buffer and fails with a clear message when the source cannot be determined. Language search, preview and undo are not implemented yet.
 
 **Command line**
 
@@ -186,7 +186,7 @@ printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network
 - `suggestions` — show the word-suggestion bar (default `true`).
 - `translation` — settings for the CLI and the panel: `provider` (`mymemory`, `libretranslate`, or `null` to disable), `libretranslate_url`, `source` (`auto` or a language code), `target`, and `network_consent` (default `false`).
 
-Saving is atomic (temporary file then rename), validates values, keeps unknown top-level fields, and refuses to overwrite a corrupt configuration file.
+Loading is lenient per field: an invalid value (for example `"target": "arabic"` or a negative margin) falls back to the default for that field while every valid field is kept; a file that is not valid JSON still reports an error. Saving is atomic (temporary file then rename), validates values, keeps unknown top-level fields, and refuses to overwrite a corrupt configuration file.
 
 ## Testing
 

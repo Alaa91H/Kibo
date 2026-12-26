@@ -15,6 +15,7 @@ This roadmap lists completed work and the remaining planned items. Completed ite
 | M3a | Writing aid: local word-completion suggestions (English + Arabic), case-aware acceptance, config toggle | Working |
 | M3b | Writing aid: personal dictionary file and `kibo dictionary` CLI merged into suggestions (0.2.0) | Working |
 | 0.2.0 | Desktop integration: `.desktop` entry, SVG icon, `scripts/install.sh`, tarball share files | Working |
+| Post-0.2.0 fixes (unreleased) | Background injection worker, direct X11 layout typing, lenient per-field config, shortest-first suggestions with Arabic hamza matching and replacement, clipboard password-hint skip, Shift in the translation panel | Working |
 
 ## Planned
 

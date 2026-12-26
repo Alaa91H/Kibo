@@ -14,7 +14,7 @@ use gtk4::Button;
 use gtk4::glib::{self, ControlFlow};
 use gtk4::prelude::*;
 use kibo_core::translate::{language as find_language, swap_direction};
-use kibo_platform::inject::ControlKey;
+use kibo_platform::inject::{ControlKey, InjectAction};
 use kibo_platform::translate::{self, Outcome, Request};
 
 use crate::app::{KeyKind, KeyboardApp, Page, escape};
@@ -273,13 +273,18 @@ fn cancel_on_edit(st: &mut KeyboardApp) {
 }
 
 /// Route a key click to the panel while it is open; returns true when consumed.
+/// Shift is never consumed here: the key rows toggle and reset the latch, and
+/// a latched Shift is consumed by the next panel key just like normal typing.
 pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bool {
-    if !state.borrow().translator_open {
-        return false;
-    }
+    let was_shift = {
+        let st = state.borrow();
+        if !st.translator_open {
+            return false;
+        }
+        st.shift_latched
+    };
     match kind {
-        KeyKind::Language(_) | KeyKind::LanguageAuto => return false,
-        KeyKind::Shift => {}
+        KeyKind::Language(_) | KeyKind::LanguageAuto | KeyKind::Shift => return false,
         KeyKind::Text(text) => {
             let mut st = state.borrow_mut();
             cancel_on_edit(&mut st);
@@ -297,6 +302,14 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
             let st = state.borrow();
             let name = key.name();
             st.emit(&format!("KIBO translate key={name} ignored=true"));
+        }
+    }
+    if was_shift {
+        let mut st = state.borrow_mut();
+        if st.shift_latched {
+            st.shift_latched = false;
+            drop(st);
+            rows::request_rebuild(state);
         }
     }
     true
@@ -386,29 +399,21 @@ fn finish(state: &Rc<RefCell<KeyboardApp>>, event: TranslatorEvent) {
     match event.result {
         Ok(outcome) => {
             let chars = outcome.text.chars().count();
-            match rows::inject_text(&mut st.injector, &outcome.text) {
-                Ok(()) => {
-                    st.set_status("");
-                    st.translator_text.clear();
-                    st.tracker.on_break();
-                    st.emit(&format!(
-                        "KIBO translate provider={} source={} target={} chars={chars} inserted=true",
-                        outcome.provider, outcome.source.code, outcome.target.code
-                    ));
-                }
-                Err(err) => {
-                    let detail = format!("{err:#}");
-                    let status = format!("{}: {detail}", st.strings.injection_failed);
-                    st.set_status(&status);
-                    st.emit(&format!(
-                        "KIBO translate provider={} source={} target={} chars={chars} inserted=false error=\"{}\"",
-                        outcome.provider,
-                        outcome.source.code,
-                        outcome.target.code,
-                        escape(&detail)
-                    ));
-                }
-            }
+            // Clear the buffer now so the panel is usable while the result is
+            // typed on the injection worker thread; completion logs the event.
+            st.translator_text.clear();
+            st.tracker.on_break();
+            st.set_status("");
+            rows::queue_injection(
+                &mut st,
+                rows::InjectionTag::Translation {
+                    provider: outcome.provider.to_string(),
+                    source: outcome.source.code.to_string(),
+                    target: outcome.target.code.to_string(),
+                    chars,
+                },
+                InjectAction::TypeText(outcome.text),
+            );
         }
         Err(message) => report_error(&mut st, &message),
     }

@@ -9,9 +9,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk4::prelude::*;
-use kibo_core::suggest::completion_suffix;
+use kibo_core::suggest::{completion_suffix, requires_replacement};
+use kibo_platform::inject::InjectAction;
 
-use crate::app::{KeyboardApp, Page, escape};
+use crate::app::{KeyboardApp, Page};
 use crate::rows;
 
 /// Number of slots in the suggestion bar (fixed positions).
@@ -58,31 +59,40 @@ pub(crate) fn accept(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
         return;
     };
     let typed = st.tracker.word().to_string();
+    if requires_replacement(&typed, &word) {
+        // Arabic hamza variants (`ان` + `أنا`): erase the typed prefix and type
+        // the full suggestion so the field gets the right spelling.
+        let backspaces = typed.chars().count();
+        let chars = word.chars().count();
+        st.tracker.replace_with(&word);
+        refresh(&mut st);
+        rows::queue_injection(
+            &mut st,
+            rows::InjectionTag::Suggestion {
+                completed: word.clone(),
+                chars,
+            },
+            InjectAction::Replace {
+                backspaces,
+                text: word,
+            },
+        );
+        return;
+    }
     let rest = completion_suffix(&typed, &word);
     if rest.is_empty() {
         return;
     }
     let chars = rest.chars().count();
     let completed = format!("{typed}{rest}");
-    match rows::inject_text(&mut st.injector, &rest) {
-        Ok(()) => {
-            // The tracker appends the same suffix to its word and raw text, so
-            // typed diacritics stay in sync with the field.
-            st.tracker.accept_suggestion(&word);
-            st.emit(&format!(
-                "KIBO suggest accept word=\"{}\" chars={chars} inserted=true",
-                escape(&completed)
-            ));
-            refresh(&mut st);
-        }
-        Err(err) => {
-            st.emit(&format!(
-                "KIBO suggest accept word=\"{}\" inserted=false error=\"{}\"",
-                escape(&completed),
-                escape(&format!("{err:#}"))
-            ));
-            let msg = format!("{}: {err:#}", st.strings.injection_failed);
-            st.set_status(&msg);
-        }
-    }
+    // Update the tracker now so quick repeated clicks and the bar stay in sync
+    // while the suffix is typed on the worker thread. On failure the completion
+    // handler resets the tracked word.
+    st.tracker.accept_suggestion(&word);
+    refresh(&mut st);
+    rows::queue_injection(
+        &mut st,
+        rows::InjectionTag::Suggestion { completed, chars },
+        InjectAction::TypeText(rest),
+    );
 }

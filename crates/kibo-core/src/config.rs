@@ -3,7 +3,9 @@
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 /// Root of the config file.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,10 +87,105 @@ pub fn config_path() -> Option<PathBuf> {
     Some(base.join("kibo").join("config.json"))
 }
 
+fn field<T: DeserializeOwned>(object: &Map<String, Value>, key: &str) -> Option<T> {
+    object
+        .get(key)
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+}
+
+fn valid_layout_override(name: Option<&str>) -> bool {
+    match name {
+        None => true,
+        Some(name) => {
+            !name.is_empty()
+                && name.len() <= 16
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        }
+    }
+}
+
+fn valid_language_field(field_name: &str, value: &str) -> bool {
+    if field_name == "source" && value == "auto" {
+        true
+    } else {
+        crate::translate::language(value).is_some()
+    }
+}
+
+fn valid_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    let scheme_ok = trimmed.starts_with("https://") || trimmed.starts_with("http://");
+    scheme_ok && trimmed.len() <= 300 && !trimmed.chars().any(char::is_whitespace)
+}
+
 impl Config {
-    /// Parse JSON; unknown fields are ignored, invalid input is an error.
+    /// Parse JSON into a validated configuration. Unknown fields are ignored.
+    ///
+    /// Malformed JSON or a non-object root is an error. A single invalid value
+    /// (for example `"target": "arabic"` or a negative margin) falls back to
+    /// that field's default instead of discarding the rest of the file, so
+    /// valid provider, URL, consent and keyboard settings are kept.
     pub fn from_json(text: &str) -> Result<Self> {
-        let config: Config = serde_json::from_str(text).context("invalid config JSON")?;
+        let value: Value = serde_json::from_str(text).context("invalid config JSON")?;
+        let root = value
+            .as_object()
+            .context("invalid config JSON: root is not an object")?;
+        let mut config = Self::default();
+        if let Some(keyboard) = root.get("keyboard").and_then(Value::as_object) {
+            if let Some(value) = field::<i32>(keyboard, "side_margin")
+                && value >= 0
+            {
+                config.keyboard.side_margin = value;
+            }
+            if let Some(value) = field::<i32>(keyboard, "bottom_margin")
+                && value >= 0
+            {
+                config.keyboard.bottom_margin = value;
+            }
+            if let Some(value) = field::<bool>(keyboard, "always_on_top") {
+                config.keyboard.always_on_top = value;
+            }
+            if let Some(value) = field::<Option<String>>(keyboard, "layout_override")
+                && valid_layout_override(value.as_deref())
+            {
+                config.keyboard.layout_override = value;
+            }
+            if let Some(value) = field::<bool>(keyboard, "suggestions") {
+                config.keyboard.suggestions = value;
+            }
+        }
+        if let Some(translation) = root.get("translation").and_then(Value::as_object) {
+            if let Some(value) = field::<Option<String>>(translation, "provider") {
+                let valid = match &value {
+                    Some(id) => crate::translate::PROVIDER_IDS.contains(&id.as_str()),
+                    None => true,
+                };
+                if valid {
+                    config.translation.provider = value;
+                }
+            }
+            if let Some(value) = field::<Option<String>>(translation, "libretranslate_url") {
+                let valid = value.as_deref().is_none_or(valid_url);
+                if valid {
+                    config.translation.libretranslate_url = value;
+                }
+            }
+            if let Some(value) = field::<String>(translation, "source")
+                && valid_language_field("source", &value)
+            {
+                config.translation.source = value;
+            }
+            if let Some(value) = field::<String>(translation, "target")
+                && valid_language_field("target", &value)
+            {
+                config.translation.target = value;
+            }
+            if let Some(value) = field::<bool>(translation, "network_consent") {
+                config.translation.network_consent = value;
+            }
+        }
         config.validate()?;
         Ok(config)
     }
@@ -111,6 +208,7 @@ impl Config {
     /// is created. The write goes to a temporary file that is renamed into
     /// place, so a failed write cannot truncate the existing config.
     pub fn save_to(&self, path: &std::path::Path) -> Result<()> {
+        self.validate()?;
         let mut root: serde_json::Value = match std::fs::read_to_string(path) {
             Ok(text) => {
                 let value: serde_json::Value = serde_json::from_str(&text).with_context(|| {
@@ -171,15 +269,10 @@ impl Config {
         if self.keyboard.side_margin < 0 || self.keyboard.bottom_margin < 0 {
             anyhow::bail!("margins must not be negative");
         }
-        if let Some(name) = &self.keyboard.layout_override {
-            let valid = !name.is_empty()
-                && name.len() <= 16
-                && name
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-            if !valid {
-                anyhow::bail!("layout_override '{name}' is not a valid layout name");
-            }
+        if let Some(name) = &self.keyboard.layout_override
+            && !valid_layout_override(Some(name.as_str()))
+        {
+            anyhow::bail!("layout_override '{name}' is not a valid layout name");
         }
         let tr = &self.translation;
         if let Some(provider) = &tr.provider
@@ -190,24 +283,15 @@ impl Config {
                 crate::translate::PROVIDER_IDS.join(", ")
             );
         }
-        for (field, value) in [("source", &tr.source), ("target", &tr.target)] {
-            let ok = if field == "source" && value == "auto" {
-                true
-            } else {
-                crate::translate::language(value).is_some()
-            };
-            if !ok {
-                anyhow::bail!("translation.{field} '{value}' is not a supported language");
+        for (field_name, value) in [("source", &tr.source), ("target", &tr.target)] {
+            if !valid_language_field(field_name, value) {
+                anyhow::bail!("translation.{field_name} '{value}' is not a supported language");
             }
         }
-        if let Some(url) = &tr.libretranslate_url {
-            let trimmed = url.trim();
-            let scheme_ok = trimmed.starts_with("https://") || trimmed.starts_with("http://");
-            if !scheme_ok || trimmed.len() > 300 || trimmed.chars().any(char::is_whitespace) {
-                anyhow::bail!(
-                    "translation.libretranslate_url must be an http(s) URL without spaces"
-                );
-            }
+        if let Some(url) = &tr.libretranslate_url
+            && !valid_url(url)
+        {
+            anyhow::bail!("translation.libretranslate_url must be an http(s) URL without spaces");
         }
         Ok(())
     }
@@ -250,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn translation_config_is_validated() {
+    fn translation_config_is_validated_per_field() {
         let ok = Config::from_json(
             r#"{"translation":{"provider":"libretranslate","libretranslate_url":"http://127.0.0.1:5000","source":"auto","target":"ar","network_consent":true}}"#,
         )
@@ -258,14 +342,61 @@ mod tests {
         assert_eq!(ok.translation.provider.as_deref(), Some("libretranslate"));
         assert_eq!(ok.translation.target, "ar");
         assert!(ok.translation.network_consent);
-        let bad_provider = Config::from_json(r#"{"translation":{"provider":"google"}}"#);
-        assert!(bad_provider.is_err());
-        let bad_lang = Config::from_json(r#"{"translation":{"target":"xx"}}"#);
-        assert!(bad_lang.is_err());
-        let bad_url = Config::from_json(r#"{"translation":{"libretranslate_url":"ftp://host"}}"#);
-        assert!(bad_url.is_err());
-        let auto_target = Config::from_json(r#"{"translation":{"target":"auto"}}"#);
-        assert!(auto_target.is_err());
+        // Each invalid value falls back to its own default only.
+        let bad_provider = Config::from_json(r#"{"translation":{"provider":"google"}}"#)
+            .expect("invalid provider falls back");
+        assert_eq!(
+            bad_provider.translation.provider.as_deref(),
+            Some("mymemory")
+        );
+        let bad_lang = Config::from_json(r#"{"translation":{"target":"xx"}}"#)
+            .expect("invalid target falls back");
+        assert_eq!(bad_lang.translation.target, "en");
+        let bad_url = Config::from_json(r#"{"translation":{"libretranslate_url":"ftp://host"}}"#)
+            .expect("invalid URL falls back");
+        assert_eq!(bad_url.translation.libretranslate_url, None);
+        let auto_target = Config::from_json(r#"{"translation":{"target":"auto"}}"#)
+            .expect("auto target falls back");
+        assert_eq!(auto_target.translation.target, "en");
+    }
+
+    #[test]
+    fn invalid_single_field_keeps_other_fields_and_save_keeps_them() {
+        let json = r#"{"keyboard":{"side_margin":10,"suggestions":false},"translation":{"provider":"libretranslate","libretranslate_url":"http://127.0.0.1:5000","source":"auto","target":"arabic","network_consent":true}}"#;
+        let parsed = Config::from_json(json).expect("lenient parse");
+        assert_eq!(parsed.translation.target, "en");
+        assert_eq!(
+            parsed.translation.provider.as_deref(),
+            Some("libretranslate")
+        );
+        assert_eq!(
+            parsed.translation.libretranslate_url.as_deref(),
+            Some("http://127.0.0.1:5000")
+        );
+        assert!(parsed.translation.network_consent);
+        assert_eq!(parsed.keyboard.side_margin, 10);
+        assert!(!parsed.keyboard.suggestions);
+
+        let path = temp_config_path("lenient");
+        std::fs::write(&path, json).expect("seed");
+        let mut config = parsed;
+        config.translation.target = "fr".into();
+        config.save_to(&path).expect("save");
+        let saved =
+            Config::from_json(&std::fs::read_to_string(&path).expect("read")).expect("reload");
+        assert_eq!(saved.translation.target, "fr");
+        assert_eq!(
+            saved.translation.provider.as_deref(),
+            Some("libretranslate")
+        );
+        assert_eq!(
+            saved.translation.libretranslate_url.as_deref(),
+            Some("http://127.0.0.1:5000")
+        );
+        assert!(saved.translation.network_consent);
+        assert_eq!(saved.keyboard.side_margin, 10);
+        assert!(!saved.keyboard.suggestions);
+        let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
     }
 
     fn temp_config_path(tag: &str) -> std::path::PathBuf {
@@ -325,9 +456,15 @@ mod tests {
     }
 
     #[test]
-    fn invalid_values_are_rejected() {
-        assert!(Config::from_json(r#"{"keyboard":{"side_margin":-5}}"#).is_err());
-        assert!(Config::from_json(r#"{"keyboard":{"layout_override":"../ar"}}"#).is_err());
+    fn invalid_values_fall_back_and_bad_roots_are_rejected() {
+        let negative = Config::from_json(r#"{"keyboard":{"side_margin":-5}}"#)
+            .expect("negative margin falls back");
+        assert_eq!(negative.keyboard.side_margin, 24);
+        let bad_layout = Config::from_json(r#"{"keyboard":{"layout_override":"../ar"}}"#)
+            .expect("bad layout name falls back");
+        assert_eq!(bad_layout.keyboard.layout_override, None);
         assert!(Config::from_json("not json").is_err());
+        assert!(Config::from_json("[1,2]").is_err());
+        assert!(Config::from_json("null").is_err());
     }
 }

@@ -31,20 +31,20 @@ kibo (clap CLI)
 | `pages` | Static numbers/symbols table (3×10) and 32 emoji in 4×8 |
 | `history` | Clipboard history helpers: last 8 entries, newest first, no duplicates; button summary text |
 | `translate` | 16 languages with Arabic and English names, local Arabic/Latin script detection, `clean_input`, `clean_output`, `split_chunks` (byte limit without splitting characters), `TranslationProvider` trait, `TranslateError`, `swap_direction` |
-| `suggest` | Built-in word lists (305 English, 280 Arabic), `suggestions_for(prefix, max)`, `suggestions_with(prefix, max, extra)`, `completion_suffix(typed, suggestion)`, `WordTracker` |
+| `suggest` | Built-in word lists (305 English, 280 Arabic), `suggestions_for(prefix, max)`, `suggestions_with(prefix, max, extra)`, `completion_suffix(typed, suggestion)`, `requires_replacement(typed, suggestion)`, shortest-first ordering with Arabic hamza folding, `WordTracker` (with `replace_with`) |
 | `dictionary` | Personal dictionary (WA-08): `normalize_word`, `dictionary_path` (`$XDG_DATA_HOME/kibo/dictionary.txt`), `Dictionary` load/save (atomic, 0600)/add/remove/import/clear, `load_words` |
 
 ### kibo-platform (Linux integration)
 
 | Module | Contents |
 |---|---|
-| `inject` | `Injector` abstraction over Wayland and X11 backends; `ControlKey` codes (Backspace 14, Tab 15, Enter 28, Home 102, Up 103, PageUp 104, Left 105, Right 106, End 107, Down 108, PageDown 109, Delete 111) and shared names |
+| `inject` | `Injector` abstraction over Wayland and X11 backends; background worker (`InjectHandle`, `InjectAction::TypeText`/`TapControl`/`Replace`, `InjectDone`); `type_block` normalization; `ControlKey` codes (Backspace 14, Tab 15, Enter 28, Home 102, Up 103, PageUp 104, Left 105, Right 106, End 107, Down 108, PageDown 109, Delete 111) and shared names |
 | `vkbd`, `protocol` | Wayland `zwp_virtual_keyboard_v1` backend and generated protocol bindings |
-| `xtest` | X11 XTest backend |
+| `xtest` | X11 XTest backend: direct typing of characters in the active XKB group from its key symbol map with queued events, spare-key-code remap fallback for characters outside the layout |
 | `keymap_text` | Builds XKB keymaps: temporary text keymap mapping spare keycodes to Unicode keysyms, and the fixed `us` keymap for control keys |
 | `probe`, `doctor` | `Capabilities::detect` from session type, Wayland globals, X11 extensions, tray host and D-Bus portals; feature lines `supported` / `partial` / `unsupported` with reasons; text and JSON output |
 | `input_source` | Layout read/switch adapters: Sway IPC and X11 XKB groups (`XkbGetState` / `XkbLatchLockState`) |
-| `clipboard`, `clipboard_wayland`, `clipboard_x11` | Background clipboard watchers: `wlr-data-control` on Wayland, XFixes on X11; shared backend selection rule (`choose`) |
+| `clipboard`, `clipboard_wayland`, `clipboard_x11` | Background clipboard watchers: `wlr-data-control` on Wayland, XFixes on X11; shared backend selection rule (`choose`); password-hint filtering (`PASSWORD_HINT`, `has_password_hint`), X11 `TARGETS` check before reading text |
 | `translate`, `translate_http`, `translate_libretranslate`, `translate_mymemory` | Validation, consent enforcement, provider selection and HTTP transport (`ureq` with rustls) |
 | `tray` | StatusNotifierItem icon through `ksni` (22×22 ARGB) |
 
@@ -56,10 +56,10 @@ kibo (clap CLI)
 | `app` | `KeyboardApp` state: pages, rows, shift latch, mode buttons, status bar, geometry logging, rebuild logic |
 | `window` | Window creation for Wayland layer-shell and X11, anchoring, drag handling, hide/show |
 | `x11` | X11 window hints and focus restore through `x11rb` |
-| `rows` | Builds key/control/suggestion rows per page and injects text or key events; updates the word tracker |
+| `rows` | Builds key/control/suggestion rows per page; queues text and key events on the injection worker and logs completions; handles Shift before the translator; updates the word tracker |
 | `specs` | Page layouts and key specifications, including control row and source-mode language keys |
-| `assist` | Suggestion bar refresh (built-in plus personal dictionary, re-read on refresh) and accept logic |
-| `translator` | Translation panel UI (target and source pickers), worker thread, request cancellation and result insertion |
+| `assist` | Suggestion bar refresh (built-in plus personal dictionary, re-read on refresh) and accept logic, including replacement of hamza-variant prefixes |
+| `translator` | Translation panel UI (target and source pickers), worker thread, request cancellation, latched Shift handling and result insertion |
 | `translate_cli` | `kibo translate` implementation |
 | `dictionary_cli` | `kibo dictionary` implementation (`list`, `add`, `remove`, `import`, `export`, `reset`, `path`) |
 | `clipboard` | Clipboard event channel and history updates |
@@ -76,9 +76,10 @@ kibo (clap CLI)
 
 ## Injection
 
-- **Wayland (wlroots)**: one persistent `zwp_virtual_keyboard_v1` connection. A temporary keymap maps spare keycodes to Unicode keysyms for text (up to 100 distinct characters per keymap); control keys use a compiled `us` keymap. Creating a new virtual keyboard per keystroke is avoided because it makes the compositor swap seat capabilities and disturbs focus.
-- **X11**: XTest with a spare keycode remapped for each Unicode character, plus key events for control keys.
-- **Arabic**: keysyms for lam-alef presentation forms (`U+FEFB`, …) are decomposed to logical characters (`U+0644 U+0627`, …) before injection. Harakat keys arrive at Shift level and are sent with Shift held.
+- **Background worker**: `InjectHandle::spawn` starts one `kibo-inject` thread that connects the backend and owns it. The GTK side queues `InjectAction` values (`TypeText`, `TapControl`, `Replace { backspaces, text }`) with an id; the worker sends one `InjectDone` per action in click order and the app logs the result from a 5 ms main-loop poller. The suggestion bar and word tracker update at click time, so the window stays responsive while long clipboard entries or translation results are typed. `type_block` normalizes CRLF/CR, turns tabs into spaces and sends Enter between lines.
+- **Wayland (wlroots)**: one persistent `zwp_virtual_keyboard_v1` connection. A temporary keymap maps spare keycodes to Unicode keysyms for text (up to 100 distinct characters per keymap, 1 ms per key); control keys use a compiled `us` keymap. Creating a new virtual keyboard per keystroke is avoided because it makes the compositor swap seat capabilities and disturbs focus.
+- **X11**: XTest. The connection enables the XKB extension and reads the active group, the group count and the key symbol map (`XkbGetState`, `XkbGetControls`, `XkbGetMap`). For each key, the level 0 and level 1 keysyms of the active group (the map stores `width` keysyms per group, which can differ between keys) are converted to the Unicode code points they produce; layouts such as Arabic use legacy keysyms in the `0x05d0..` range, so conversion through xkbcommon is required. Characters already produced by the layout map directly to their key code and Shift level, and their key events are queued and synced once per run, with Shift_L pressed around level-1 characters. Characters outside the layout fall back to remapping a spare key code to their Unicode keysym (10 ms around the change, mapping always restored). When the X server lacks XKB, the single-group core keyboard mapping is used. Control keys use key events.
+- **Arabic**: keysyms for lam-alef presentation forms (`U+FEFB`, …) are decomposed to logical characters (`U+0644 U+0627`, …) before injection. Harakat keys arrive at Shift level and are sent with Shift held. Shift is handled by the key rows even while the translation panel is open, and the panel consumes the latch on its next key.
 
 ## Window behaviour
 
@@ -92,25 +93,26 @@ kibo (clap CLI)
 
 ## Word suggestions
 
-- `kibo-core::suggest` holds compact word arrays and the pure matching logic: minimum prefix 2, maximum 3 results, longest first then alphabetical; Latin is case-insensitive and Arabic matches exactly after stripping harakat and tatweel.
-- `WordTracker` keeps two views: the base `word` used for matching and the `raw` text used for Backspace. Arabic marks are stored in `raw` only, so Backspace over a mark removes the mark and keeps the base letter. `accept_suggestion` appends the case-aware `completion_suffix` to both views.
+- `kibo-core::suggest` holds compact word arrays and the pure matching logic: minimum prefix 2, maximum 3 results, shortest first then alphabetical; Latin is case-insensitive and Arabic matching strips harakat and tatweel and folds hamza forms (`أ إ آ ٱ` → `ا`, `ؤ` → `و`, `ئ` → `ي`) while returning the original spelling.
+- `WordTracker` keeps two views: the base `word` used for matching and the `raw` text used for Backspace. Arabic marks are stored in `raw` only, so Backspace over a mark removes the mark and keeps the base letter. `accept_suggestion` appends the case-aware `completion_suffix` to both views. When `requires_replacement` finds that the typed prefix matches a suggestion only after hamza folding (`ان` + `أنا`), accepting erases the typed prefix with Backspaces and types the full suggestion (`InjectAction::Replace`), then `replace_with` updates both views.
 - The app bar has three fixed-size buttons above the keys. Empty slots are present but insensitive, so the window height does not change. Suggestions refresh only when the letters page is shown, the translation panel is closed and `keyboard.suggestions` is true. Each refresh re-reads the personal dictionary file, and its words are merged with the built-in lists through `suggestions_with` under the same prefix, ordering and de-duplication rules.
 
 ## Translation
 
 - `kibo-core::translate` keeps the language table, local script detection (Arabic vs Latin only), text cleaning and the provider trait. `kibo-platform::translate` validates provider, languages, endpoint URL and consent.
 - Providers: MyMemory (GET, splits input into chunks of at most 450 bytes) and LibreTranslate (POST JSON). HTTPS is required for remote hosts; HTTP is allowed only for localhost. Redirects are disabled, timeout is 8 seconds, replies are capped at 256 KiB. `clean_output` turns newlines into spaces, removes control characters, collapses whitespace and caps output at 5000 characters.
-- The panel keeps its own editable buffer; key clicks edit that buffer. Enter or the Translate button spawns a worker thread and the GTK main loop polls a channel. Editing, swapping direction, changing source or target, or closing the panel marks the request as cancelled so late replies are ignored. Results are typed through the normal text injection path without pressing Enter.
+- The panel keeps its own editable buffer; key clicks edit that buffer, and Shift latches through the key rows so shifted characters edit it too. Enter or the Translate button spawns a worker thread and the GTK main loop polls a channel. Editing, swapping direction, changing source or target, or closing the panel marks the request as cancelled so late replies are ignored. Results are queued on the injection worker and typed through the normal text path without pressing Enter.
 - The target button opens the language page in target mode; the source button opens it in source mode, which prepends an `Auto` key to the 16 languages. Both choices are persisted in `config.json` and return to the letters page.
 
 ## Clipboard
 
 - A background thread watches selections without focus: `wlr-data-control` on Wayland (primary selection ignored, read cap 8001 bytes) and XFixes on X11 (`INCR` detected from the property type and rejected). Text longer than 2000 characters is rejected with a message. History stays in memory as the last 8 entries.
+- Offers that carry the KDE password-manager hint (`x-kde-passwordManagerHint`, matched case-insensitively) are skipped and never stored or shown: on Wayland when the offer's MIME list contains it, on X11 when the selection owner's `TARGETS` list (queried before the text, 700 ms timeout) contains the interned atom.
 - Multi-line entries are typed with Enter between lines and tabs converted to spaces.
 
 ## Configuration
 
-`$XDG_CONFIG_HOME/kibo/config.json` (default `~/.config/kibo/config.json`). `Config::from_json` ignores unknown fields and rejects invalid values. `Config::save` validates, writes a temporary file and renames it over the target, preserves unknown top-level fields, and refuses to overwrite a file that cannot be parsed. See `README.md` for all fields and defaults.
+`$XDG_CONFIG_HOME/kibo/config.json` (default `~/.config/kibo/config.json`). `Config::from_json` ignores unknown fields and reads each field on its own: an invalid value falls back to that field's default while the other valid fields are kept; malformed JSON or a non-object root is an error. `Config::save` validates, writes a temporary file and renames it over the target, preserves unknown top-level fields, and refuses to overwrite a file that cannot be parsed. See `README.md` for all fields and defaults.
 
 The personal dictionary is stored separately at `$XDG_DATA_HOME/kibo/dictionary.txt` (default `~/.local/share/kibo/dictionary.txt`): sorted words, one per line, atomic save, owner-only permissions on Unix. Invalid lines reject the whole file (with the line number), and imports validate everything before changing anything.
 
@@ -125,7 +127,7 @@ The personal dictionary is stored separately at `$XDG_DATA_HOME/kibo/dictionary.
 
 - `kibo --test-io` prints key geometry blocks (`KIBO keys_begin`, `KIBO key_geom`, `KIBO button name=... x= y= w= h=`, `KIBO keys_end`) and reads commands from stdin. Log lines such as `KIBO ready`, `KIBO page`, `KIBO key control=...`, `KIBO suggest accept ...` and translation events let the end-to-end suites assert behaviour precisely.
 - `scripts/test-m1-sway.sh` runs headless Sway at 1280×720 inside a private D-Bus session with a mock StatusNotifier watcher, a mock LibreTranslate server and a GTK4 field harness (`spikes/harness/python/field_gtk.py`). It checks injection, focus retention, Shift, Arabic codepoints, control and navigation keys, pages, emoji, clipboard, drag, hide/show, tray registration, translation panel with source picker, suggestions, the `kibo dictionary` CLI and a personal-dictionary suggestion. Screenshots use grim; geometry is parsed with `scripts/m1-geom.py` and `scripts/m1-bbox.py`.
-- `scripts/test-m1-x11.sh` runs Xvfb + Openbox at 1280×800 with `xdotool`, `xclip` and the same field harness.
+- `scripts/test-m1-x11.sh` runs Xvfb + Openbox at 1280×800 with `xdotool`, `xclip` and the same field harness. It also checks Shift inside the panel, the hamza suggestion replacement, and times a 300-character clipboard entry typed in an Arabic layout. The field harness coalesces bursts of `changed` signals into one state dump so its JSON writes do not throttle these timing checks. Test-mode geometry blocks (`KIBO keys_begin` … `KIBO keys_end`) are emitted only after two consecutive checks see the same valid layout (all keys with real bounds inside the window and distinct centers), and each X11 click re-reads the window origin with `xwininfo` because Openbox moves the window upward when the translation panel makes it taller.
 - `scripts/test-translate.sh` runs `kibo translate` against `scripts/mock-libretranslate.py` with no internet access.
 - `scripts/check-product.sh` runs formatting, Clippy with `-D warnings`, workspace unit tests and a debug build. `scripts/check-spikes.sh` does the same for the Phase 0 spikes.
 - Logs go to `target/test-logs/` and are ignored by git.

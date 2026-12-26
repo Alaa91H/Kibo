@@ -109,12 +109,28 @@ fn is_word_char(ch: char) -> bool {
     is_arabic_letter(ch) || is_latin_letter(ch) || ch.is_ascii_digit() || ch == '\'' || ch == '-'
 }
 
-/// Completions for `prefix`, best first: longer words win, then alphabetical.
+/// Normalize Arabic letters for matching: drop harakat and tatweel and fold
+/// hamza forms so `ان` matches `أنا`, `إلى` matches `الى`, and so on. The
+/// original spelling is still used for display and insertion.
+fn normalize_arabic(text: &str) -> String {
+    text.chars()
+        .filter(|ch| !is_arabic_mark(*ch))
+        .map(|ch| match ch {
+            'أ' | 'إ' | 'آ' | 'ٱ' => 'ا',
+            'ؤ' => 'و',
+            'ئ' => 'ي',
+            _ => ch,
+        })
+        .collect()
+}
+
+/// Completions for `prefix`, best first: shortest completion first, then
+/// alphabetical.
 ///
 /// Latin prefixes are matched case-insensitively and suggestions are returned
-/// in lowercase; Arabic prefixes are matched exactly. Words made of other
-/// scripts, a prefix shorter than [`MIN_PREFIX_CHARS`], or a prefix equal to a
-/// word yield no suggestions.
+/// in lowercase; Arabic prefixes are matched while ignoring harakat, tatweel
+/// and hamza forms. Words made of other scripts, a prefix shorter than
+/// [`MIN_PREFIX_CHARS`], or a prefix equal to a word yield no suggestions.
 pub fn suggestions_for(prefix: &str, max: usize) -> Vec<String> {
     suggestions_with(prefix, max, &[])
 }
@@ -125,36 +141,61 @@ pub fn suggestions_for(prefix: &str, max: usize) -> Vec<String> {
 /// dictionary are returned once.
 pub fn suggestions_with(prefix: &str, max: usize, extra: &[String]) -> Vec<String> {
     let prefix = prefix.trim();
-    let count = prefix.chars().count();
-    if max == 0 || count < MIN_PREFIX_CHARS {
+    if max == 0 {
         return Vec::new();
     }
-    let (words, wanted): (&[&str], String) = if prefix.chars().any(is_arabic_letter) {
-        (AR_WORDS, prefix.to_string())
-    } else if prefix.chars().all(|ch| ch.is_ascii_alphabetic()) {
-        (EN_WORDS, prefix.to_ascii_lowercase())
+    let (words, wanted, arabic): (&[&str], String, bool) = if prefix.chars().any(is_arabic_letter) {
+        (AR_WORDS, normalize_arabic(prefix), true)
+    } else if !prefix.is_empty() && prefix.chars().all(|ch| ch.is_ascii_alphabetic()) {
+        (EN_WORDS, prefix.to_ascii_lowercase(), false)
     } else {
         return Vec::new();
     };
+    let count = wanted.chars().count();
+    if count < MIN_PREFIX_CHARS {
+        return Vec::new();
+    }
+    let matches = |word: &str| {
+        if arabic {
+            normalize_arabic(word).starts_with(&wanted)
+        } else {
+            word.starts_with(&wanted)
+        }
+    };
     let mut out: Vec<String> = words
         .iter()
-        .filter(|word| word.starts_with(&wanted) && word.chars().count() > count)
+        .filter(|word| matches(word) && word.chars().count() > count)
         .map(|word| (*word).to_string())
         .collect();
     for word in extra {
-        if word.chars().count() > count && word.starts_with(&wanted) {
+        if word.chars().count() > count && matches(word) {
             out.push(word.clone());
         }
     }
     out.sort_by(|a, b| {
-        b.chars()
+        a.chars()
             .count()
-            .cmp(&a.chars().count())
+            .cmp(&b.chars().count())
             .then_with(|| a.cmp(b))
     });
     out.dedup();
     out.truncate(max);
     out
+}
+
+/// True when `typed` matches `suggestion` only after normalizing Arabic hamza
+/// forms, so accepting must erase the typed prefix and type the whole word
+/// (`ان` + `أنا` → `أنا`). Plain case differences stay append-only.
+pub fn requires_replacement(typed: &str, suggestion: &str) -> bool {
+    let typed_len = typed.chars().count();
+    if typed_len == 0 || suggestion.chars().count() <= typed_len {
+        return false;
+    }
+    if !typed.chars().any(is_arabic_letter) {
+        return false;
+    }
+    let prefix: String = suggestion.chars().take(typed_len).collect();
+    normalize_arabic(typed) == normalize_arabic(&prefix) && typed != prefix
 }
 
 /// Letters to type when accepting `suggestion` after `typed` was entered.
@@ -260,6 +301,13 @@ impl WordTracker {
         rest
     }
 
+    /// Replace the tracked word with `suggestion` when accepting by
+    /// replacement (the typed prefix differs in Arabic hamza forms).
+    pub fn replace_with(&mut self, suggestion: &str) {
+        self.word = suggestion.to_string();
+        self.raw = suggestion.to_string();
+    }
+
     /// Up to `max` suggestions for the current word.
     pub fn suggestions(&self, max: usize) -> Vec<String> {
         suggestions_for(&self.word, max)
@@ -287,14 +335,14 @@ mod tests {
     }
 
     #[test]
-    fn english_completions_prefer_longer_words() {
+    fn english_completions_prefer_shortest_then_alphabetical() {
         let got = suggestions_for("hel", 3);
-        assert_eq!(got, vec!["helpful", "hello", "help"]);
+        assert_eq!(got, vec!["help", "hello", "helpful"]);
         let got = suggestions_for("he", 3);
-        assert_eq!(got, vec!["helpful", "hello", "help"]);
+        assert_eq!(got, vec!["her", "help", "here"]);
         assert!(got.iter().all(|word| word.starts_with("he")));
         let got = suggestions_for("th", 3);
-        assert_eq!(got, vec!["through", "thanks", "thank"]);
+        assert_eq!(got, vec!["the", "that", "them"]);
         assert!(got.iter().all(|word| word.starts_with("th")));
     }
 
@@ -309,7 +357,7 @@ mod tests {
         // A duplicate personal word appears once, in sorted position.
         assert_eq!(
             suggestions_with("hel", 3, &extra),
-            vec!["helpful", "hello", "help"]
+            vec!["help", "hello", "helpful"]
         );
         assert_eq!(suggestions_with("مرح", 3, &extra), vec!["مرحبا"]);
         // Exact prefix words are not suggested, and other scripts are ignored.
@@ -318,9 +366,25 @@ mod tests {
     }
 
     #[test]
+    fn arabic_matching_ignores_hamza_forms_and_keeps_the_word_spelling() {
+        let got = suggestions_for("ان", 3);
+        assert_eq!(got.first().map(String::as_str), Some("أنا"), "{got:?}");
+        assert!(got.iter().all(|word| word != "ان"));
+        assert!(suggestions_for("أنا", 3).is_empty());
+        assert!(suggestions_for("ان", 3).contains(&"أنا".to_string()));
+        // Personal words are matched the same way.
+        let extra = vec!["إسلام".to_string()];
+        assert_eq!(suggestions_with("اسل", 3, &extra), vec!["إسلام"]);
+        assert!(requires_replacement("ان", "أنا"));
+        assert!(requires_replacement("اسل", "إسلام"));
+        assert!(!requires_replacement("مرح", "مرحبا"));
+        assert!(!requires_replacement("Hel", "hello"));
+    }
+
+    #[test]
     fn latin_prefix_is_case_insensitive_and_lowercase() {
         let got = suggestions_for("Hel", 2);
-        assert_eq!(got, vec!["helpful", "hello"]);
+        assert_eq!(got, vec!["help", "hello"]);
         assert_eq!(suggestions_for("HELL", 2), vec!["hello"]);
     }
 
@@ -367,7 +431,7 @@ mod tests {
         tracker.on_text("e");
         tracker.on_text("l");
         assert_eq!(tracker.word(), "hel");
-        assert_eq!(tracker.suggestions(1), vec!["helpful"]);
+        assert_eq!(tracker.suggestions(1), vec!["help"]);
         tracker.on_text(" ");
         assert_eq!(tracker.word(), "");
         assert!(tracker.suggestions(3).is_empty());
@@ -409,6 +473,13 @@ mod tests {
         assert_eq!(tracker.suggestions(1), vec!["helpful"]);
         assert_eq!(tracker.accept_suggestion("helpful"), "ful");
         assert_eq!(tracker.word(), "helpful");
+        tracker.on_break();
+
+        // Replacing a hamza-variant prefix updates both tracked views.
+        tracker.on_text("ان");
+        assert!(requires_replacement(tracker.word(), "أنا"));
+        tracker.replace_with("أنا");
+        assert_eq!(tracker.word(), "أنا");
         tracker.on_break();
 
         // Accepting a completion keeps typed diacritics in the raw text, so

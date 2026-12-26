@@ -175,6 +175,14 @@ wait_keys() { # before_count -> echoes new count (or the old count on failure)
 }
 geom() { python3 "$ROOT/scripts/m1-geom.py" "$RT/kibo.log" "$@"; }
 meta_shift() { geom meta | cut -d'|' -f3; }
+wait_log() { # pattern [tries] -> 0 when the log contains a matching line
+  local pat=$1 tries=${2:-60}
+  for _ in $(seq 1 "$tries"); do
+    grep -q "$pat" "$RT/kibo.log" 2>/dev/null && return 0
+    sleep 0.1
+  done
+  return 1
+}
 bbox_take() {
   grim "$1" 2>"$RT/grim.err" || grim -o HEADLESS-1 "$1" 2>>"$RT/grim.err"
   python3 "$ROOT/scripts/m1-bbox.py" "$1" 2>/dev/null
@@ -318,7 +326,7 @@ echo "--- A: Backspace and Enter ---"
 click_key 2 12
 EXP=$(python3 -c 'print("sss",end="")')
 if wait_field "$EXP"; then pass "A Backspace removed the last character"; else fail "A after backspace expected \"$EXP\" got \"$(field_get text)\""; fi
-grep -q '^KIBO key control=backspace injected=true' "$RT/kibo.log" && pass "A Backspace sent as key event (control=backspace)" || fail "A no backspace control log"
+wait_log '^KIBO key control=backspace injected=true' && pass "A Backspace sent as key event (control=backspace)" || fail "A no backspace control log"
 ACT0=$(field_get activations); [ -n "$ACT0" ] || ACT0=0
 click_key 3 3
 ACT_OK=0
@@ -328,7 +336,7 @@ for _ in $(seq 1 40); do
   sleep 0.1
 done
 [ "$ACT_OK" = "1" ] && pass "A Enter was delivered as Return to the GTK app (Entry activate fired: $ACT0 -> $ACT)" || fail "A Enter not delivered (activations stayed $ACT0)"
-grep -q '^KIBO key control=enter injected=true' "$RT/kibo.log" && pass "A Enter sent as key event (control=enter)" || fail "A no enter control log"
+wait_log '^KIBO key control=enter injected=true' && pass "A Enter sent as key event (control=enter)" || fail "A no enter control log"
 [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "1" ] && pass "A focus stayed in the app after Backspace/Enter" || fail "A focus changed after control keys"
 
 echo "--- A: control row (Left, Delete, Right, Tab) ---"
@@ -337,13 +345,13 @@ click_key "$(echo "$L" | cut -d'|' -f1)" "$(echo "$L" | cut -d'|' -f2)"
 DELK=$(geom find "⌦") || fail "A Delete key not in geometry"
 click_key "$(echo "$DELK" | cut -d'|' -f1)" "$(echo "$DELK" | cut -d'|' -f2)"
 if wait_field "ss"; then pass "A Left + Delete removed the character before the cursor ('sss' -> 'ss')"; else fail "A Left/Delete failed: got \"$(field_get text)\""; fi
-grep -q '^KIBO key control=left injected=true' "$RT/kibo.log" && pass "A Left arrow sent as key event (control=left)" || fail "A no left control log"
-grep -q '^KIBO key control=delete injected=true' "$RT/kibo.log" && pass "A Delete sent as key event (control=delete)" || fail "A no delete control log"
+wait_log '^KIBO key control=left injected=true' && pass "A Left arrow sent as key event (control=left)" || fail "A no left control log"
+wait_log '^KIBO key control=delete injected=true' && pass "A Delete sent as key event (control=delete)" || fail "A no delete control log"
 R=$(geom find "→") || fail "A Right arrow key not in geometry"
 click_key "$(echo "$R" | cut -d'|' -f1)" "$(echo "$R" | cut -d'|' -f2)"
 click_key 1 1
 if wait_field "sss"; then pass "A Right arrow moved the cursor to the end (typing 's' appended -> 'sss')"; else fail "A Right arrow failed: got \"$(field_get text)\""; fi
-grep -q '^KIBO key control=right injected=true' "$RT/kibo.log" && pass "A Right arrow sent as key event (control=right)" || fail "A no right control log"
+wait_log '^KIBO key control=right injected=true' && pass "A Right arrow sent as key event (control=right)" || fail "A no right control log"
 
 echo "--- A: navigation keys (Home, End, PgUp, PgDn) ---"
 for pair in "Home:home" "PgUp:pageup" "PgDn:pagedown" "End:end"; do
@@ -363,15 +371,21 @@ N=$(wait_keys "$N") || fail "A no geometry block after translate button"
 grep -q '^KIBO translate panel=open' "$RT/kibo.log" && pass "A translate button opens the translation panel" || fail "A no panel=open log"
 META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
 for LAB in h e l l o; do click_label "$LAB"; sleep 0.15; done
+click_label "⇧"
+N=$(wait_keys "$N") || fail "A no geometry block after Shift in panel"
+if [ "$(meta_shift)" = "1" ] && geom find "H" > /dev/null; then pass "A Shift while the panel is open latches and shows shifted labels"; else fail "A Shift in panel failed: meta=$(geom meta)"; fi
+click_label "H"
+N=$(wait_keys "$N") || fail "A no geometry block after shifted panel key"
+if [ "$(meta_shift)" = "0" ]; then pass "A Shift resets after one shifted panel key"; else fail "A shift did not reset in panel: $(geom meta)"; fi
 if [ "$(field_get text)" = "$TXT0" ]; then pass "A keys clicked while the panel is open type into the panel, not the app"; else fail "A panel typing leaked into the app: got \"$(field_get text)\""; fi
 ACT_P0=$(field_get activations); [ -n "$ACT_P0" ] || ACT_P0=0
 ENT=$(geom find "⏎") || fail "A Enter key not in geometry"
 click_key "$(echo "$ENT" | cut -d'|' -f1)" "$(echo "$ENT" | cut -d'|' -f2)"
-grep -q '^KIBO translate start provider=libretranslate chars=5' "$RT/kibo.log" && pass "A Enter in the panel starts one translation request (provider=libretranslate, chars=5)" || fail "A no translate start log: $(grep '^KIBO translate' "$RT/kibo.log" | tail -3)"
+grep -q '^KIBO translate start provider=libretranslate chars=6' "$RT/kibo.log" && pass "A Enter in the panel starts one translation request (provider=libretranslate, chars=6)" || fail "A no translate start log: $(grep '^KIBO translate' "$RT/kibo.log" | tail -3)"
 TR_OK=0
-for _ in $(seq 1 80); do grep -q '^KIBO translate provider=libretranslate source=en target=ar chars=15 inserted=true' "$RT/kibo.log" && { TR_OK=1; break; }; sleep 0.1; done
+for _ in $(seq 1 80); do grep -q '^KIBO translate provider=libretranslate source=en target=ar chars=16 inserted=true' "$RT/kibo.log" && { TR_OK=1; break; }; sleep 0.1; done
 [ "$TR_OK" = "1" ] && pass "A mock service result (source=en, target=ar) was inserted into the focused app" || fail "A translate did not finish: $(grep '^KIBO translate' "$RT/kibo.log" | tail -3)"
-EXP_TR=$(python3 -c 'import sys; print(sys.argv[1] + "EN<hello>|ar|en", end="")' "$TXT0")
+EXP_TR=$(python3 -c 'import sys; print(sys.argv[1] + "EN<helloH>|ar|en", end="")' "$TXT0")
 if wait_field "$EXP_TR"; then pass "A translated text appeared in the focused app after the existing text"; else fail "A field text after translate: got \"$(field_get text)\" expected \"$EXP_TR\""; fi
 if [ "$(field_get activations)" = "$ACT_P0" ]; then pass "A panel Enter did not send Return to the app (activations stayed $ACT_P0)"; else fail "A panel Enter reached the app (activations $ACT_P0 -> $(field_get activations))"; fi
 if python3 - "$RT/tr_requests.jsonl" <<'PY'
@@ -380,9 +394,9 @@ lines=[json.loads(l) for l in open(sys.argv[1],encoding="utf-8") if l.strip()]
 last=lines[-1]
 assert last["path"]=="/translate", last
 body=last["body"]
-assert body=={"q":"hello","source":"en","target":"ar","format":"text"}, body
+assert body=={"q":"helloH","source":"en","target":"ar","format":"text"}, body
 PY
-then pass "A translation request carried q=hello, source=en (auto-detected), target=ar"; else fail "A translation request unexpected: $(tail -1 "$RT/tr_requests.jsonl" 2>/dev/null)"; fi
+then pass "A translation request carried q=helloH (Shift in panel typed H), source=en (auto-detected), target=ar"; else fail "A translation request unexpected: $(tail -1 "$RT/tr_requests.jsonl" 2>/dev/null)"; fi
 if [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "1" ]; then pass "A window focus stayed in the app through the translation panel (focus_cycles=1)"; else fail "A focus changed during translation: active=$(field_get active) cycles=$(field_get focus_cycles)"; fi
 click_button tr
 N=$(wait_keys "$N") || fail "A no geometry block after closing the panel"
@@ -432,15 +446,15 @@ TXT3=$(field_get text)
 for LAB in h e l l; do click_label "$LAB"; sleep 0.12; done
 click_button sugg0
 if wait_field "${TXT3}hello"; then pass "A accepting suggestion 0 completed 'hell' -> 'hello' in the app"; else fail "A suggestion accept failed: got \"$(field_get text)\" expected \"${TXT3}hello\""; fi
-grep -q '^KIBO suggest accept word="hello" chars=1 inserted=true' "$RT/kibo.log" && pass "A suggestion acceptance is logged (word=hello, 1 char inserted)" || fail "A no suggest accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
-# Second slot: prefix 'he' gives helpful, hello, help; slot 1 is 'hello'.
+wait_log '^KIBO suggest accept word="hello" chars=1 inserted=true' && pass "A suggestion acceptance is logged (word=hello, 1 char inserted)" || fail "A no suggest accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
+# Second slot: prefix 'hel' gives help, hello, helpful (shortest first); slot 1 is 'hello'.
 click_label "."
 sleep 0.15
 TXT4=$(field_get text)
-for LAB in h e; do click_label "$LAB"; sleep 0.12; done
+for LAB in h e l; do click_label "$LAB"; sleep 0.12; done
 click_button sugg1
-if wait_field "${TXT4}hello"; then pass "A accepting suggestion slot 1 completed 'he' -> 'hello'"; else fail "A slot-1 suggestion failed: got \"$(field_get text)\" expected \"${TXT4}hello\""; fi
-grep -q '^KIBO suggest accept word="hello" chars=3 inserted=true' "$RT/kibo.log" && pass "A slot-1 accept is logged (word=hello, 3 chars inserted)" || fail "A no slot-1 suggest accept log"
+if wait_field "${TXT4}hello"; then pass "A accepting suggestion slot 1 completed 'hel' -> 'hello'"; else fail "A slot-1 suggestion failed: got \"$(field_get text)\" expected \"${TXT4}hello\""; fi
+wait_log '^KIBO suggest accept word="hello" chars=2 inserted=true' && pass "A slot-1 accept is logged (word=hello, 2 chars inserted)" || fail "A no slot-1 suggest accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
 # Backspace refreshes the tracked word: 'hello' -> 'hell' -> slot 0 'hello'.
 click_label "⌫"
 sleep 0.2
@@ -454,6 +468,15 @@ TXT3=$(field_get text)
 click_button sugg0
 sleep 0.3
 if [ "$(field_get text)" = "$TXT3" ]; then pass "A empty suggestion slot injects nothing after the word ended"; else fail "A empty suggestion slot changed the field: \"$(field_get text)\""; fi
+# Shortest completion first: prefix 'th' suggests 'the' in slot 0.
+TXT_TH=$(field_get text)
+for LAB in t h; do click_label "$LAB"; sleep 0.12; done
+click_button sugg0
+if wait_field "${TXT_TH}the"; then pass "A prefix 'th' accepts 'the' in slot 0 (shortest completion first)"; else fail "A 'th' suggestion failed: got \"$(field_get text)\" expected \"${TXT_TH}the\""; fi
+wait_log '^KIBO suggest accept word="the" chars=1 inserted=true' && pass "A 'th' accept logged (word=the, 1 char inserted)" || fail "A no 'the' accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
+# End the word so the capitalized test starts from a clean tracker.
+click_label "."
+sleep 0.15
 # Capitalized prefix: Shift+H, e, l -> typed "Hel"; accepting 'hello' types "lo" -> "Hello".
 TXT5=$(field_get text)
 click_label "⇧"
@@ -463,7 +486,7 @@ N=$(wait_keys "$N") || fail "A no geometry block after shifted H"
 for LAB in e l; do click_label "$LAB"; sleep 0.12; done
 click_button sugg1
 if wait_field "${TXT5}Hello"; then pass "A capitalized prefix 'Hel' + slot 1 (hello) completed to 'Hello'"; else fail "A capitalized suggestion failed: got \"$(field_get text)\" expected \"${TXT5}Hello\""; fi
-grep -q '^KIBO suggest accept word="Hello" chars=2 inserted=true' "$RT/kibo.log" && pass "A capitalized accept logged (word=Hello, 2 chars inserted)" || fail "A no capitalized accept log"
+wait_log '^KIBO suggest accept word="Hello" chars=2 inserted=true' && pass "A capitalized accept logged (word=Hello, 2 chars inserted)" || fail "A no capitalized accept log"
 # Personal dictionary word added by the CLI before startup: 'kib' -> 'kiboword'.
 click_label "."
 sleep 0.15
@@ -580,7 +603,7 @@ click_key "$(echo "$TABK" | cut -d'|' -f1)" "$(echo "$TABK" | cut -d'|' -f2)"
 TAB_OK=0
 for _ in $(seq 1 40); do FO=$(field_get entry_focus_out); [ "${FO:-0}" -gt "$FO0" ] && { TAB_OK=1; break; }; sleep 0.1; done
 [ "$TAB_OK" = "1" ] && pass "A Tab was delivered as a key event (Entry focus moved to the next widget: focus_out $FO0 -> $FO)" || fail "A Tab not delivered (entry_focus_out stayed $FO0)"
-grep -q '^KIBO key control=tab injected=true' "$RT/kibo.log" && pass "A Tab sent as key event (control=tab)" || fail "A no tab control log"
+wait_log '^KIBO key control=tab injected=true' && pass "A Tab sent as key event (control=tab)" || fail "A no tab control log"
 if [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "1" ]; then
   pass "A window focus stayed in the app through control keys and Tab (focus_cycles=1)"
 else
@@ -670,7 +693,7 @@ echo "lam-alef at row=$LA_ROW col=$LA_COL"
 click_key "$LA_ROW" "$LA_COL"
 EXP=$(python3 -c 'print("\u0644\u0627", end="")')
 if wait_field "$EXP"; then pass "B lam-alef key typed U+0644 U+0627 (not U+FEFB)"; else fail "B expected lam-alef got \"$(field_get text)\""; fi
-grep -q '^KIBO key label="لا" text="لا" codepoints=U+0644,U+0627 injected=true' "$RT/kibo.log" && pass "B key log confirms codepoints=U+0644,U+0627" || fail "B lam-alef key log missing"
+wait_log '^KIBO key label="لا" text="لا" codepoints=U+0644,U+0627 injected=true' && pass "B key log confirms codepoints=U+0644,U+0627" || fail "B lam-alef key log missing"
 
 echo "--- B: Arabic letter ش ---"
 click_key 1 0
@@ -687,7 +710,7 @@ click_key 0 0
 N=$(wait_keys "$N") || fail "B no geometry block after fatha key"
 EXP=$(python3 -c 'print("\u0644\u0627\u0634\u064e", end="")')
 if wait_field "$EXP"; then pass "B shifted Arabic key typed fatha U+064E"; else fail "B expected [0644,0627,0634,064E], got \"$(field_get text)\" codepoints $(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); print(d.get("codepoints"))' "$RT/field.json")"; fi
-grep -q 'codepoints=U+064E injected=true' "$RT/kibo.log" && pass "B key log confirms fatha codepoint U+064E" || fail "B fatha key log missing"
+wait_log 'codepoints=U+064E injected=true' && pass "B key log confirms fatha codepoint U+064E" || fail "B fatha key log missing"
 if [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "1" ]; then
   pass "B focus stayed in the app through Arabic typing (active=true, focus_cycles=1)"
 else
@@ -702,6 +725,16 @@ for LAB in م ر ح; do click_label "$LAB"; sleep 0.15; done
 click_button sugg0
 EXP_SUG=$(python3 -c 'print("\u0644\u0627\u0634\u064e.\u0645\u0631\u062d\u0628\u0627", end="")')
 if wait_field "$EXP_SUG"; then pass "B accepting suggestion 0 completed 'مرح' -> 'مرحبا' in the app"; else fail "B Arabic suggestion failed: got \"$(field_get text)\" expected \"$EXP_SUG\""; fi
+# Hamza-insensitive matching: typed 'ان' suggests 'أنا' first, and accepting
+# replaces the typed prefix with the correctly spelled word.
+click_label "."
+sleep 0.15
+for LAB in ا ن; do click_label "$LAB"; sleep 0.15; done
+TXT_HAMZA=$(field_get text)
+click_button sugg0
+EXP_HAMZA=$(python3 -c 'import sys; print(sys.argv[1][:-2] + "\u0623\u0646\u0627", end="")' "$TXT_HAMZA")
+if wait_field "$EXP_HAMZA"; then pass "B hamza-insensitive suggestion: 'ان' -> slot 0 'أنا' replaced the typed prefix"; else fail "B hamza suggestion failed: got \"$(field_get text)\" expected \"$EXP_HAMZA\""; fi
+wait_log '^KIBO suggest accept word="أنا" chars=3 inserted=true' && pass "B 'أنا' accept logged (word=أنا, 3 chars replaced)" || fail "B no أنا accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
 "$KIBO" quit > "$RT/quit_b.out" 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "B quit closed the second instance"; KIBO_PID=""; else fail "B second instance still running"; fi
@@ -806,7 +839,7 @@ if wait_field "😀"; then pass "D emoji page: clicking 😀 typed 😀 (U+1F600
 E1=$(geom find "❤") || fail "D emoji ❤ not found in geometry"
 click_key "$(echo "$E1" | cut -d'|' -f1)" "$(echo "$E1" | cut -d'|' -f2)"
 if wait_field "😀❤"; then pass "D emoji page: clicking ❤ typed ❤ (U+2764)"; else fail "D second emoji failed: got \"$(field_get text)\""; fi
-grep -q 'codepoints=U+1F600 injected=true' "$RT/kibo.log" && pass "D key log confirms emoji codepoint U+1F600" || fail "D emoji key log missing"
+wait_log 'codepoints=U+1F600 injected=true' && pass "D key log confirms emoji codepoint U+1F600" || fail "D emoji key log missing"
 
 # =====================================================================
 echo "--- D: clipboard history ---"

@@ -16,6 +16,18 @@ use crate::{clipboard_wayland, clipboard_x11};
 /// Longest clipboard text Kibo keeps in its history (characters).
 pub const MAX_TEXT_CHARS: usize = 2000;
 
+/// KDE password-manager hint target/MIME type. Password managers add this to
+/// the clipboard selection; consumers must not store or display such text.
+pub const PASSWORD_HINT: &str = "x-kde-passwordManagerHint";
+
+/// True when an offered MIME/target list includes the KDE password hint
+/// (matched case-insensitively).
+pub fn has_password_hint<'a>(items: impl IntoIterator<Item = &'a str>) -> bool {
+    items
+        .into_iter()
+        .any(|item| item.eq_ignore_ascii_case(PASSWORD_HINT))
+}
+
 /// Clipboard backend chosen at runtime from capability probe results.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClipboardBackend {
@@ -142,6 +154,17 @@ mod tests {
             Some(ClipboardBackend::XFixes)
         );
         assert_eq!(choose(BackendKind::X11Xtest, None, Some(&no_xfixes)), None);
+    }
+
+    #[test]
+    fn password_hint_is_detected_case_insensitively() {
+        assert!(has_password_hint([
+            "text/plain;charset=utf-8",
+            "x-kde-passwordManagerHint"
+        ]));
+        assert!(has_password_hint(["X-KDE-PASSWORDMANAGERHINT"]));
+        assert!(!has_password_hint(["text/plain", "UTF8_STRING"]));
+        assert!(!has_password_hint(Vec::<&str>::new()));
     }
 
     #[test]

@@ -15,7 +15,7 @@ use x11rb::protocol::xproto::{
     Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, WindowClass,
 };
 
-use crate::clipboard::{ClipboardEvent, deliver};
+use crate::clipboard::{ClipboardEvent, PASSWORD_HINT, deliver};
 
 const MAX_PROPERTY_BYTES: u32 = 1 << 20;
 
@@ -27,21 +27,111 @@ fn intern(conn: &impl Connection, name: &[u8]) -> Result<Atom> {
     Ok(reply.atom)
 }
 
+/// True when the TARGETS atom list advertises the KDE password-manager hint.
+fn targets_have_password_hint(targets: &[u32], password_hint: Atom) -> bool {
+    targets.contains(&password_hint)
+}
+
+struct SelectionAtoms {
+    clipboard: Atom,
+    targets_atom: Atom,
+    password_hint: Atom,
+    property: Atom,
+    incr: Atom,
+}
+
+/// Ask the selection owner for its TARGETS atom list. Returns `Ok(None)` when
+/// the owner refuses TARGETS or does not answer in time.
+fn fetch_targets(
+    conn: &impl Connection,
+    requestor: x11rb::protocol::xproto::Window,
+    atoms: &SelectionAtoms,
+    again: &mut bool,
+) -> Result<Option<Vec<u32>>> {
+    conn.convert_selection(
+        requestor,
+        atoms.clipboard,
+        atoms.targets_atom,
+        atoms.property,
+        x11rb::CURRENT_TIME,
+    )?
+    .check()
+    .context("ConvertSelection(TARGETS) failed")?;
+    conn.flush()?;
+
+    let deadline = Instant::now() + Duration::from_millis(700);
+    let mut notify = None;
+    while Instant::now() < deadline {
+        match conn.poll_for_event().context("poll X11 events")? {
+            Some(Event::SelectionNotify(ev))
+                if ev.requestor == requestor && ev.selection == atoms.clipboard =>
+            {
+                notify = Some(ev);
+                break;
+            }
+            Some(Event::XfixesSelectionNotify(ev)) if ev.selection == atoms.clipboard => {
+                *again = true;
+            }
+            Some(_) => {}
+            None => std::thread::sleep(Duration::from_millis(10)),
+        }
+    }
+    let Some(ev) = notify else {
+        return Ok(None);
+    };
+    if ev.property == x11rb::NONE {
+        return Ok(None);
+    }
+    let reply = conn
+        .get_property(false, requestor, atoms.property, AtomEnum::ANY, 0, 256)?
+        .reply()
+        .context("GetProperty(TARGETS) failed")?;
+    let _ = conn.delete_property(requestor, atoms.property);
+    let list = reply
+        .value32()
+        .map(|iter| iter.collect())
+        .unwrap_or_default();
+    Ok(Some(list))
+}
+
+/// Fetch clipboard text after checking the password-manager hint. Returns
+/// `Ok(None)` when the owner refuses every target or marks the selection as a
+/// password (`x-kde-passwordManagerHint`).
+fn fetch_selection(
+    conn: &impl Connection,
+    requestor: x11rb::protocol::xproto::Window,
+    atoms: &SelectionAtoms,
+    targets: &[(Atom, &str)],
+    again: &mut bool,
+) -> Result<Option<String>> {
+    if let Some(list) = fetch_targets(conn, requestor, atoms, again)?
+        && targets_have_password_hint(&list, atoms.password_hint)
+    {
+        // Never read, log or display password-manager selections.
+        return Ok(None);
+    }
+    fetch_text(conn, requestor, atoms, targets, again)
+}
+
 /// Fetch the clipboard text by converting CLIPBOARD to the first supported
 /// text target. Returns `Ok(None)` when the owner refuses every target.
 fn fetch_text(
     conn: &impl Connection,
     requestor: x11rb::protocol::xproto::Window,
-    clipboard: Atom,
+    atoms: &SelectionAtoms,
     targets: &[(Atom, &str)],
-    property: Atom,
-    incr: Atom,
     again: &mut bool,
 ) -> Result<Option<String>> {
     for (target, _target_name) in targets {
-        conn.convert_selection(requestor, clipboard, *target, property, x11rb::CURRENT_TIME)?
-            .check()
-            .context("ConvertSelection failed")?;
+        conn.convert_selection(
+            requestor,
+            atoms.clipboard,
+            *target,
+            atoms.property,
+            x11rb::CURRENT_TIME,
+        )?
+        .check()
+        .context("ConvertSelection failed")?;
         conn.flush()?;
 
         let deadline = Instant::now() + Duration::from_millis(1500);
@@ -49,12 +139,12 @@ fn fetch_text(
         while Instant::now() < deadline {
             match conn.poll_for_event().context("poll X11 events")? {
                 Some(Event::SelectionNotify(ev))
-                    if ev.requestor == requestor && ev.selection == clipboard =>
+                    if ev.requestor == requestor && ev.selection == atoms.clipboard =>
                 {
                     notify = Some(ev);
                     break;
                 }
-                Some(Event::XfixesSelectionNotify(ev)) if ev.selection == clipboard => {
+                Some(Event::XfixesSelectionNotify(ev)) if ev.selection == atoms.clipboard => {
                     // Another copy arrived while this one is being fetched;
                     // fetch it again once this transfer finishes.
                     *again = true;
@@ -74,7 +164,7 @@ fn fetch_text(
             .get_property(
                 false,
                 requestor,
-                property,
+                atoms.property,
                 AtomEnum::ANY,
                 0,
                 MAX_PROPERTY_BYTES / 4,
@@ -83,10 +173,10 @@ fn fetch_text(
             .context("GetProperty failed")?;
         let prop_type = reply.type_;
         let bytes_after = reply.bytes_after;
-        let _ = conn.delete_property(requestor, property);
+        let _ = conn.delete_property(requestor, atoms.property);
         // ICCCM: the INCR marker is the type of the retrieved property; the
         // real data then follows in chunks through the property.
-        if prop_type == incr {
+        if prop_type == atoms.incr {
             bail!("large clipboard text (INCR transfer) is not supported");
         }
         if bytes_after > 0 {
@@ -120,11 +210,16 @@ pub(crate) fn watch(tx: Sender<ClipboardEvent>) -> Result<()> {
         .context("XFixesQueryVersion failed")?;
 
     let clipboard = intern(&conn, b"CLIPBOARD")?;
+    let atoms = SelectionAtoms {
+        clipboard,
+        targets_atom: intern(&conn, b"TARGETS")?,
+        password_hint: intern(&conn, PASSWORD_HINT.as_bytes())?,
+        property: intern(&conn, b"KIBO_CLIPBOARD")?,
+        incr: intern(&conn, b"INCR")?,
+    };
     let utf8_string = intern(&conn, b"UTF8_STRING")?;
     let text_utf8 = intern(&conn, b"text/plain;charset=utf-8")?;
     let text_plain = intern(&conn, b"text/plain")?;
-    let property = intern(&conn, b"KIBO_CLIPBOARD")?;
-    let incr = intern(&conn, b"INCR")?;
 
     // InputOnly requestor window that receives SelectionNotify events.
     let requestor = conn.generate_id().context("cannot allocate an XID")?;
@@ -161,9 +256,7 @@ pub(crate) fn watch(tx: Sender<ClipboardEvent>) -> Result<()> {
 
     // Report text that is already on the clipboard when Kibo starts.
     let mut again = false;
-    match fetch_text(
-        &conn, requestor, clipboard, &targets, property, incr, &mut again,
-    ) {
+    match fetch_selection(&conn, requestor, &atoms, &targets, &mut again) {
         Ok(Some(text)) => deliver(&tx, text),
         Ok(None) => {}
         Err(err) => {
@@ -178,9 +271,7 @@ pub(crate) fn watch(tx: Sender<ClipboardEvent>) -> Result<()> {
             {
                 loop {
                     let mut again = false;
-                    match fetch_text(
-                        &conn, requestor, clipboard, &targets, property, incr, &mut again,
-                    ) {
+                    match fetch_selection(&conn, requestor, &atoms, &targets, &mut again) {
                         Ok(Some(text)) => deliver(&tx, text),
                         Ok(None) => {}
                         Err(err) => {
@@ -194,5 +285,18 @@ pub(crate) fn watch(tx: Sender<ClipboardEvent>) -> Result<()> {
             }
         }
         std::thread::sleep(Duration::from_millis(15));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn password_hint_target_is_detected() {
+        let hint = 42u32;
+        assert!(targets_have_password_hint(&[1, 2, hint, 3], hint));
+        assert!(!targets_have_password_hint(&[1, 2, 3], hint));
+        assert!(!targets_have_password_hint(&[], hint));
     }
 }

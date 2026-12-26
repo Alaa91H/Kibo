@@ -1,6 +1,7 @@
 //! Keyboard application state, dynamic key rows, tray and test hooks.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver};
 
@@ -13,7 +14,7 @@ use kibo_core::config::Config;
 use kibo_core::layout::{KeyboardLayout, LayoutId};
 use kibo_core::suggest::WordTracker;
 use kibo_platform::clipboard::{self, ClipboardBackend, ClipboardEvent};
-use kibo_platform::inject::{BackendKind, ControlKey, Injector};
+use kibo_platform::inject::{BackendKind, ControlKey, InjectDone, InjectHandle};
 use kibo_platform::input_source::InputSource;
 use kibo_platform::probe::Capabilities;
 use kibo_platform::tray::{TrayCommand, spawn as spawn_tray};
@@ -75,7 +76,10 @@ pub struct KeyboardApp {
     pub layout_name: String,
     pub page: Page,
     pub shift_latched: bool,
-    pub injector: Injector,
+    pub injector: InjectHandle,
+    pub injection_rx: Receiver<InjectDone>,
+    pub injection_seq: u64,
+    pub injection_tags: HashMap<u64, rows::InjectionTag>,
     pub input_source: Option<InputSource>,
     pub xid: Option<u32>,
     pub x11_pos: (i32, i32),
@@ -183,7 +187,7 @@ impl KeyboardApp {
 
         // Connect the backend first: on a headless compositor the virtual
         // keyboard creates the seat keyboard that the layout is read from.
-        let injector = Injector::connect(kind)
+        let (injector, injection_rx) = InjectHandle::spawn(kind)
             .with_context(|| format!("cannot start {} key injection", kind.label()))?;
 
         let config = Config::load();
@@ -257,6 +261,9 @@ impl KeyboardApp {
             page: Page::Letters,
             shift_latched: false,
             injector,
+            injection_rx,
+            injection_seq: 0,
+            injection_tags: HashMap::new(),
             input_source,
             xid: None,
             x11_pos: (40, 40),
@@ -367,6 +374,7 @@ impl KeyboardApp {
         window::spawn_tray_poller(&state, application);
         crate::clipboard::spawn_poller(&state);
         translator::spawn_poller(&state);
+        rows::spawn_injection_poller(&state);
         if test_io {
             window::spawn_stdin_poller(&state, application);
         }

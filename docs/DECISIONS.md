@@ -1,6 +1,6 @@
 # Design Decisions
 
-This file records the design decisions behind Kibo. Records use identifiers `ADR-0001` to `ADR-0010`; earlier milestones tracked them as separate files and they are consolidated here.
+This file records the design decisions behind Kibo. Records use identifiers `ADR-0001` to `ADR-0014`; earlier milestones tracked them as separate files and they are consolidated here.
 
 | ID | Decision | Status |
 |---|---|---|
@@ -14,6 +14,10 @@ This file records the design decisions behind Kibo. Records use identifiers `ADR
 | ADR-0008 | In-window translation panel; free online services only | Accepted (source picker added in 0.2.0) |
 | ADR-0009 | Writing aid: local word-completion suggestions | Accepted |
 | ADR-0010 | Personal dictionary storage, CLI and suggestion merging | Accepted |
+| ADR-0011 | Background injection worker, direct XTest layout typing and Shift in the panel | Accepted |
+| ADR-0012 | Lenient per-field config loading | Accepted |
+| ADR-0013 | Suggestion order, Arabic hamza folding and replacement acceptance | Accepted (supersedes parts of ADR-0009) |
+| ADR-0014 | Skip clipboard offers marked as passwords | Accepted |
 
 ## ADR-0001 — Key injection paths and backend selection
 
@@ -148,3 +152,49 @@ This file records the design decisions behind Kibo. Records use identifiers `ADR
 - The app re-reads the dictionary on each suggestion refresh so CLI changes apply without restarting the app.
 
 **Consequences.** Personal words work offline and are easy to back up or script. The file is not encrypted, Latin casing is normalized to lowercase, Arabic diacritics are dropped, words with digits or punctuation are rejected so every stored word stays reachable by the suggestion matcher, and adding words needs the CLI or a text editor.
+
+## ADR-0011 — Background injection worker, direct XTest layout typing and Shift in the panel
+
+**Context.** Long text blocked the GTK main loop: the injection call ran inside the click handler, so a 199-character clipboard entry took about 25 seconds and a 2000-character paste several minutes, during which the window froze. The X11 backend commented that layout characters are typed directly, but the code remapped a spare key code for every character. Separately, Shift clicks were sent to the translation panel like text, so Shift did not work while the panel was open.
+
+**Decision.**
+- Run all injection on one worker thread (`InjectHandle::spawn`) that connects and owns the backend. The GTK side queues `InjectAction` values (`TypeText`, `TapControl`, `Replace { backspaces, text }`) with an id and receives one `InjectDone` per action in order through a 5 ms main-loop poller. Suggestion completions and the word tracker update at click time; errors still roll back the tracked word and set the status message.
+- `Injector::type_block` normalizes CRLF/CR line endings, turns tabs into spaces and sends Enter between lines; control characters are never sent as text.
+- On X11, enable the XKB extension on the XTest connection, read the active group and group count (`XkbGetState`, `XkbGetControls`) and the key symbol map (`XkbGetMap`). For each key, the level 0 and level 1 keysyms of the active group are taken from its `width`-wide group section and converted to the Unicode code points they produce with xkbcommon (Arabic layouts use legacy `0x05d0..` keysyms, not Unicode values). Characters found in the map are queued as XTest key events, with Shift_L around level-1 characters, and synced once per run. Only characters outside the layout fall back to the spare-key-code Unicode remap (10 ms around each change, mapping always restored). When XKB is unavailable, the single-group core keyboard mapping is used. The Wayland text delay is 1 ms.
+- The key rows handle a Shift click before the translator: they toggle the latch, log it and rebuild the rows. The panel ignores Shift as text and consumes the latch on its next non-Shift key, then requests a rebuild.
+
+**Consequences.** Long clipboard entries and translation results no longer block the window; clicks made during typing wait in the queue behind the current action. X11 typing corrects characters pressed after a layout switch and avoids one keymap change per character. Keysyms that produce no single character (dead keys, modifiers, ligatures) are not in the map and use the remap fallback; if the X server lacks XKB, the mapping is read as a single group. The panel supports shifted characters (uppercase Latin, harakat and other shifted keys).
+
+## ADR-0012 — Lenient per-field config loading
+
+**Context.** `Config::from_json` rejected the whole file when one value was invalid. A typo such as `"target": "arabic"` made the app load defaults (provider MyMemory, no LibreTranslate URL), and the next save wrote those defaults over the user's working settings.
+
+**Decision.**
+- Parse the file as a JSON value and read each keyboard and translation field separately from the object. A missing or invalid value keeps the default for that field; valid fields (provider, LibreTranslate URL, consent, margins, suggestions, layout override) are kept.
+- Unknown fields are still ignored on load. Malformed JSON or a non-object root remains an error; `Config::load` reports it and uses defaults without overwriting the file.
+- `Config::save_to` still validates the configuration and still refuses to overwrite an existing file that is not a valid JSON object.
+
+**Consequences.** One bad value no longer wipes unrelated settings. An invalid field is replaced by its default without a separate warning line, and the corrected value is written on the next save.
+
+## ADR-0013 — Suggestion order, Arabic hamza folding and replacement acceptance
+
+**Context.** Suggestions were sorted longest first, so with three slots `th` showed `that`, `them`, `then` and never `the`. Arabic matching compared letters exactly after removing harakat, so typing `ان` (without hamza) did not suggest `أنا`.
+
+**Decision.**
+- Sort suggestions shortest first, then alphabetically; built-in and personal words share the same order. This supersedes the longest-first rule and the exact Arabic matching rule of ADR-0009.
+- Normalize Arabic for matching only: drop harakat and tatweel and fold `أ إ آ ٱ` to `ا`, `ؤ` to `و` and `ئ` to `ي`; return the original spelling for display and insertion. Personal words are matched with the same normalization.
+- Add `requires_replacement(typed, suggestion)`: true when the typed Arabic prefix equals the suggestion's prefix only after folding and the spelling differs (for example `ان` + `أنا`). Accepting such a suggestion erases the typed prefix with Backspaces and types the full suggestion (`InjectAction::Replace`), then `WordTracker::replace_with` stores the suggestion. Other completions still append only the case-aware suffix.
+
+**Consequences.** Short, common words rank first (`the` for `th`; `help`, `hello`, `helpful` for `hel`; `أنا` first for `ان`). Accepting a hamza-variant suggestion replaces the typed prefix and logs the full suggestion as `chars`. The completion is not available when the typed prefix already equals the suggestion.
+
+## ADR-0014 — Skip clipboard offers marked as passwords
+
+**Context.** KDE password managers mark copied secrets with the `x-kde-passwordManagerHint` MIME type/target so clipboard managers do not store them. Kibo's clipboard history ignored the marker and could show a copied password on a button.
+
+**Decision.**
+- Add the shared constant `PASSWORD_HINT = "x-kde-passwordManagerHint"` and `has_password_hint`, which matches case-insensitively.
+- Wayland (`wlr-data-control`): skip an offer when its MIME type list contains the hint.
+- X11 (XFixes): request `TARGETS` before reading text (700 ms timeout) and skip the selection when the interned hint atom is listed; selection events that arrive during the query are kept and handled afterwards.
+- The skipped selection is not read, stored, logged or shown.
+
+**Consequences.** KDE-style password copies never reach the history. Password managers that do not set this hint, and applications that mark fields without using it, are not detected. X11 copies take one extra `TARGETS` round trip; when the owner does not answer `TARGETS`, the watcher proceeds with the text request.

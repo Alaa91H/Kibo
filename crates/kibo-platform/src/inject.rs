@@ -1,8 +1,10 @@
 //! Key injection backend abstraction (ADR-0001).
 
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result, bail};
 
 use crate::vkbd::Vkbd;
 use crate::xtest::Xtest;
@@ -101,8 +103,8 @@ impl Injector {
     /// Type text into the focused application.
     pub fn type_text(&mut self, text: &str) -> Result<()> {
         match &mut self.inner {
-            Inner::Wayland(vkbd) => vkbd.type_text(text, Duration::from_millis(8)),
-            Inner::X11(xtest) => xtest.type_text(text, Duration::from_millis(60)),
+            Inner::Wayland(vkbd) => vkbd.type_text(text, Duration::from_millis(1)),
+            Inner::X11(xtest) => xtest.type_text(text, Duration::from_millis(10)),
         }
     }
 
@@ -111,8 +113,108 @@ impl Injector {
     pub fn tap_control(&mut self, key: ControlKey) -> Result<()> {
         match &mut self.inner {
             Inner::Wayland(vkbd) => vkbd.tap_layout_key(key.evdev(), Duration::from_millis(8)),
-            Inner::X11(xtest) => xtest.tap_evdev(key.evdev(), Duration::from_millis(40)),
+            Inner::X11(xtest) => xtest.tap_evdev(key.evdev(), Duration::from_millis(8)),
         }
+    }
+
+    /// Type a block of text: normalize line endings, turn tabs into spaces and
+    /// send Enter between lines (control characters are never sent as text).
+    pub fn type_block(&mut self, text: &str) -> Result<()> {
+        let normalized = text
+            .replace("\r\n", "\n")
+            .replace('\r', "\n")
+            .replace('\t', " ");
+        let mut lines = normalized.split('\n');
+        if let Some(first) = lines.next() {
+            self.type_text(first)?;
+        }
+        for line in lines {
+            self.tap_control(ControlKey::Enter)?;
+            self.type_text(line)?;
+        }
+        Ok(())
+    }
+}
+
+/// One action queued on the injection worker thread.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InjectAction {
+    /// Type text; line breaks become Enter and tabs become spaces.
+    TypeText(String),
+    /// Send one control key event.
+    TapControl(ControlKey),
+    /// Replace the last `backspaces` characters with `text` (used when a
+    /// suggestion differs from the typed prefix in Arabic hamza forms).
+    Replace { backspaces: usize, text: String },
+}
+
+/// Result of one queued injection action, in the same order as queued.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InjectDone {
+    pub id: u64,
+    pub result: std::result::Result<(), String>,
+}
+
+/// Handle to the key-injection worker thread.
+///
+/// The backend connection lives on its own thread, so typing long text (a long
+/// clipboard entry or a translation result) never blocks the GTK main loop.
+pub struct InjectHandle {
+    tx: Sender<(u64, InjectAction)>,
+}
+
+impl InjectHandle {
+    /// Connect the requested backend and start its worker thread. The returned
+    /// receiver gets one [`InjectDone`] for every queued action, in order.
+    pub fn spawn(kind: BackendKind) -> Result<(Self, Receiver<InjectDone>)> {
+        let (job_tx, job_rx) = mpsc::channel::<(u64, InjectAction)>();
+        let (done_tx, done_rx) = mpsc::channel::<InjectDone>();
+        let (ready_tx, ready_rx) = mpsc::channel::<std::result::Result<(), String>>();
+        thread::Builder::new()
+            .name("kibo-inject".into())
+            .spawn(move || {
+                let mut injector = match Injector::connect(kind) {
+                    Ok(injector) => {
+                        let _ = ready_tx.send(Ok(()));
+                        injector
+                    }
+                    Err(err) => {
+                        let _ = ready_tx.send(Err(format!("{err:#}")));
+                        return;
+                    }
+                };
+                while let Ok((id, action)) = job_rx.recv() {
+                    let result = match action {
+                        InjectAction::TypeText(text) => injector.type_block(&text),
+                        InjectAction::TapControl(key) => injector.tap_control(key),
+                        InjectAction::Replace { backspaces, text } => (|| {
+                            for _ in 0..backspaces {
+                                injector.tap_control(ControlKey::Backspace)?;
+                            }
+                            injector.type_block(&text)
+                        })(),
+                    }
+                    .map_err(|err| format!("{err:#}"));
+                    if done_tx.send(InjectDone { id, result }).is_err() {
+                        break;
+                    }
+                }
+            })
+            .context("cannot start the key injection thread")?;
+        match ready_rx
+            .recv()
+            .context("key injection thread stopped before it was ready")?
+        {
+            Ok(()) => Ok((Self { tx: job_tx }, done_rx)),
+            Err(message) => bail!("{message}"),
+        }
+    }
+
+    /// Queue one action. Returns an error string when the worker has stopped.
+    pub fn send(&self, id: u64, action: InjectAction) -> std::result::Result<(), String> {
+        self.tx
+            .send((id, action))
+            .map_err(|_| "key injection thread is not running".to_string())
     }
 }
 

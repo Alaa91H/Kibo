@@ -34,6 +34,20 @@ class FieldApp(Gtk.Application):
         self.focus_events = 0
         self.activations = 0
         self.entry_focus_out = 0
+        self.dump_pending = False
+
+    def schedule_dump(self) -> None:
+        # Coalesce bursts of "changed" signals (fast typing) into one dump so
+        # the harness file writes do not throttle the application being tested.
+        if self.dump_pending:
+            return
+        self.dump_pending = True
+        GLib.idle_add(self.idle_dump)
+
+    def idle_dump(self) -> bool:
+        self.dump_pending = False
+        self.dump()
+        return False
 
     def dump(self) -> None:
         if self.entry is None:
@@ -45,6 +59,7 @@ class FieldApp(Gtk.Application):
                 "app": "gtk4",
                 "title": self.title,
                 "text": text,
+                "cursor": self.entry.get_position(),
                 "codepoints": [f"U+{ord(c):04X}" for c in text],
                 "active": bool(self.active),
                 "focus_cycles": self.focus_events,
@@ -61,7 +76,7 @@ class FieldApp(Gtk.Application):
         self.entry = Gtk.Entry()
         self.entry.set_text(self.initial)
         self.entry.set_hexpand(True)
-        self.entry.connect("changed", lambda *_: self.dump())
+        self.entry.connect("changed", lambda *_: self.schedule_dump())
         self.entry.connect("activate", self.on_activate)
         focus_ctrl = Gtk.EventControllerFocus()
         focus_ctrl.connect("leave", self.on_entry_leave)
