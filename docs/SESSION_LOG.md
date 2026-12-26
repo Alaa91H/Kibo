@@ -1,0 +1,61 @@
+# Session Log
+
+Short record of completed development sessions. Dates use the project time zone (UTC+3).
+
+## 2026-12-26
+
+### Phase 0 — feasibility spikes
+
+- Set up WSL2 Ubuntu 24.04 toolchain (Rust stable, Sway 1.9 headless, Xvfb + Openbox, `gtk4-layer-shell` 1.3.0 built from source).
+- Built spike crates for injection (`kibo-inject`), overlay window (`kibo-overlay`), capability probe (`kibo-probe`), tray icon (`kibo-sni`), clipboard (`kibo-clip`), input source (`kibo-inputsrc`) and accessibility check (`kibo-atspi`).
+- Verified on Sway headless and Xvfb + Openbox: `zwp_virtual_keyboard_v1` and XTest injection (20/20 keystrokes, focus kept), Unicode outside the active layout, Arabic lam-alef decomposition, harakat with Shift, overlay placement and drag, tray registration with a mock watcher, clipboard watchers, layout read/switch.
+- Recorded Go for wlroots Wayland and X11 backends; GNOME/KDE portal path left as `partial`.
+
+### M1 — product core
+
+- Created the Cargo workspace: `kibo-core`, `kibo-platform`, `kibo-app`; added GPL-3.0-or-later license and tooling (`justfile`, CI, check scripts).
+- Implemented keysym-to-text resolution, XKB layout rows, config load/validation, Wayland and X11 injection backends, capability probe and `doctor`, input-source adapters, tray icon, GTK4 keyboard window with Shift, Backspace, Enter, language button, drag handle and hide/show/quit actions.
+- Added the bilingual (Arabic/English) interface and `--test-io` harness mode.
+- Verified with headless Sway and X11 end-to-end suites.
+
+### M2a — pages, emoji and clipboard
+
+- Added static pages in `kibo-core`: `123` numbers/symbols and 32 emoji, plus clipboard history helpers.
+- Added focus-free clipboard watchers for `wlr-data-control` and XFixes, with a shared backend rule, 2000-character limit, X11 `INCR` refusal and multi-line typing (Enter between lines, tab as space).
+- Added toolbar page buttons and page-specific row building; fixed the minimum window width across pages.
+- Extended both end-to-end suites with page, emoji and clipboard checks.
+
+### M2b — control keys
+
+- Added `ControlKey` with Tab, Left, Right and Delete codes and a fixed `us` keymap for control events.
+- Added a fourth row on the letters page; unified Backspace/Enter into the same control path.
+- Added focus-out tracking to the GTK field harness and covered Left/Delete, Right and Tab in the Sway and X11 suites.
+
+### M2c — translation engine and CLI
+
+- Added core translation helpers: 16 languages, local Arabic/Latin detection, input and output cleaning, chunk splitting, provider trait and direction swap helper.
+- Added LibreTranslate and MyMemory providers over a `ureq` + rustls transport with network consent, endpoint validation, 8-second timeout, 256 KiB reply cap and redirect refusal.
+- Implemented `kibo translate` with stdin support and JSON output; added the CLI end-to-end suite against a local mock server (28 checks).
+
+### M2d — translation panel (online services only)
+
+- Adopted the online-only decision: no local translation engine, no model downloads; default provider MyMemory with explicit consent.
+- Added the in-window panel: toolbar button, editable buffer, Translate/Close buttons, background worker thread, insertion of cleaned results, cancellation on edits and panel close.
+- Added target-language picker page (16 languages), persisted target in config, direction swap with source detection, and request cancellation on swap or target change.
+- Hardened config saving: atomic replacement, unknown top-level fields preserved, corrupt file never overwritten.
+- Extended both end-to-end suites with translation panel checks against the mock server.
+
+### M3a — word suggestions
+
+- Added local word lists (305 English, 279 Arabic) and pure suggestion matching in `kibo-core`; added `WordTracker` with raw text tracking so Backspace over Arabic diacritics removes only the mark.
+- Added the fixed three-slot suggestion bar with accept-by-injection, logging and the `keyboard.suggestions` toggle.
+- Follow-up fixes: layout switch and page changes end the tracked word; case-aware completion suffix (`completion_suffix`) so `Hel` → `Hello` and `HEL` → `HELLO`; `accept_suggestion` updates word and raw text together; shared script-range helpers with the translation module.
+- Extended the Sway suite with a capitalized prefix case and a `suggestions=false` phase; extended the X11 suite with Arabic suggestions and layout-switch invalidation.
+
+### Hardening and release preparation
+
+- Fixed cancellation edge cases in the translation panel, config write guards, clipboard error handling, window width, and X11 focus/hide behaviour found during end-to-end testing.
+- Consolidated repository documentation and removed development-only documents and logs; test logs now go to the ignored `target/test-logs/` directory.
+- Replaced CI with a single workflow for checks and tag-driven releases; set the workspace version placeholder to `0.0.0` so release versions come only from git tags.
+- Rewrote commit history under a single author identity and merged everything onto `main`; created the public repository and pushed `main` with tag `v0.1.0`.
+- Final verification before release: `scripts/check-product.sh` passed (fmt, Clippy, 81 unit tests, build); Sway suite PASS=121 FAIL=0; X11 suite PASS=90 FAIL=0; translation CLI PASS=28 FAIL=0.

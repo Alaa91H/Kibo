@@ -1,0 +1,94 @@
+# Project Status
+
+Last updated: 2026-12-26. Release: **0.1.0** (tag `v0.1.0`).
+
+## Milestones
+
+| Milestone | Scope | Status |
+|---|---|---|
+| Phase 0 | Feasibility spikes: injection, overlay window, capability probe, tray, clipboard, input source, AT-SPI | Complete |
+| M1 | Product core: GTK4 keyboard window, Wayland and X11 backends, focus handling, layout switching, CLI, `doctor`, tray icon, config | Complete |
+| M2a | Numbers/symbols page, emoji picker, clipboard history | Complete |
+| M2b | Control keys: Tab, Left, Right, Delete | Complete |
+| M2c | Translation engine and `kibo translate` CLI (server providers only) | Complete |
+| M2d | In-window translation panel; free online services only, no local engine | Complete |
+| M3a | Writing aid: local word-completion suggestions (English + Arabic) | Complete |
+| M3b–M3d | Autocorrect, grammar checking, personal dictionary, profanity filter | Not started |
+| Voice | Voice input | Not started |
+
+## Verification summary
+
+All results are from WSL2 Ubuntu 24.04 on a Windows host (Sway 1.9 headless, wlroots 0.17.1, GTK 4.14.5, gtk4-layer-shell 1.3.0, Xvfb 21.1.12 + Openbox 3.6.1). No test has run yet on a physical Linux desktop session.
+
+| Suite | Command | Result | Evidence |
+|---|---|---|---|
+| Formatting, Clippy, unit tests, debug build | `scripts/check-product.sh` | Pass; 81 unit tests (kibo-core 43, kibo-platform 32, kibo-app 6) | `target/test-logs/` after a local run; CI log on GitHub |
+| Sway end-to-end | `scripts/test-m1-sway.sh` | PASS=121 FAIL=0 | `target/test-logs/sway/m1-sway.log` |
+| X11 end-to-end | `scripts/test-m1-x11.sh` | PASS=90 FAIL=0, no process aborts | `target/test-logs/x11/m1-x11.log` |
+| Translation CLI | `scripts/test-translate.sh` | PASS=28 FAIL=0, against a local mock server | `target/test-logs/translate/translate.log` |
+| Phase 0 spikes | `scripts/check-spikes.sh` | Pass (fmt, Clippy, unit tests for all spike crates) | local run |
+
+CI (`.github/workflows/ci.yml`) runs formatting, Clippy with warnings denied, the unit tests and a release build on every push to `main` and every pull request. The end-to-end suites are not part of CI because they need headless Sway/Xvfb and helper tools; they are run locally in WSL2.
+
+## Feature status
+
+Legend: **Verified (simulated)** — tested end to end in WSL2 with a headless compositor or X server; **Unit-tested** — covered by unit tests only; **Not implemented**.
+
+| Area | Feature | State | Verification |
+|---|---|---|---|
+| Keyboard | Rows from active XKB layout, Shift latch, Backspace, Enter, space | Working | Verified (simulated) |
+| Keyboard | Arabic layout rows, lam-alef codepoint decomposition, harakat with Shift | Working | Verified (simulated) |
+| Keyboard | Language button switches system layout (Sway IPC, X11 XKB groups) | Working | Verified (simulated) |
+| Keyboard | Drag handle, hide/show/toggle/quit over D-Bus, position kept | Working | Verified (simulated) |
+| Keyboard | Up/Down, Home/End, PageUp/PageDown, key repeat | Not implemented | — |
+| Window | Wayland layer-shell (`top`, `keyboard_mode=none`), no focus steal | Working | Verified (simulated) |
+| Window | X11 hints (`input=False`, above, utility, no decorations), first-map focus restore | Working | Verified (simulated) |
+| Injection | Wayland `zwp_virtual_keyboard_v1` with persistent connection and text keymap | Working | Verified (simulated) |
+| Injection | X11 XTest with spare keycode remapping for Unicode text | Working | Verified (simulated) |
+| Injection | Control keys Tab, Left, Right, Delete, Backspace, Enter | Working | Verified (simulated) |
+| Pages | `123` numbers and symbols, 32 emoji picker | Working | Verified (simulated) |
+| Clipboard | History of last 8 text items, watched without focus, multi-line typing, 2000-character limit, X11 `INCR` refusal | Working | Verified (simulated) |
+| Translation | `kibo translate` CLI: MyMemory and custom LibreTranslate server | Working | Verified (simulated, mock server) |
+| Translation | In-window panel: buffer, target picker (16 languages), swap, cancellation on edit/swap/target change, late-reply discard | Working | Verified (simulated, mock server) |
+| Translation | Consent gate, URL validation, 8 s timeout, 256 KiB reply cap, no redirects, response cleaning | Working | Unit-tested and CLI-tested |
+| Translation | Manual source picker, language search/favorites, preview/undo, window identity check, 429 backoff, cache, worker cancellation on close, additional providers | Not implemented | — |
+| Writing aid | Word-completion bar: 305 English + 279 Arabic words, prefix ≥ 2, max 3 suggestions, case-aware suffix, `keyboard.suggestions` toggle | Working | Verified (simulated) |
+| Writing aid | Autocorrect, grammar/spell checking, personal dictionary, profanity filter | Not implemented | — |
+| Voice input | Voice dictation | Not implemented | — |
+| Tray | StatusNotifierItem icon (22×22 ARGB) | Working | Verified (simulated, mock watcher) |
+| CLI | `show`, `hide`, `toggle`, `quit`, `doctor [--json]`, `translate`, `--test-io` harness | Working | Verified (simulated) |
+| Config | Load, validate, defaults, atomic save, unknown top-level fields kept, corrupt file not overwritten | Working | Unit-tested and end-to-end |
+| UI | Arabic and English interface strings | Working | Verified (simulated) |
+
+## Verified environments
+
+| Environment | Components | Classification |
+|---|---|---|
+| Sway headless | WSL2 Ubuntu 24.04, Sway 1.9, wlroots 0.17.1, GTK 4.14.5, xkbcommon 1.6.0, gtk4-layer-shell 1.3.0 built from source | Verified (simulated) |
+| X11 | Xvfb 21.1.12 + Openbox 3.6.1, GTK 4.14.5, xdotool, xclip | Verified (simulated) |
+| D-Bus | Private session with a mock `StatusNotifierWatcher` | Verified (simulated) |
+
+## Not verified yet
+
+- GNOME Wayland and KDE Wayland sessions (portal/libei injection is not implemented).
+- Hyprland (input-source adapter not implemented; wlroots virtual-keyboard path is expected to work but untested).
+- Physical Sway/KDE/GNOME desktops with real keyboards, real tray hosts and real touch screens.
+- Qt and Chromium applications on Wayland.
+- Real internet requests to MyMemory or a public LibreTranslate server (tests use a local mock server).
+- Wayland before Kibo starts: clipboard items copied earlier are not visible; `ext-data-control` is not implemented.
+
+## Known limitations
+
+- **Translation**: only 16 languages, local script detection distinguishes Arabic from Latin only, no translation history, panel ignores late replies but does not kill the worker thread, no protection for sensitive fields, no rate-limit backoff.
+- **Word suggestions**: completions only from small built-in lists (not Hunspell); tracked word comes from Kibo key presses only, so text pasted or translated ends the word; injection-failure logging path and extending an accepted word have no end-to-end test (the failure path cannot be disabled easily in the harness).
+- **Control keys**: Up/Down and key repeat are missing; the control row appears on the letters page only.
+- **Clipboard**: history is in memory only (lost on exit); text longer than 2000 characters and X11 `INCR` transfers are refused; no direct paste, images or files.
+- **Window**: X11 depends on window manager support for `WM_HINTS.input` and `_NET_WM_STATE_ABOVE`; the first X11 map takes focus once and Kibo restores the previous window; window height follows rows on Wayland bottom anchoring.
+- **Sway**: in a headless session without a physical keyboard, layout switching after the first text injection is not possible; the X11 suite covers layout switching after typing.
+- **Tray**: tested with a mock watcher only; a missing host reports `tray=unavailable` without disabling the keyboard.
+- **Packaging**: no `.desktop` file, icons, `.deb`, AppImage or Flatpak yet. `cargo-deny` is not configured.
+- **CI**: unit tests and builds only; the Sway/X11/translation suites are local.
+
+## Next steps
+
+See [ROADMAP.md](ROADMAP.md) for planned work and [DECISIONS.md](DECISIONS.md) for the decisions behind the current scope.

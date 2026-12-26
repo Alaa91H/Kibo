@@ -1,89 +1,132 @@
 # Kibo
 
-لوحة مفاتيح افتراضية ذكية ومترجم لسطح مكتب Linux، مكتوبة بـ Rust.
-المواصفات المتاحة في `PROMPT.md` (تنتهي عند VO-08؛ الأقسام 8–15 غير موجودة).
+Kibo is a virtual keyboard and translator for Linux desktops, written in Rust with GTK4.
+It types into the focused application without taking keyboard focus away, follows the active system layout (including Arabic), and runs on Wayland (wlroots) and X11.
 
-**الحالة الحالية: المرحلة 1 — نواة المنتج (M1) + المرحلة 2أ — الصفحات والإيموجي وسجل الحافظة + المرحلة 2ب — مفاتيح التحكم (Tab/Delete/الأسهم الأفقية) + المرحلة 2ج — محرك الترجمة و`kibo translate` + المرحلة 2د — لوحة الترجمة داخل النافذة (خدمات مجانية عبر الإنترنت فقط، بلا محرك محلي) + المرحلة 3أ — شريط اقتراحات الكلمات المحلي (مساعد الكتابة).**
-توجد لوحة مفاتيح عاملة بحقن نص عربي/إنجليزي وتبديل لغة النظام على Sway (Wayland wlroots) وX11، مع صينية وأوامر CLI و`doctor`، بالإضافة إلى صفحة أرقام/رموز (`123`)، ومنتقي إيموجي مدمج (`😀`)، وسجل حافظة يُراقَب بلا تركيز (`📋`)، وصف تحكم في صفحة الحروف (`⇥` `←` `→` `⌦`)، ولوحة ترجمة داخل النافذة (`🌐`)، وشريط اقتراحات إكمال الكلمات (إنجليزي وعربي) من قائمة كلمات محلية مدمجة.
-الترجمة تعتمد على **خدمات مجانية عبر الإنترنت فقط** (لا محرك محلي بقرار المستخدم). الميزات الأخرى (التصحيح التلقائي والنحو والقاموس الشخصي، الإدخال الصوتي، الأسهم العلوية/السفلية، الإعدادات) **غير منفَّذة بعد** — انظر `PROGRESS.md` و`docs/adr/ADR-0004-product-architecture-m1.md` و`docs/adr/ADR-0005-m2-pages-emoji-clipboard.md` و`docs/adr/ADR-0006-m2-control-keys.md` و`docs/adr/ADR-0007-m2-translation-cli.md` و`docs/adr/ADR-0008-m2-translation-panel-online-only.md` و`docs/adr/ADR-0009-m3-word-suggestions.md`.
+[![CI](https://github.com/Alaa91H/Kibo/actions/workflows/ci.yml/badge.svg)](https://github.com/Alaa91H/Kibo/actions/workflows/ci.yml)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
-## البنية
+## Status
 
-| المسار | المحتوى |
+Current release: **0.1.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) for the full status snapshot and known limitations.
+
+| Milestone | Scope | Status |
+|---|---|---|
+| Phase 0 | Feasibility spikes for injection, overlay windows, tray, clipboard, input source | Complete |
+| M1 | Product core: GTK4 keyboard, Wayland/X11 backends, layout switch, CLI, `doctor`, tray | Complete |
+| M2a | Numbers/symbols page, emoji picker, clipboard history | Complete |
+| M2b | Control keys: Tab, Left, Right, Delete | Complete |
+| M2c | Translation engine and `kibo translate` CLI | Complete |
+| M2d | In-window translation panel (free online services only) | Complete |
+| M3a | Writing aid: local word-completion suggestions (English + Arabic) | Complete |
+| M2/M3 remaining work, voice input | Settings, autocorrect/grammar, Up/Down keys, voice input, more desktops | Planned |
+
+## Features
+
+- **Virtual keyboard window** — GTK4 window built from the active XKB layout, with a Shift latch, Backspace/Enter, a drag handle, and `show` / `hide` / `toggle` / `quit` commands over D-Bus (single instance).
+- **No focus stealing** — Wayland layer-shell (`keyboard_mode=none`) on wlroots; on X11, `WM_HINTS.input=False`, no `WM_TAKE_FOCUS`, utility/above hints, and the previously focused window is restored after the first map.
+- **Text injection** — `zwp_virtual_keyboard_v1` on Wayland, XTest on X11. Arabic presentation forms (lam-alef) are decomposed to logical characters, and harakat are sent with Shift.
+- **Layout switching** — Sway IPC and X11 XKB groups; the language button switches the system layout, and rows rebuild for the new layout.
+- **Pages** — `123` numbers and symbols, an emoji picker (32 emoji), and clipboard history (last 8 text entries, in memory only).
+- **Control keys** — Tab, Left, Right and Delete on a fourth row of the letters page.
+- **Translation (online only)** — MyMemory (default) or a LibreTranslate server URL you configure. Network use requires explicit consent. No local translation engine and no model downloads.
+- **Translation panel** — toolbar button opens an in-window panel with editable text, target-language picker, direction swap, Translate and Close buttons. The result is typed into the focused application.
+- **Word suggestions** — a fixed three-slot bar above the keys shows up to three completions for the word typed on Kibo, from built-in English (305 words) and Arabic (279 words) lists. Accepting a suggestion types only the missing letters.
+- **CLI** — `kibo doctor [--json]` reports platform capabilities as `supported`, `partial` or `unsupported` with a reason for each feature.
+- **Bilingual UI** — Arabic and English interface strings.
+
+## Architecture
+
+| Path | Contents |
 |---|---|
-| `crates/kibo-core` | منطق نقي: `keys` (keysym → نص + تفكيك ربطات العربية)، `layout` (صفوف XKB)، `config` (JSON)، `suggest` (اقتراحات الكلمات المحلية) |
-| `crates/kibo-platform` | تكامل لينكس: حقن (`zwp_virtual_keyboard_v1` / XTest)، فحص القدرات، محوّلات مصدر الإدخال (Sway IPC / X11 XKB)، الصينية (ksni) |
-| `crates/kibo-app` | التنفيذي `kibo`: نافذة GTK4 + layer-shell/X11 hints، صفحات (حروف/123/إيموجي/حافظة/لغات)، Shift، زر اللغة، لوحة الترجمة، شريط الاقتراحات، سحب، i18n ar/en |
-| `spikes/` | نماذج المرحلة 0 (إثبات الجدوى) وأدلتها |
-| `docs/` | `platform-support.md`، ADR-0001..0009، `verification/` (سجلات التشغيل) |
+| `crates/kibo-core` | Pure logic: keysyms, XKB layout, config, pages, clipboard history, translation helpers, word suggestions |
+| `crates/kibo-platform` | Linux integration: injection (Wayland vkbd, X11 XTest), capability probe and doctor, input source adapters, clipboard watchers, network translation providers, tray |
+| `crates/kibo-app` | The `kibo` binary: GTK4 window, pages, Shift, language button, translation panel, suggestion bar, drag, i18n |
+| `spikes/` | Phase 0 feasibility prototypes and test harnesses (not part of the product workspace) |
+| `docs/` | Project status, architecture, roadmap, decisions, session log |
+| `scripts/` | Environment setup, checks and integration test suites |
 
-## البناء والتشغيل (Linux / WSL2 Ubuntu 24.04)
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for details.
+
+## Build and run
+
+Requirements: Linux with Rust stable, GTK 4.14+, `libxkbcommon`, Wayland and X11 development libraries, and `gtk4-layer-shell` 1.3.0. Ubuntu 24.04 does not package `libgtk4-layer-shell-dev`, so the helper script builds it from source. On Windows, use WSL2 with Ubuntu 24.04.
 
 ```bash
-# تهيئة البيئة مرة واحدة (بصلاحيات root)
+# One-time environment setup (root required, WSL2 Ubuntu 24.04)
 sudo bash scripts/wsl-provision.sh
 sudo bash scripts/wsl-install-layer-shell.sh
 
-# الفحص الكامل: تنسيق + clippy بلا تحذيرات + اختبارات (spikes + منتج)
-just check
+# Full check: formatting, Clippy with warnings denied, unit tests, debug build
+bash scripts/check-product.sh
 
-# بناء المنتج وتشغيله
+# Build and run
 cargo build -p kibo-app
-./target/debug/kibo            # أو: cargo run -p kibo-app
+./target/debug/kibo
 ```
 
-### أوامر `kibo`
+### Commands
 
-| الأمر | الوظيفة |
+| Command | Purpose |
 |---|---|
-| `kibo` / `kibo show` | إظهار لوحة المفاتيح (المثيل الوحيد يُنشأ عند أول نداء) |
-| `kibo hide` / `kibo toggle` / `kibo quit` | إخفاء / تبديل / إنهاء المثيل العامل عبر D-Bus |
-| `kibo doctor [--json]` | فحص القدرات: كل ميزة `supported` / `partial` / `unsupported` مع السبب؛ `clipboard watch` و`emoji panel` صادقان حسب البيئة، والترجمة `partial` (خدمات إنترنت مجانية فقط بلا محرك محلي)، ومساعد الكتابة `partial` (اقتراحات كلمات محلية فقط بلا تصحيح/نحو)، والإدخال الصوتي غير المنفَّذ يُعلن `unsupported` بصراحة |
-| `kibo translate ...` | ترجمة نص عبر مزوّد خادم (LibreTranslate ذاتي الاستضافة أو MyMemory)؛ انظر «الترجمة (M2ج)» أدناه |
-| `kibo --test-io` | وضع الاختبارات: يطبع هندسة المفاتيح ويقرأ أوامر من stdin |
+| `kibo` / `kibo show` | Show the keyboard (starts the single instance if needed) |
+| `kibo hide` / `kibo toggle` / `kibo quit` | Hide, toggle or quit the running instance over D-Bus |
+| `kibo doctor [--json]` | Report platform capabilities and feature status with reasons |
+| `kibo translate ...` | Translate text through the configured online provider |
+| `kibo --version` | Print the version (release builds take it from the git tag) |
 
-### الصفحات (M2أ)
+### Pages
 
-شريط الأدوات فيه أزرار إضافية: `123`/`abc` (صفحة الأرقام والرموز)، `😀` (32 إيموجي في 4 صفوف)، `📋` (سجل الحافظة). النقر على زر مفتوح مرة أخرى يعيد إلى صفحة الحروف.
+The toolbar has buttons for `123` (numbers and symbols), `😀` (32 emoji) and `📋` (clipboard history); pressing an open page button returns to the letters page.
 
-- **الحافظة**: تُراقَب بلا تركيز عبر `wlr-data-control` على Wayland أو XFixes على X11؛ يُحفظ آخر 8 نصوص (الأحدث أولًا، بلا تكرار). النص > 2000 حرف يُرفض برسالة، ونقل X11 الكبير (`INCR`) يُرفض برسالة صريحة. النقر على عنصر يكتب نصه في التطبيق النشط؛ النصوص متعددة الأسطر تُكتب بإرسال Enter بين الأسطر و`tab` يصير مسافة. السجل في الذاكرة فقط؛ لا لصق مباشر ولا صور.
-- **الإيموجي**: قائمة ثابتة مختارة (بلا بحث أو تصنيفات بعد).
-- **123**: أرقام غربية ورموز ASCII مع `⌫` (في الصف الثالث فقط) ومسافة و`⏎`.
-- عرض النافذة ثابت كحد أدنى عبر الصفحات؛ الارتفاع يتبع عدد الصفوف.
+- **Clipboard** — watched without focus through `wlr-data-control` on Wayland or XFixes on X11. The last 8 text entries are kept in memory, newest first, without duplicates. Text longer than 2000 characters is refused with a message; X11 large transfers (`INCR`) are refused with an explicit error. Clicking an entry types its text; multi-line text sends Enter between lines and turns tabs into spaces.
+- **Emoji** — a fixed curated list, without search or categories yet.
+- **123** — Western digits and ASCII symbols with `⌫` on the third row, plus space and `⏎`.
 
-### مفاتيح التحكم (M2ب)
+### Control keys
 
-صف رابع في صفحة الحروف فقط: `⇥` (Tab)، `←` (يسار)، `→` (يمين)، `⌦` (Delete أمامي). تُرسَل أحداث مفتاح حقيقية عبر نفس مسار `⌫`/`⏎` (Wayland vkbd keymap `us`، X11 XTest) فتعمل مع تركيز النافذة في التطبيق. الأسهم العلوية/السفلية وتكرار الضغط **غير منفَّذة بعد**.
+A fourth row on the letters page only: `⇥` (Tab), `←` (Left), `→` (Right), `⌦` (Delete). They are sent as real key events through the same path as `⌫` and `⏎` (Wayland keymap `us`, X11 XTest), so they work while focus stays in the application. Up/Down and key repeat are not implemented yet.
 
-### مساعد الكتابة: اقتراحات الكلمات (M3أ)
+### Word suggestions
 
-شريط بثلاث خانات ثابتة أعلى صفوف المفاتيح (داخل النافذة دائمًا، فارغ عند لا اقتراح حتى لا يتغير الارتفاع) يعرض إكمالات الكلمة التي تكتبها بمفاتيح Kibo، من قائمة كلمات مدمجة محلية (305 إنجليزية + 279 عربية) بلا شبكة ولا سجل ضغطات ولا قراءة لحقل التطبيق. مثال: `hel` → `helpful`، `hello`، `help`؛ `مرح` → `مرحبا`. النقر على اقتراح يكتب الأحرف الناقصة فقط عبر نفس مسار الحقن (بلا حافظة وبلا Enter)، واللاحقة تتبع حالة الأحرف المكتوبة (`Hel` + `hello` → `Hello`، `HEL` + `hello` → `HELLO`). الكلمة تنتهي بالمسافة/الترقيم/مفاتيح التحكم أو تبديل الصفحة أو فتح لوحة الترجمة؛ الحركات العربية تُتجاهل في المطابقة. `keyboard.suggestions=false` يعطّل الشريط. لا تصحيح تلقائي ولا نحو ولا قاموس شخصي بعد.
+A three-slot bar above the keys is always present inside the window (empty slots are insensitive) so the window height never changes. Suggestions come from a small built-in local word list (305 English, 279 Arabic words), with no network access, no keystroke log and no reading of the target application.
 
-### الترجمة (M2ج + M2د)
+- Prefix length is at least 2 characters; up to 3 suggestions are shown, longest first, then alphabetically.
+- Latin text is matched case-insensitively; Arabic is matched exactly after ignoring harakat and tatweel.
+- Example: `hel` → `helpful`, `hello`, `help`; `مرح` → `مرحبا`.
+- Accepting a suggestion types only the missing letters through the normal injection path (no clipboard and no Enter). The suffix follows the typed case: `Hel` + `hello` → `Hello`, `HEL` + `hello` → `HELLO`, mixed case `hEL` gives `hELlo`.
+- The tracked word comes from Kibo key presses only; it ends on space, punctuation, emoji, control keys, page changes, layout changes and opening or closing the translation panel. Backspace over an Arabic diacritic removes only the mark.
+- Set `keyboard.suggestions` to `false` in the configuration to disable the bar.
 
-الترجمة عبر **خدمات مجانية على الإنترنت فقط** (MyMemory افتراضيًا، أو خادم LibreTranslate بعنوان يضبطه المستخدم)، بلا مفتاح API وبلا محرك محلي (قرار المستخدم، انظر ADR-0007 وADR-0008). المزوّد الافتراضي `mymemory` لكنه **لا يرسل شيئًا قبل موافقتك**: أضف `translation.network_consent=true` في الإعدادات (موافقة دائمة) أو مرّر `--allow-network` (للاستدعاء الحالي)؛ بدونها يعرض CLI/اللوحة رسالة الموافقة. `"provider": null` يعطّل الترجمة برسالة واضحة.
+Autocorrect, grammar checking, spell checking and a personal dictionary are not implemented yet.
 
-**لوحة الترجمة في النافذة**: زر `🌐` يفتح لوحة فيها لغة الهدف ونص ومفتاحا «ترجم» و`✕`. أثناء فتح اللوحة تُكتب النقرات في اللوحة لا في التطبيق؛ `⏎` أو «ترجم» يرسل النص للخدمة المضبوطة (في خيط خلفي) ثم يُكتب النص النظيف في التطبيق المركّز بلا ضغط Enter وبلا لمس الحافظة. تحتاج اللوحة `translation.network_consent=true` في الإعدادات، وتعرض رسالة واضحة عند أي خطأ. تعديل النص أثناء طلب جارٍ يلغي الطلب، وإغلاق اللوحة يُهمل أي رد متأخر. زر الهدف (`→ XX`) يفتح صفحة لغات (16 لغة) ويحفظ آخر اختيار في `config.json`؛ زر `⇄` يبدّل اتجاه الترجمة (المصدر من الإعدادات أو من لغة النص المكتوب) ويفرّغ اللوحة، ويفشل برسالة واضحة إن لم يُعرف المصدر. لا يوجد بعد اختيار يدوي للمصدر أو بحث للغات أو معاينة/تراجع.
+### Translation
 
-**سطر الأوامر**:
+Translation uses free online services only: **MyMemory** (default, no API key) or a **LibreTranslate** server URL that you configure. There is no local translation engine and no model download. Network providers never send anything without explicit consent: set `translation.network_consent` to `true` in the configuration (persistent consent), or pass `--allow-network` for one CLI call. Setting `"provider": null` disables translation with a clear message.
+
+**In-window panel** — the `🌐` toolbar button opens a panel with the target language, an editable text buffer, and Translate and Close buttons. While the panel is open, key clicks edit the panel buffer instead of the focused application. `⏎` or Translate sends the text to the configured service on a background thread and types the cleaned result into the focused application without pressing Enter and without touching the clipboard. The panel requires `translation.network_consent=true` and shows a clear message on any error. Editing the text, changing the target or swapping direction cancels an in-flight request; closing the panel discards any late reply. The target button (`→ XX`) opens a 16-language picker page and saves the choice in `config.json`; the swap button (`⇄`) switches the translation direction, clears the buffer and fails with a clear message when the source cannot be determined. A manual source picker, language search, preview and undo are not implemented yet.
+
+**Command line**
 
 ```bash
-# الخدمة المجانية الافتراضية MyMemory (بلا مفتاح؛ تقسيم تلقائي ≤ 450 بايت؛ تحتاج موافقة صريحة)
+# Free default provider MyMemory (no API key; requests split at 450 bytes; consent required)
 kibo translate --allow-network --to ar "Hello world"
-# خادم LibreTranslate بعنوان تحدده (HTTPS للبعيد؛ HTTP مسموح فقط لـ localhost)
+
+# Custom LibreTranslate server (HTTPS for remote hosts; HTTP only for localhost)
 kibo translate --provider libretranslate --url https://translate.example --allow-network --to en "مرحبا بالعالم"
-# النص من stdin، وخرج JSON بالمصدر والهدف والمزوّد
+
+# Text from stdin, JSON output with provider and languages
 printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network --to en --json
 ```
 
-- المصدر `auto` يكتشف العربية مقابل اللاتينية محليًا فقط؛ أي نص آخر يحتاج `--from`.
-- أي مزوّد شبكي يحتاج موافقة صريحة: `--allow-network` للاستدعاء الحالي، أو `translation.network_consent=true` في الإعدادات، وإلا يرفض الأمر قبل إرسال أي طلب.
-- الرد يُعامل كبيانات غير موثوقة: سطر جديد→مسافة، حذف محارف التحكم، دمج الفراغات، حد 5000 حرف، مهلة 8 ثوانٍ، ولا تُتبع تحويلات HTTP (`302` خطأ صريح). لا سجل ترجمات.
-- `doctor` يعرض `translation` = `partial` (خدمات إنترنت فقط + لوحة + CLI، بلا محرك محلي).
+- The `auto` source detects Arabic versus Latin script locally only; any other script needs `--from`.
+- Any network provider needs explicit consent: `--allow-network` for the current call or `translation.network_consent=true` in the configuration. Without it, the command refuses before sending any request.
+- Replies are treated as untrusted data: newlines become spaces, control characters are removed, whitespace is collapsed, the output is capped at 5000 characters, the timeout is 8 seconds, and HTTP redirects are refused. No translation history is stored.
+- `doctor` reports `translation` as `partial` (online services only, no local engine).
 
-### الإعداد
+## Configuration
 
-`$XDG_CONFIG_HOME/kibo/config.json` (أو `~/.config/kibo/config.json`) — كل الحقول اختيارية:
+`$XDG_CONFIG_HOME/kibo/config.json` (default `~/.config/kibo/config.json`). All fields are optional:
 
 ```json
 {
@@ -104,31 +147,51 @@ printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network
 }
 ```
 
-- `side_margin` / `bottom_margin`: الموضع الابتدائي (على Wayland هامش layer-shell؛ على X11 موضع البداية).
-- `always_on_top`: يُطبَّق على X11 (`_NET_WM_STATE_ABOVE`)؛ على Wayland النافذة في الطبقة `top` دائمًا.
-- `layout_override`: اسم XKB مثبّت بدل تخطيط النظام (مثل `"ara"`).
-- `suggestions`: إظهار شريط اقتراحات الكلمات (الافتراضي `true`؛ `false` يعطّل الشريط).
-- `translation`: إعدادات الترجمة (CLI واللوحة) — `provider` (`mymemory` افتراضيًا أو `libretranslate`، و`null` للتعطيل) و`libretranslate_url` و`source` (`auto` أو رمز لغة) و`target` و`network_consent` (موافقة دائمة لمزوّدات الشبكة، الافتراضي `false`).
+- `side_margin`, `bottom_margin` — initial position (layer-shell margins on Wayland, starting position on X11).
+- `always_on_top` — applies on X11 (`_NET_WM_STATE_ABOVE`); on Wayland the window always sits in the `top` layer.
+- `layout_override` — XKB layout name used instead of the system layout (for example `"ara"`).
+- `suggestions` — show the word-suggestion bar (default `true`).
+- `translation` — settings for the CLI and the panel: `provider` (`mymemory`, `libretranslate`, or `null` to disable), `libretranslate_url`, `source` (`auto` or a language code), `target`, and `network_consent` (default `false`).
 
-### الاختبارات التكاملية (WSL مع Sway/grim/xdotool/Xvfb/openbox)
+Saving is atomic (temporary file then rename), validates values, keeps unknown top-level fields, and refuses to overwrite a corrupt configuration file.
+
+## Testing
 
 ```bash
-bash scripts/test-m1-sway.sh   # Sway headless: 121 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
-bash scripts/test-m1-x11.sh    # Xvfb+openbox: 90 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
-bash scripts/test-translate.sh # CLI الترجمة مع خادم وهمي محلي: 28 تأكيدًا، السجل docs/verification/translate/translate.log
+bash scripts/check-product.sh     # fmt, clippy -D warnings, unit tests, debug build
+bash scripts/check-spikes.sh      # Phase 0 spikes: fmt, clippy, tests
+bash scripts/test-m1-sway.sh      # headless Sway end-to-end suite
+bash scripts/test-m1-x11.sh       # Xvfb + Openbox end-to-end suite
+bash scripts/test-translate.sh    # translation CLI against a local mock server
 ```
 
-## الدعم حسب البيئة (M1)
+Integration suites need a prepared WSL2 Ubuntu 24.04 environment with Sway, grim, wl-clipboard, xdotool, Xvfb, Openbox and xclip. They write logs to `target/test-logs/` (ignored by git). Results of the latest run are summarised in [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
-| البيئة | الحقن | النافذة بلا تركيز | تبديل اللغة | الصينية | الحافظة | الحالة |
+## Platform support
+
+| Environment | Injection | No-focus window | Layout switch | Tray | Clipboard | Status |
 |---|---|---|---|---|---|---|
-| Sway / wlroots Wayland | `zwp_virtual_keyboard_v1` | layer-shell (top, keyboard_mode=none) | Sway IPC | StatusNotifierItem (اختُبر مع watcher وهمي) | `wlr-data-control` (آخر 8 نصوص) | **مُتحقَّق (محاكاة)** |
-| X11 | XTest | WM_HINTS.input=False + ABOVE + UTILITY؛ أول map يستعيد التركيز تلقائيًا؛ الإخفاء عبر ICCCM iconify | XKB groups | StatusNotifierItem (اختُبر مع watcher وهمي) | XFixes CLIPBOARD (INCR يُرفض برسالة) | **مُتحقَّق (محاكاة)** |
-| GNOME Wayland | غير منفَّذ (يلزم RemoteDesktop portal) | — | — | — | **partial** |
-| KDE Wayland / Hyprland | غير منفَّذ | — | — | — | غير مُتحقَّق |
+| Sway / wlroots Wayland | `zwp_virtual_keyboard_v1` | layer-shell (`top`, `keyboard_mode=none`) | Sway IPC | StatusNotifierItem (mock watcher tested) | `wlr-data-control` | Verified (simulated) |
+| X11 | XTest | `WM_HINTS.input=False`, ABOVE, UTILITY; first-map focus restore; hide via ICCCM iconify | XKB groups | StatusNotifierItem (mock watcher tested) | XFixes CLIPBOARD (`INCR` refused) | Verified (simulated) |
+| GNOME Wayland | Not implemented (RemoteDesktop portal / libei needed) | — | — | — | partial | Unverified |
+| KDE Wayland / Hyprland | Not implemented | — | — | — | — | Unverified |
 
-التفاصيل الكاملة في `docs/platform-support.md`.
+"Verified (simulated)" means tested in WSL2 with a headless compositor (Sway 1.9) or Xvfb + Openbox. Real desktop sessions, physical keyboards, real tray hosts and touch screens are not verified yet.
 
-## الرخصة
+## Releases
 
-GPL-3.0-or-later — انظر `LICENSE` و`docs/adr/ADR-0003-license-proposal.md`.
+The version number comes only from git tags of the form `vMAJOR.MINOR.PATCH`. On a tag push, the CI workflow derives the version from the tag, sets the workspace package version, builds the release binary, verifies `kibo --version`, packages a tarball with a SHA-256 checksum and publishes a GitHub release. See [CHANGELOG.md](CHANGELOG.md).
+
+## Documentation
+
+- [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) — status, verification results and known limitations
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — components, data flow and platform details
+- [docs/ROADMAP.md](docs/ROADMAP.md) — completed and planned work
+- [docs/DECISIONS.md](docs/DECISIONS.md) — accepted design decisions
+- [docs/SESSION_LOG.md](docs/SESSION_LOG.md) — development log
+- [CHANGELOG.md](CHANGELOG.md) — release history
+- [AGENTS.md](AGENTS.md) — repository guidelines
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](LICENSE).

@@ -1,0 +1,126 @@
+# Architecture
+
+Kibo is a Cargo workspace with three crates and one binary (`kibo`). Pure logic lives in `kibo-core`, Linux desktop integration in `kibo-platform`, and the GTK4 application in `kibo-app`. Phase 0 feasibility prototypes live in a separate workspace under `spikes/` and are not linked into the product.
+
+```
+kibo (clap CLI)
+├── doctor ───────────────► kibo-platform::probe → Capabilities → doctor text/JSON
+├── translate ────────────► kibo-core::translate + kibo-platform::translate → HTTP provider
+└── show|hide|toggle|quit ► GtkApplication (single instance, D-Bus actions)
+                              └── KeyboardApp (kibo-app)
+                                    ├── rows/specs (kibo-core::layout, pages, keys)
+                                    ├── assist (kibo-core::suggest)
+                                    ├── translator (kibo-core::translate, platform::translate)
+                                    ├── clipboard (platform::clipboard, core::history)
+                                    ├── inject (platform::inject, core::keys)
+                                    ├── input_source (platform::input_source)
+                                    ├── tray (platform::tray)
+                                    └── config (kibo-core::config)
+```
+
+## Crates
+
+### kibo-core (pure, no OS calls)
+
+| Module | Contents |
+|---|---|
+| `keys` | Keysym-to-text resolution (`text_for_keysym`), decomposition of Arabic lam-alef presentation forms (`U+FEF5..U+FEFC`, `U+FEFB`), display labels (dotted circle for diacritics), physical key rows |
+| `layout` | XKB layout compiled through `xkbcommon`; level 0/1 row labels; `LayoutId::from_system_name` and short labels |
+| `config` | `Config` JSON model for `keyboard` and `translation`; defaults; validation; atomic save that keeps unknown top-level fields and refuses to overwrite a corrupt file |
+| `pages` | Static numbers/symbols table (3×10) and 32 emoji in 4×8 |
+| `history` | Clipboard history helpers: last 8 entries, newest first, no duplicates; button summary text |
+| `translate` | 16 languages with Arabic and English names, local Arabic/Latin script detection, `clean_input`, `clean_output`, `split_chunks` (byte limit without splitting characters), `TranslationProvider` trait, `TranslateError`, `swap_direction` |
+| `suggest` | Built-in word lists (305 English, 279 Arabic), `suggestions_for(prefix, max)`, `completion_suffix(typed, suggestion)`, `WordTracker` |
+
+### kibo-platform (Linux integration)
+
+| Module | Contents |
+|---|---|
+| `inject` | `Injector` abstraction over Wayland and X11 backends; `ControlKey` codes (Backspace 14, Enter 28, Tab 15, Left 105, Right 106, Delete 111) and shared names |
+| `vkbd`, `protocol` | Wayland `zwp_virtual_keyboard_v1` backend and generated protocol bindings |
+| `xtest` | X11 XTest backend |
+| `keymap_text` | Builds XKB keymaps: temporary text keymap mapping spare keycodes to Unicode keysyms, and the fixed `us` keymap for control keys |
+| `probe`, `doctor` | `Capabilities::detect` from session type, Wayland globals, X11 extensions, tray host and D-Bus portals; feature lines `supported` / `partial` / `unsupported` with reasons; text and JSON output |
+| `input_source` | Layout read/switch adapters: Sway IPC and X11 XKB groups (`XkbGetState` / `XkbLatchLockState`) |
+| `clipboard`, `clipboard_wayland`, `clipboard_x11` | Background clipboard watchers: `wlr-data-control` on Wayland, XFixes on X11; shared backend selection rule (`choose`) |
+| `translate`, `translate_http`, `translate_libretranslate`, `translate_mymemory` | Validation, consent enforcement, provider selection and HTTP transport (`ureq` with rustls) |
+| `tray` | StatusNotifierItem icon through `ksni` (22×22 ARGB) |
+
+### kibo-app (GTK4 application)
+
+| Module | Contents |
+|---|---|
+| `main` | CLI definition, `doctor`, `translate` dispatch, single-instance GtkApplication actions |
+| `app` | `KeyboardApp` state: pages, rows, shift latch, mode buttons, status bar, geometry logging, rebuild logic |
+| `window` | Window creation for Wayland layer-shell and X11, anchoring, drag handling, hide/show |
+| `x11` | X11 window hints and focus restore through `x11rb` |
+| `rows` | Builds key/control/suggestion rows per page and injects text or key events; updates the word tracker |
+| `specs` | Page layouts and key specifications |
+| `assist` | Suggestion bar refresh and accept logic |
+| `translator` | Translation panel UI, worker thread, request cancellation and result insertion |
+| `translate_cli` | `kibo translate` implementation |
+| `clipboard` | Clipboard event channel and history updates |
+| `i18n` | Arabic and English interface strings |
+| `ui` | Window shell, toolbar, CSS classes |
+
+## Runtime flow
+
+1. `clap` parses the command: `show` (default), `hide`, `toggle`, `quit`, `doctor [--json]`, `translate`, or the hidden `--test-io` test mode.
+2. `doctor` and `translate` run without starting GTK.
+3. `show`/`hide`/`toggle`/`quit` start (or message) the single GTK application. Actions are exposed as D-Bus SimpleActions so later invocations control the running instance.
+4. On startup the app loads the config, detects capabilities, chooses the backend, compiles the active XKB layout, creates the window and registers the tray icon when a StatusNotifier host is available.
+5. Key clicks either inject text/key events into the focused application, edit the translation buffer while the panel is open, or trigger UI actions (Shift, language button, page buttons, hide, drag).
+
+## Injection
+
+- **Wayland (wlroots)**: one persistent `zwp_virtual_keyboard_v1` connection. A temporary keymap maps spare keycodes to Unicode keysyms for text (up to 100 distinct characters per keymap); control keys use a compiled `us` keymap. Creating a new virtual keyboard per keystroke is avoided because it makes the compositor swap seat capabilities and disturbs focus.
+- **X11**: XTest with a spare keycode remapped for each Unicode character, plus key events for control keys.
+- **Arabic**: keysyms for lam-alef presentation forms (`U+FEFB`, …) are decomposed to logical characters (`U+0644 U+0627`, …) before injection. Harakat keys arrive at Shift level and are sent with Shift held.
+
+## Window behaviour
+
+- **Wayland**: `gtk4-layer-shell`, namespace `kibo`, layer `top`, `keyboard_mode=none`, `exclusive_zone=0`, anchored left + bottom with margins from the config. Dragging adjusts the margins.
+- **X11**: window created through GDK X11, then `x11rb` sets `WM_HINTS.input=False` after map, removes `WM_TAKE_FOCUS` from `WM_PROTOCOLS`, sets `_NET_WM_WINDOW_TYPE_UTILITY`, `_NET_WM_STATE_ABOVE`, `SKIP_TASKBAR`, `SKIP_PAGER` and undecorated `_MOTIF_WM_HINTS`, re-applies hints after 300 ms, and restores the previously focused window after the first map. Hide uses ICCCM iconify on X11.
+
+## Layout and input source
+
+- Rows come from the XKB layout compiled with `xkbcommon`; level 1 (Shift) labels are shown after latching Shift. English and Arabic layouts have fixed mappings via `LayoutId::from_system_name`; unknown layout names keep the current rows and show a message.
+- The language button asks the input-source adapter to switch to the next layout: Sway IPC prefers non-default keyboards; X11 latches the next XKB group. Switching the layout ends the tracked word for suggestions.
+
+## Word suggestions
+
+- `kibo-core::suggest` holds compact word arrays and the pure matching logic: minimum prefix 2, maximum 3 results, longest first then alphabetical; Latin is case-insensitive and Arabic matches exactly after stripping harakat and tatweel.
+- `WordTracker` keeps two views: the base `word` used for matching and the `raw` text used for Backspace. Arabic marks are stored in `raw` only, so Backspace over a mark removes the mark and keeps the base letter. `accept_suggestion` appends the case-aware `completion_suffix` to both views.
+- The app bar has three fixed-size buttons above the keys. Empty slots are present but insensitive, so the window height does not change. Suggestions refresh only when the letters page is shown, the translation panel is closed and `keyboard.suggestions` is true.
+
+## Translation
+
+- `kibo-core::translate` keeps the language table, local script detection (Arabic vs Latin only), text cleaning and the provider trait. `kibo-platform::translate` validates provider, languages, endpoint URL and consent.
+- Providers: MyMemory (GET, splits input into chunks of at most 450 bytes) and LibreTranslate (POST JSON). HTTPS is required for remote hosts; HTTP is allowed only for localhost. Redirects are disabled, timeout is 8 seconds, replies are capped at 256 KiB. `clean_output` turns newlines into spaces, removes control characters, collapses whitespace and caps output at 5000 characters.
+- The panel keeps its own editable buffer; key clicks edit that buffer. Enter or the Translate button spawns a worker thread and the GTK main loop polls a channel. Editing, swapping direction, changing target or closing the panel marks the request as cancelled so late replies are ignored. Results are typed through the normal text injection path without pressing Enter.
+
+## Clipboard
+
+- A background thread watches selections without focus: `wlr-data-control` on Wayland (primary selection ignored, read cap 8001 bytes) and XFixes on X11 (`INCR` detected from the property type and rejected). Text longer than 2000 characters is rejected with a message. History stays in memory as the last 8 entries.
+- Multi-line entries are typed with Enter between lines and tabs converted to spaces.
+
+## Configuration
+
+`$XDG_CONFIG_HOME/kibo/config.json` (default `~/.config/kibo/config.json`). `Config::from_json` ignores unknown fields and rejects invalid values. `Config::save` validates, writes a temporary file and renames it over the target, preserves unknown top-level fields, and refuses to overwrite a file that cannot be parsed. See `README.md` for all fields and defaults.
+
+## Test architecture
+
+- `kibo --test-io` prints key geometry blocks (`KIBO keys_begin`, `KIBO key_geom`, `KIBO button name=... x= y= w= h=`, `KIBO keys_end`) and reads commands from stdin. Log lines such as `KIBO ready`, `KIBO page`, `KIBO key control=...`, `KIBO suggest accept ...` and translation events let the end-to-end suites assert behaviour precisely.
+- `scripts/test-m1-sway.sh` runs headless Sway at 1280×720 inside a private D-Bus session with a mock StatusNotifier watcher, a mock LibreTranslate server and a GTK4 field harness (`spikes/harness/python/field_gtk.py`). It checks injection, focus retention, Shift, Arabic codepoints, pages, emoji, clipboard, drag, hide/show, tray registration, translation panel and suggestions. Screenshots use grim; geometry is parsed with `scripts/m1-geom.py` and `scripts/m1-bbox.py`.
+- `scripts/test-m1-x11.sh` runs Xvfb + Openbox at 1280×800 with `xdotool`, `xclip` and the same field harness.
+- `scripts/test-translate.sh` runs `kibo translate` against `scripts/mock-libretranslate.py` with no internet access.
+- `scripts/check-product.sh` runs formatting, Clippy with `-D warnings`, workspace unit tests and a debug build. `scripts/check-spikes.sh` does the same for the Phase 0 spikes.
+- Logs go to `target/test-logs/` and are ignored by git.
+
+## Privacy and security
+
+- No local translation engine and no model downloads.
+- Network translation requires explicit consent (`translation.network_consent=true` or `--allow-network`).
+- No keystroke log, no clipboard log and no translation history on disk.
+- Network replies are treated as untrusted data and sanitised before display or insertion.
+- The project is licensed GPL-3.0-or-later; third-party dependencies are common permissive or LGPL libraries compatible with that license.

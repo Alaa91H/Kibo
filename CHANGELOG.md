@@ -1,0 +1,90 @@
+# Changelog
+
+All notable changes to Kibo are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Release versions are derived only from git tags (`vMAJOR.MINOR.PATCH`).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-26
+
+First public release. Includes the Phase 0 feasibility work, the M1 product core, milestones M2a–M2d and the first writing-aid milestone M3a.
+
+### Added
+
+- **Virtual keyboard application** (`kibo`, GTK4):
+  - Window built from the active XKB layout with Shift latch, Backspace, Enter and space.
+  - Arabic layout support with lam-alef decomposition and harakat at Shift level.
+  - Language button that switches the system layout and rebuilds the rows.
+  - Toolbar with `123` numbers/symbols page, `😀` emoji picker (32 emoji), `📋` clipboard history and `🌐` translation panel.
+  - Drag handle, position retention across hide/show, and `show`, `hide`, `toggle`, `quit` commands over D-Bus with a single running instance.
+  - Arabic and English interface strings.
+- **No-focus window**:
+  - Wayland: `gtk4-layer-shell` on the `top` layer with `keyboard_mode=none`, anchored left and bottom.
+  - X11: `WM_HINTS.input=False`, removal of `WM_TAKE_FOCUS`, utility/above/skip-taskbar hints, undecorated window, automatic restore of the previously focused window after the first map, hide through ICCCM iconify.
+- **Input injection**:
+  - Wayland `zwp_virtual_keyboard_v1` with a persistent connection and a text keymap for arbitrary Unicode.
+  - X11 XTest with spare-keycode remapping for Unicode text.
+  - Control keys Tab, Left, Right and Delete on a fourth row of the letters page, sent as real key events through the same path as Backspace and Enter.
+- **Capability reporting**:
+  - `kibo doctor [--json]` reports platform capabilities and per-feature status (`supported`, `partial`, `unsupported`) with reasons.
+  - `kibo --test-io` hidden harness mode with key geometry output and stdin commands.
+- **Clipboard history**:
+  - Focus-free watchers: `wlr-data-control` on Wayland, XFixes on X11.
+  - Last 8 text entries in memory, newest first, no duplicates; clicking an entry types it; multi-line text sends Enter between lines and turns tabs into spaces.
+- **Translation (online services only)**:
+  - Providers: MyMemory (default, no API key, chunking at 450 bytes) and LibreTranslate (custom server URL).
+  - `kibo translate` CLI with text or stdin input, `--to`, `--from`, `--provider`, `--url`, `--allow-network` and `--json`.
+  - 16 languages, local Arabic/Latin script detection, 8-second timeout, 256 KiB reply cap, redirects refused, response sanitising and 5000-character output cap.
+  - Mandatory network consent through `--allow-network` or `translation.network_consent=true`.
+  - In-window translation panel: editable buffer, worker-thread request, insertion of the cleaned result into the focused application without Enter or clipboard use, target-language picker page persisted in `config.json`, direction swap, cancellation of in-flight requests on edits, target changes, swaps and panel close.
+- **Writing aid**:
+  - Three-slot local word-suggestion bar above the keys, always present to keep the window height constant.
+  - Built-in word lists (305 English, 279 Arabic words), prefix minimum of 2 characters, up to 3 suggestions sorted longest first then alphabetically, Arabic matching that ignores harakat and tatweel.
+  - Accepting a suggestion types only the missing letters, with case following the typed prefix (`Hel` → `Hello`, `HEL` → `HELLO`).
+  - Word tracking from Kibo key presses, with Arabic diacritics preserved for Backspace; `keyboard.suggestions` configuration toggle.
+- **Configuration**: `$XDG_CONFIG_HOME/kibo/config.json` with keyboard and translation sections, validation, defaults, atomic save, unknown top-level field retention and corrupt-file protection.
+- **Tray icon**: StatusNotifierItem icon (22×22 ARGB) when a watcher and host are available.
+- **Tooling and tests**:
+  - Workspace unit tests: 81 (kibo-core 43, kibo-platform 32, kibo-app 6).
+  - Headless Sway end-to-end suite: 121 checks.
+  - Xvfb + Openbox end-to-end suite: 90 checks.
+  - Translation CLI end-to-end suite: 28 checks against a local mock server.
+  - Phase 0 spikes and check scripts, WSL2 provisioning script, `gtk4-layer-shell` build script, geometry and screenshot helpers.
+  - Single CI workflow running formatting, Clippy, unit tests and release build; tag-triggered release job that derives the version from the tag, verifies the binary version and publishes a tarball with SHA-256 checksum.
+
+### Changed
+
+- Default translation provider set to MyMemory, with explicit consent still required before any request.
+- Translating and accepting text now end the tracked word so stale suggestions cannot be inserted.
+- Switching the layout ends the tracked word.
+- Accepting a suggestion updates both the tracked word and the raw text, keeping typed diacritics in sync with the field.
+- Repository documentation consolidated into `README.md`, `AGENTS.md`, `CHANGELOG.md` and five files under `docs/`.
+- Package version now comes only from git tags; the workspace placeholder is `0.0.0`.
+- Test logs moved to the ignored `target/test-logs/` directory.
+
+### Fixed
+
+- Arabic lam-alef presentation forms are decomposed to logical characters before injection, so fields receive `لا` instead of `U+FEFB`.
+- Backspace over an Arabic diacritic removes only the mark and keeps the base letter.
+- Suggestion bar no longer offers completions after a layout switch, page switch, translation or control key.
+- Suggestion acceptance no longer leaves stale tracked text after accepting an Arabic completion on a marked prefix.
+- Translation panel: edits, target changes and swaps cancel in-flight requests so late replies never replace new text; closing the panel discards pending replies; closing on the language page returns to the letters page.
+- Config save can no longer truncate or overwrite a corrupt `config.json`; saves are atomic and keep unknown top-level fields.
+- Translation HTTP transport refuses redirects (prevents host changes or HTTPS downgrade) and rejects malformed ports/IPv6 suffixes in endpoint URLs.
+- Clipboard: X11 `INCR` transfers are detected and refused with a clear error, selection changes during a fetch are not lost, and oversized text is rejected consistently.
+- Symbols page keeps Backspace on the third row only.
+- Window keeps a minimum width across pages so emoji and clipboard pages do not shrink.
+- X11 first map restores the previous focused window; hide/show keeps position and focus.
+
+### Security
+
+- No local translation engine and no model downloads.
+- Network translation requires explicit consent before any request is sent.
+- Replies are sanitised as untrusted data; redirects are disabled; remote endpoints must use HTTPS (HTTP allowed only for localhost).
+- No keystroke log, clipboard log or translation history is written to disk.
+
+[Unreleased]: https://github.com/Alaa91H/Kibo/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Alaa91H/Kibo/releases/tag/v0.1.0
