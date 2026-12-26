@@ -410,9 +410,25 @@ t=json.load(open(sys.argv[1],encoding="utf-8"))["translation"]
 assert t["source"]=="en" and t["target"]=="fr", t
 PY
 then pass "A swapped languages are persisted (source=en, target=fr)"; else fail "A config.json after swap: $(cat "$RT/config/kibo/config.json")"; fi
+# A slow request cancelled by swap must not inject into the app.
+for LAB in s l o w; do click_label "$LAB"; sleep 0.12; done
+INSERTED0=$(grep -c 'inserted=true' "$RT/kibo.log" || true)
+click_label "⏎"
+grep -q '^KIBO translate start provider=libretranslate chars=4' "$RT/kibo.log" || fail "A slow request (chars=4) did not start"
+click_button tr_swap
+grep -q '^KIBO translate swap source=fr target=en saved=true' "$RT/kibo.log" && pass "A swap while a request is running switches to source=fr target=en" || fail "A swap during request log: $(grep '^KIBO translate swap' "$RT/kibo.log" | tail -1)"
+grep -q '^KIBO translate cancelled=edit' "$RT/kibo.log" && pass "A swap cancels the in-flight request (cancelled=edit)" || fail "A no cancelled=edit after swap during request"
+sleep 1.2
+INSERTED1=$(grep -c 'inserted=true' "$RT/kibo.log" || true)
+if [ "$INSERTED1" = "$INSERTED0" ] && [ "$(field_get text)" = "$TXT2" ]; then pass "A the stale reply was dropped: nothing was injected into the app"; else fail "A stale reply after swap: inserted $INSERTED0->$INSERTED1 field=\"$(field_get text)\""; fi
+# Closing the panel from the language page returns to the key rows.
+click_button tr_target
+N=$(wait_keys "$N") || fail "A no geometry block after target button (close test)"
+[ "$(geom page)" = "languages" ] || fail "A page not languages before close test: $(geom page)"
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
 click_button tr
 N=$(wait_keys "$N") || fail "A no geometry block after closing panel (languages test)"
-grep -q '^KIBO translate panel=closed' "$RT/kibo.log" || fail "A panel not closed after the languages test"
+if [ "$(geom page)" = "letters" ] && grep -q '^KIBO translate panel=closed' "$RT/kibo.log"; then pass "A closing the panel on the language page returns to the key rows"; else fail "A page after closing on languages: $(geom page)"; fi
 META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
 
 FO0=$(field_get entry_focus_out); [ -n "$FO0" ] || FO0=0

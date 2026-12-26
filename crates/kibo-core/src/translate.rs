@@ -148,6 +148,56 @@ pub fn detect(text: &str) -> Option<&'static Language> {
     }
 }
 
+/// New direction chosen by a swap (⇄) of the translation panel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwapPlan {
+    pub source: String,
+    pub target: String,
+}
+
+/// Why a swap (⇄) is not possible right now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwapError {
+    /// The configured target is not a supported language.
+    UnsupportedTarget,
+    /// Source is `auto` and the panel text has no detectable language, or the
+    /// configured source is unknown.
+    SourceUnknown,
+    /// Source and target are the same language.
+    SameLanguage,
+}
+
+impl SwapError {
+    /// Stable reason used in logs (`swap_failed error="..."`).
+    pub fn reason(self) -> &'static str {
+        match self {
+            SwapError::UnsupportedTarget => "unsupported target",
+            SwapError::SourceUnknown => "source unknown",
+            SwapError::SameLanguage => "same language",
+        }
+    }
+}
+
+/// Plan a direction swap for the translation panel (TL-10). The old source is
+/// the configured source, or the language detected in `text` when the source
+/// is `auto`; the old target becomes the new explicit source.
+pub fn swap_direction(source: &str, target: &str, text: &str) -> Result<SwapPlan, SwapError> {
+    let old_target = language(target).ok_or(SwapError::UnsupportedTarget)?;
+    let old_source = if source.eq_ignore_ascii_case("auto") {
+        detect(text)
+    } else {
+        language(source)
+    }
+    .ok_or(SwapError::SourceUnknown)?;
+    if old_source.code == old_target.code {
+        return Err(SwapError::SameLanguage);
+    }
+    Ok(SwapPlan {
+        source: old_target.code.to_string(),
+        target: old_source.code.to_string(),
+    })
+}
+
 /// Normalize user input before it leaves the process: line endings become
 /// `\n`, tabs become spaces, other control characters are dropped.
 pub fn clean_input(text: &str) -> String {
@@ -393,6 +443,43 @@ mod tests {
         assert_eq!(chunks, vec!["م", "ر", "ح", "ب", "ا"]);
         assert!(split_chunks("   ", 10).is_empty());
         assert!(split_chunks("abc", 0).is_empty());
+    }
+
+    #[test]
+    fn swap_direction_uses_detected_text_for_auto_source() {
+        let plan = swap_direction("auto", "fr", "hello").expect("swap");
+        assert_eq!(plan.source, "fr");
+        assert_eq!(plan.target, "en");
+        let plan = swap_direction("auto", "en", "مرحبا").expect("swap");
+        assert_eq!(plan.source, "en");
+        assert_eq!(plan.target, "ar");
+    }
+
+    #[test]
+    fn swap_direction_prefers_explicit_source_and_reports_failures() {
+        let plan = swap_direction("en", "fr", "مرحبا").expect("swap");
+        assert_eq!(plan.source, "fr");
+        assert_eq!(plan.target, "en");
+        assert_eq!(
+            swap_direction("auto", "fr", "").unwrap_err().reason(),
+            "source unknown"
+        );
+        assert_eq!(
+            swap_direction("auto", "fr", "123").unwrap_err().reason(),
+            "source unknown"
+        );
+        assert_eq!(
+            swap_direction("auto", "en", "hello").unwrap_err(),
+            SwapError::SameLanguage
+        );
+        assert_eq!(
+            swap_direction("fr", "fr", "hello").unwrap_err().reason(),
+            "same language"
+        );
+        assert_eq!(
+            swap_direction("en", "xx", "hello").unwrap_err(),
+            SwapError::UnsupportedTarget
+        );
     }
 
     #[test]

@@ -10,9 +10,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use gtk4::Button;
 use gtk4::glib::{self, ControlFlow};
 use gtk4::prelude::*;
-use kibo_core::translate::{detect as detect_language, language as find_language};
+use kibo_core::translate::{language as find_language, swap_direction};
 use kibo_platform::inject::ControlKey;
 use kibo_platform::translate::{self, Outcome, Request};
 
@@ -82,6 +83,10 @@ fn set_open(state: &Rc<RefCell<KeyboardApp>>, open: bool) {
     {
         let mut st = state.borrow_mut();
         st.translator_open = open;
+        // Closing on the language page must not leave the picker behind.
+        if !open && st.page == Page::Languages {
+            st.set_page(Page::Letters);
+        }
         // Invalidate any in-flight request so a stale result is never inserted.
         st.translator_seq = st.translator_seq.wrapping_add(1);
         st.translator_pending = false;
@@ -97,6 +102,37 @@ fn set_open(state: &Rc<RefCell<KeyboardApp>>, open: bool) {
     }
     // The panel changes the window height, so key positions change too.
     rows::rebuild_rows(state);
+}
+
+/// Connect the toolbar and panel buttons to the panel actions.
+pub(crate) fn wire(state: &Rc<RefCell<KeyboardApp>>) {
+    type Action = fn(&Rc<RefCell<KeyboardApp>>);
+    let buttons: [(Button, Action); 5] = {
+        let s = state.borrow();
+        [
+            (s.translate_button.clone(), toggle),
+            (s.translate_run.clone(), request),
+            (s.translate_close.clone(), close),
+            (s.translate_target.clone(), open_languages),
+            (s.translate_swap.clone(), swap),
+        ]
+    };
+    for (button, action) in buttons {
+        let st = Rc::clone(state);
+        button.connect_clicked(move |_| action(&st));
+    }
+}
+
+/// Save the current config; a failed save keeps the value in memory only and
+/// is reported as `saved=false` (no fake success).
+fn persist_config(st: &KeyboardApp) -> bool {
+    match st.config.save() {
+        Ok(()) => true,
+        Err(err) => {
+            eprintln!("kibo: saving config failed: {err:#}");
+            false
+        }
+    }
 }
 
 /// Open the language page from the panel's target button (TL-10).
@@ -119,17 +155,15 @@ pub(crate) fn set_target(state: &Rc<RefCell<KeyboardApp>>, code: &'static str) {
     };
     {
         let mut st = state.borrow_mut();
-        st.config.translation.target = lang.code.to_string();
-        let saved = match st.config.save() {
-            Ok(()) => true,
-            Err(err) => {
-                eprintln!("kibo: saving config failed: {err:#}");
-                false
-            }
-        };
-        if st.page == Page::Languages {
-            st.set_page(Page::Letters);
+        if !st.translator_open || st.page != Page::Languages {
+            return;
         }
+        // A new target makes an in-flight request (old direction) stale.
+        cancel_on_edit(&mut st);
+        st.config.translation.target = lang.code.to_string();
+        let saved = persist_config(&st);
+        st.set_page(Page::Letters);
+        st.set_status("");
         refresh(&mut st);
         st.emit(&format!(
             "KIBO translate target={} saved={saved}",
@@ -141,43 +175,34 @@ pub(crate) fn set_target(state: &Rc<RefCell<KeyboardApp>>, code: &'static str) {
 
 /// Swap source and target (⇄). The source comes from the config or from the
 /// text typed in the panel; the buffer is cleared because its language may no
-/// longer match the new source (TL-10).
+/// longer match the new source, and an in-flight request is cancelled (TL-10).
 pub(crate) fn swap(state: &Rc<RefCell<KeyboardApp>>) {
     let mut st = state.borrow_mut();
     if !st.translator_open {
         return;
     }
-    let Some(old_target) = find_language(&st.config.translation.target) else {
-        st.emit("KIBO translate swap_failed error=\"unsupported target\"");
-        return;
-    };
-    let old_source = if st.config.translation.source.eq_ignore_ascii_case("auto") {
-        detect_language(&st.translator_text)
-    } else {
-        find_language(&st.config.translation.source)
-    };
-    let Some(old_source) = old_source else {
-        let hint = st.strings.translate_swap_unavailable;
-        st.set_status(hint);
-        st.emit("KIBO translate swap_failed error=\"source unknown\"");
-        return;
-    };
-    if old_source.code == old_target.code {
-        let hint = st.strings.translate_swap_unavailable;
-        st.set_status(hint);
-        st.emit("KIBO translate swap_failed error=\"same language\"");
-        return;
-    }
-    st.config.translation.target = old_source.code.to_string();
-    st.config.translation.source = old_target.code.to_string();
-    let saved = match st.config.save() {
-        Ok(()) => true,
+    let plan = match swap_direction(
+        &st.config.translation.source,
+        &st.config.translation.target,
+        &st.translator_text,
+    ) {
+        Ok(plan) => plan,
         Err(err) => {
-            eprintln!("kibo: saving config failed: {err:#}");
-            false
+            let hint = st.strings.translate_swap_unavailable;
+            st.set_status(hint);
+            st.emit(&format!(
+                "KIBO translate swap_failed error=\"{}\"",
+                err.reason()
+            ));
+            return;
         }
     };
+    cancel_on_edit(&mut st);
+    st.config.translation.source = plan.source;
+    st.config.translation.target = plan.target;
+    let saved = persist_config(&st);
     st.translator_text.clear();
+    st.set_status("");
     refresh(&mut st);
     let (source, target) = (
         st.config.translation.source.clone(),

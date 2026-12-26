@@ -326,41 +326,7 @@ impl KeyboardApp {
                 }
             });
         }
-        {
-            let st = Rc::clone(&state);
-            state
-                .borrow()
-                .translate_button
-                .connect_clicked(move |_| translator::toggle(&st));
-        }
-        {
-            let st = Rc::clone(&state);
-            state
-                .borrow()
-                .translate_run
-                .connect_clicked(move |_| translator::request(&st));
-        }
-        {
-            let st = Rc::clone(&state);
-            state
-                .borrow()
-                .translate_target
-                .connect_clicked(move |_| translator::open_languages(&st));
-        }
-        {
-            let st = Rc::clone(&state);
-            state
-                .borrow()
-                .translate_swap
-                .connect_clicked(move |_| translator::swap(&st));
-        }
-        {
-            let st = Rc::clone(&state);
-            state
-                .borrow()
-                .translate_close
-                .connect_clicked(move |_| translator::close(&st));
-        }
+        translator::wire(&state);
         window::attach_drag(&state);
 
         if kind == BackendKind::X11Xtest {

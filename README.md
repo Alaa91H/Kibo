@@ -38,7 +38,7 @@ cargo build -p kibo-app
 |---|---|
 | `kibo` / `kibo show` | إظهار لوحة المفاتيح (المثيل الوحيد يُنشأ عند أول نداء) |
 | `kibo hide` / `kibo toggle` / `kibo quit` | إخفاء / تبديل / إنهاء المثيل العامل عبر D-Bus |
-| `kibo doctor [--json]` | فحص القدرات: كل ميزة `supported` / `partial` / `unsupported` مع السبب؛ `clipboard watch` و`emoji panel` صادقان حسب البيئة، وغير المنفَّذ (الترجمة، مساعد الكتابة، الصوت) يُعلن `unsupported` بصراحة |
+| `kibo doctor [--json]` | فحص القدرات: كل ميزة `supported` / `partial` / `unsupported` مع السبب؛ `clipboard watch` و`emoji panel` صادقان حسب البيئة، والترجمة `partial` (خدمات إنترنت مجانية فقط بلا محرك محلي)، وغير المنفَّذ (مساعد الكتابة، الصوت) يُعلن `unsupported` بصراحة |
 | `kibo translate ...` | ترجمة نص عبر مزوّد خادم (LibreTranslate ذاتي الاستضافة أو MyMemory)؛ انظر «الترجمة (M2ج)» أدناه |
 | `kibo --test-io` | وضع الاختبارات: يطبع هندسة المفاتيح ويقرأ أوامر من stdin |
 
@@ -107,7 +107,7 @@ printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network
 ### الاختبارات التكاملية (WSL مع Sway/grim/xdotool/Xvfb/openbox)
 
 ```bash
-bash scripts/test-m1-sway.sh   # Sway headless: 106 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
+bash scripts/test-m1-sway.sh   # Sway headless: 110 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
 bash scripts/test-m1-x11.sh    # Xvfb+openbox: 87 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
 bash scripts/test-translate.sh # CLI الترجمة مع خادم وهمي محلي: 28 تأكيدًا، السجل docs/verification/translate/translate.log
 ```

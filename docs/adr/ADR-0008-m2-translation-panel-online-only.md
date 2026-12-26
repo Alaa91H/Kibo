@@ -21,7 +21,7 @@
 - `doctor` يعرض `translation` = `partial` بالسبب: «online services only: LibreTranslate
   (custom server) or MyMemory; in-window panel + CLI; network providers need consent;
   no local engine by design». يبقى `partial` لأن المصادر شبكية وتحتاج موافقة، ولا
-  يوجد محرك محلي أو اختيار لغة/معاينة/تراجع بعد.
+  يوجد محرك محلي، والاختيار من قائمة ثابتة بلا بحث/مفضلة، ولا معاينة/تراجع بعد.
 - لا إرسال تلقائي إلى الشبكة: موافقة `translation.network_consent=true` أو
   `--allow-network` مطلوبة قبل أي طلب؛ اللوحة لا ترسل دون الموافقة الدائمة وتعرض
   سبب الرفض في شريط الحالة.
@@ -62,24 +62,35 @@
 - زر الهدف `→ XX` في اللوحة (`KIBO button name=tr_target`) يفتح صفحة اللغات
   (`page=languages`): 16 لغة في 4 صفوف × 4، بأسمائها بلغة الواجهة (عربية/إنجليزية).
   الصفحة لا تُفتح إلا من اللوحة، وتُسجّل `KIBO translate languages=open`.
-- النقر على لغة يضبط `translation.target`، يحفظ الإعدادات، ويعيد إلى صفوف الحروف
-  مع بقاء اللوحة مفتوحة، ويُسجّل `KIBO translate target=<code> saved=true|false`.
+- النقر على لغة يضبط `translation.target`، يلغي أي طلب جارٍ (`cancelled=edit`،
+  لأن اتجاهه القديم لم يعد صحيحًا)، يحفظ الإعدادات، يمسح شريط الحالة، ويعيد إلى
+  صفوف الحروف مع بقاء اللوحة مفتوحة، ويُسجّل
+  `KIBO translate target=<code> saved=true|false`. يُقبل الاختيار فقط عندما تكون
+  اللوحة مفتوحة والصفحة الحالية `languages`.
 - الحفظ (`Config::save`): يقرأ ملف الإعدادات الحالي، يستبدل قسمي `keyboard`
-  و`translation` فقط، ويُبقي أي حقول عليا مجهولة كما هي؛ ينشئ المجلد إن لزم؛ عند
+  و`translation` فقط، ويُبقي أي حقول عليا مجهولة كما هي؛ ينشئ المجلد إن لزم؛ يكتب
+  إلى `config.json.tmp` ثم يعيد تسميته على `config.json` (فشل الكتابة لا يقصّ الملف
+  القديم)؛ ملف حالي تالف/غير كائن JSON **لا يُكتب فوقه أبدًا** بل يرجع خطأ؛ عند
   فشل الحفظ يبقى التغيير في الذاكرة ويُسجّل `saved=false` (لا نجاح وهمي).
-- زر `⇄` (`KIBO button name=tr_swap`): المصدر القديم هو `translation.source` إن
-  كان محددًا، وإلا اللغة المكتشفة من نص اللوحة؛ إن لم يُعرف المصدر أو كان يساوي
-  الهدف يفشل التبديل برسالة في شريط الحالة وسطر
+- زر `⇄` (`KIBO button name=tr_swap`) يقرر الاتجاه الجديد في دالة نقية
+  `kibo_core::translate::swap_direction(source, target, text)` تُعيد
+  `SwapError::SourceUnknown|SameLanguage|UnsupportedTarget` أو `(source, target)`:
+  المصدر القديم هو `translation.source` إن كان محددًا، وإلا اللغة المكتشفة من نص
+  اللوحة. عند الفشل: رسالة في شريط الحالة وسطر
   `KIBO translate swap_failed error="source unknown|same language"` دون تغيير شيء.
   عند النجاح: الهدف الجديد = المصدر القديم، والمصدر الجديد = الهدف القديم (صار
-  محددًا)، يُحفظ في الإعدادات، يُفرَّغ مخزن اللوحة (لأن لغته قد لا تطابق المصدر
-  الجديد)، ويُسجّل `KIBO translate swap source=<src> target=<dst> saved=true|false`.
+  محددًا)، يُلغى أي طلب جارٍ (`cancelled=edit`)، يُحفظ في الإعدادات، يُفرَّغ مخزن
+  اللوحة (لأن لغته قد لا تطابق المصدر الجديد)، يُمحى شريط الحالة، ويُسجّل
+  `KIBO translate swap source=<src> target=<dst> saved=true|false`.
+- إغلاق اللوحة على صفحة اللغات يعيد إلى صفحة الحروف (لا تبقى الصفحة معلقة).
 - الحدود: لا صفحة لاختيار لغة المصدر يدويًا (المصدر `auto` أو من الإعدادات أو من
   تبديل `⇄`)، ولا بحث/مفضلة/الأخيرة في صفحة اللغات، ولا تدوير لغات بزر واحد.
-- سجلّات جديدة: `KIBO translate panel=open|closed`، `KIBO translate start
+- سجلّات: `KIBO translate panel=open|closed`، `KIBO translate start
   provider=<id> chars=<n>`، `KIBO translate provider=... inserted=true|false`،
   `KIBO translate cancelled=edit`، `KIBO translate key=<name> ignored=true`،
-  `KIBO translate error="..."`.
+  `KIBO translate error="..."`، `KIBO translate languages=open`، `KIBO translate
+  target=<code> saved=true|false`، `KIBO translate swap source=<src>
+  target=<dst> saved=true|false`، `KIBO translate swap_failed error="..."`.
 
 ## 3. حدود ما نُفِّذ (غير مُدَّعى)
 
@@ -95,9 +106,10 @@
 
 ## 4. الاختبارات
 
-- وحدات: kibo-core 32 (منها حفظ الإعدادات مع إبقاء الحقول المجهولة)، kibo-platform 32،
+- وحدات: kibo-core 35 (منها حفظ الإعدادات مع إبقاء الحقول المجهولة وعدم الكتابة
+  فوق ملف تالف، واختبارا `swap_direction` لكل حالات المصدر/الهدف)، kibo-platform 32،
   kibo-app 6 (منها اختبارا `push_text` بالسقف و`pop_char` لمحارف يونيكود).
-- `scripts/test-m1-sway.sh` → PASS=106 FAIL=0: المرحلة A تغطي فتح اللوحة، أن النقرات
+- `scripts/test-m1-sway.sh` → PASS=110 FAIL=0: المرحلة A تغطي فتح اللوحة، أن النقرات
   تكتب في اللوحة لا التطبيق، أن `⏎` يبدأ طلبًا واحدًا، أن نتيجة الخادم الوهمي
   (auto-detect: en→ar) أُدرجت بعد النص الموجود، أن activations لم تتغير (لا Return
   للتطبيق)، تحقق من جسم الطلب (`q=hello, source=en, target=ar, format=text`)،
@@ -108,7 +120,9 @@
   يعود بعده؛ ثم زر الهدف يفتح صفحة اللغات، اختيار French يضبط `target=fr` ويحفظه
   في `config.json` دون فقد إعدادات المزوّد، و`⇄` يستخدم لغة النص المكتوب (en) ويبدّل
   إلى `source=fr target=en` ويفرّغ المخزن بلا حقن، ثم `⇄` ثانية تستخدم المصدر
-  المحدد وتعيد `source=en target=fr` مع الحفظ.
+  المحدد وتعيد `source=en target=fr` مع الحفظ؛ ثم طلب بطيء (`chars=4`) يلغيه `⇄`
+  (`cancelled=edit`) فيبقى `inserted=true` دون زيادة ولا يتغير نص التطبيق بعد وصول
+  الرد القديم؛ وإغلاق اللوحة على صفحة اللغات يعيد إلى صفحة الحروف.
 - `scripts/test-m1-x11.sh` → PASS=87 FAIL=0: نفس التغطية على X11 بمصدر عربي
   (`مرحبا`، auto-detect: ar→en) مع التحقق من `getwindowfocus` وبقاء `focus_cycles`،
   و0 انهيار Openbox؛ يضيف صفحة اللغات واختيار French وحفظه في `config.json`،
@@ -121,6 +135,7 @@
 
 ## 5. غير منفَّذ بعد
 
-- اختيار لغة المصدر/بحث اللغات/المعاينة/التراجع/الكتابة بلوحة فعلية/الصوت (TL-05..TL-10).
+- اختيار لغة المصدر يدويًا/بحث اللغات/المعاينة/التراجع/الكتابة بلوحة فعلية/الصوت
+  (TL-05..TL-10).
 - مزوّدون إضافيون، backoff عند 429، سباق/إلغاء، حماية الحقول الحساسة.
 - محرك محلي: **ملغى بقرار المستخدم** (ليس بندًا مستقبليًا).

@@ -102,12 +102,25 @@ impl Config {
     }
 
     /// Save to `path` (used by `save` and by tests).
+    ///
+    /// An existing file that is not a valid JSON object is never overwritten
+    /// (the error says so), an unreadable file is an error, and a missing file
+    /// is created. The write goes to a temporary file that is renamed into
+    /// place, so a failed write cannot truncate the existing config.
     pub fn save_to(&self, path: &std::path::Path) -> Result<()> {
-        let mut root: serde_json::Value = std::fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .filter(serde_json::Value::is_object)
-            .unwrap_or_else(|| serde_json::json!({}));
+        let mut root: serde_json::Value = match std::fs::read_to_string(path) {
+            Ok(text) => {
+                let value: serde_json::Value = serde_json::from_str(&text).with_context(|| {
+                    format!("existing config {} is not valid JSON", path.display())
+                })?;
+                if !value.is_object() {
+                    anyhow::bail!("existing config {} is not a JSON object", path.display());
+                }
+                value
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => serde_json::json!({}),
+            Err(err) => return Err(err).with_context(|| format!("read {}", path.display())),
+        };
         let object = root
             .as_object_mut()
             .context("config root is not an object")?;
@@ -125,7 +138,12 @@ impl Config {
         }
         let mut text = serde_json::to_string_pretty(&root).context("encode config")?;
         text.push('\n');
-        std::fs::write(path, text).with_context(|| format!("write {}", path.display()))?;
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, text).with_context(|| format!("write {}", tmp.display()))?;
+        if let Err(err) = std::fs::rename(&tmp, path) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(err).with_context(|| format!("replace {}", path.display()));
+        }
         Ok(())
     }
 
@@ -244,35 +262,60 @@ mod tests {
         assert!(auto_target.is_err());
     }
 
+    fn temp_config_path(tag: &str) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("kibo-config-test-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir.join("config.json")
+    }
+
     #[test]
     fn save_to_updates_known_sections_and_keeps_unknown_fields() {
-        let dir = std::env::temp_dir().join(format!("kibo-config-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        let path = dir.join("config.json");
+        let path = temp_config_path("keep");
         std::fs::write(
             &path,
             r#"{"keyboard":{"side_margin":10},"translation":{"target":"fr"},"future":{"x":1}}"#,
         )
         .expect("seed config");
-        let mut config = Config::load();
-        config.translation = Config::from_json(
-            r#"{"translation":{"provider":"mymemory","source":"en","target":"ar","network_consent":true}}"#,
-        )
-        .expect("translation")
-        .translation;
+        let mut config = Config::default();
+        config.translation.source = "en".into();
         config.translation.target = "de".into();
+        config.translation.network_consent = true;
         config.save_to(&path).expect("save");
         let raw: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("json");
         assert_eq!(raw["future"]["x"], 1);
         assert_eq!(raw["keyboard"]["side_margin"], 24);
         assert_eq!(raw["translation"]["provider"], "mymemory");
+        assert_eq!(raw["translation"]["source"], "en");
         assert_eq!(raw["translation"]["target"], "de");
         assert_eq!(raw["translation"]["network_consent"], true);
         let loaded =
             Config::from_json(&std::fs::read_to_string(&path).expect("read")).expect("reload");
         assert_eq!(loaded.translation.target, "de");
-        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!path.with_extension("json.tmp").exists());
+        let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+    }
+
+    #[test]
+    fn save_to_creates_missing_file_and_never_overwrites_corrupt_one() {
+        let path = temp_config_path("fresh");
+        let config = Config::default();
+        config.save_to(&path).expect("create");
+        let loaded =
+            Config::from_json(&std::fs::read_to_string(&path).expect("read")).expect("reload");
+        assert_eq!(loaded, config);
+        let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+
+        let path = temp_config_path("corrupt");
+        std::fs::write(&path, "{not json").expect("seed corrupt");
+        let mut changed = Config::default();
+        changed.translation.target = "fr".into();
+        assert!(changed.save_to(&path).is_err());
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), "{not json");
+        assert!(!path.with_extension("json.tmp").exists());
+        let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
     }
 
     #[test]
