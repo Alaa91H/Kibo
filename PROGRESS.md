@@ -1,69 +1,81 @@
 # Kibo — سجل التقدم
 
 ## الحالة
-المرحلة: 0 (إثبات الجدوى) — مكتملة، **بانتظار قرار Go/No-Go واختيار الرخصة** | آخر تحديث: 2026-12-26
+المرحلة: **1 — نواة المنتج (M1) منجَزة** ضمن النطاق الموضّح أدناه | آخر تحديث: 2026-12-26
+- اعتُمدت الافتراضات بعد «أكمل المشروع»: Go للمرحلة 1، الرخصة GPL-3.0-or-later، GTK4، GNOME = partial.
+- `PROMPT.md` ينتهي عند VO-08 (الأقسام 8–15 غير موجودة).
 
 ## المهام
 
-### المرحلة 0 — إثبات الجدوى
-- [x] تهيئة بيئة التطوير: WSL2 Ubuntu 24.04، Rust stable 1.99.1، Sway 1.9 headless، Xvfb+openbox، أدوات GTK/XKB/Wayland/X11/AT-SPI (مُتحقَّق: `scripts/wsl-provision.sh`)
-- [x] بناء `gtk4-layer-shell 1.3.0` من المصدر (غير متوفرة في Ubuntu 24.04؛ sha256 `1ebb01ab…c593192`) (مُتحقَّق: `scripts/wsl-install-layer-shell.sh`)
-- [x] `kibo-inject`: حقن Wayland (`zwp_virtual_keyboard_v1`، keymap نصي وتعيين التخطيط) وX11 (XTest + keycode احتياطي) والمؤشر الوهمي (مُتحقَّق (محاكاة): Sway headless + Xvfb)
-- [x] S1 على Sway headless: 20 ضغطة `a` + 20 نقرة مؤشر حقيقية على overlay مع بقاء التركيز (مُتحقَّق (محاكاة): `docs/verification/wsl-sway/{inject-sway,overlay-sway}.log` 10/10 و15/15)
-- [x] S1 على X11: XTest إلى GTK4 وQt5، و20 نقرة على overlay X11 بلا سرقة تركيز (مُتحقَّق (محاكاة): `docs/verification/xvfb/x11-spike.log` 25/25)
-- [x] S2: `مرحباً 👩🏽‍💻 ß` دون المساس بالحافظة (مُتحقَّق (محاكاة): Sway + X11)
-- [x] S3: «لا» = U+0644 U+0627 بعد تحويل `UFEFB`، والتشكيل يلتصق صحيحًا (مُتحقَّق (محاكاة): Sway + X11)
-- [x] S4: layer-shell فوق النوافذ + تحريك بالهوامش + سحب بالمقبض (Sway)؛ إرشادات X11 + فوق النوافذ + تحريك/سحب (X11) (مُتحقَّق (محاكاة))
-- [x] S5: Sway IPC (قراءة/تبديل/مراقبة) بجهاز لوحة مفاتيح افتراضية وإعداد `xkb_layout us,ara` (مُتحقَّق (محاكاة): 4/4)؛ X11 XKB (مُتحقَّق (محاكاة))
-- [x] S6: مراقبة الحافظة بلا تركيز: `zwlr_data_control_manager_v1` على Sway 1.9 وXFixes على X11 (مُتحقَّق (محاكاة))
-- [x] S7: AT-SPI: أحداث تركيز وتمييز حقل كلمة المرور دون قراءة نصوص (مُتحقَّق (محاكاة): Xvfb+GTK4 فقط)
-- [x] S8: `StatusNotifierItem` عبر `ksni` مع مضيف وهمي، وإعادة تسجيل بعد إعادة تشغيله (مُتحقَّق (محاكاة): 12/12)
-- [x] `kibo-probe`: فحص القدرات (نص + JSON) على Sway وXvfb (مُتحقَّق (محاكاة))
-- [x] `docs/platform-support.md` (مصفوفة S1–S8 × البيئات + الأدلة)
-- [x] ADR-0001 (الحقن والـ backend)، ADR-0002 (أداة الواجهة)، ADR-0003 (مقترح الرخصة)
-- [x] سكربت وخطوات البيئات غير المتوفرة: `scripts/phase0-collect.sh` و`docs/external-phase0.md`
-- [x] `just check`: fmt + clippy `-D warnings` + اختبارات كل النماذج (مُتحقَّق: `docs/verification/check-spikes.log`)
-- [ ] **قرار المستخدم:** Go/No-Go للمرحلة 1
-- [ ] **قرار المستخدم:** الرخصة (مقترح: GPL-3.0-or-later)
-- [ ] **قرار المستخدم:** خيار GNOME Wayland (امتداد Shell / نافذة XWayland / GNOME partial)
-- [ ] الأقسام 8–15 من `PROMPT.md` (غير موجودة في الملف المرفق؛ تنتهي عند VO-08)
+### المرحلة 1 — M1 (المنتج الأولي)
+- [x] مساحة عمل Cargo في الجذر: `kibo-core`، `kibo-platform`، `kibo-app` (bin `kibo`)، `exclude = ["spikes"]`، إصدار 0.1.0، رخصة GPL-3.0-or-later
+- [x] `kibo-core::keys`: `text_for_keysym` (تفكيك `UFEF5..UFEFC` → لآ/لأ/لإ/لا؛ `UFEFB` → U+0644 U+0627)، `display_label` (دائرة منقّطة للتشكيل)، الصفوف الفيزيائية AD/AC/AB
+- [x] `kibo-core::layout`: تحميل XKB عبر xkbcommon، نصوص الصفوف للمستويين 0/1، `LayoutId::from_system_name` (English (US)/Arabic/…) و`short_label`
+- [x] `kibo-core::config`: JSON في `$XDG_CONFIG_HOME/kibo/config.json` (هوامش، always_on_top، layout_override)، تجاهل الحقول المجهولة ورفض القيم غير الصالحة
+- [x] `kibo-platform`: `vkbd` (Wayland vkbd، keymap نصي + keymap تخطيط لأزرار التحكم)، `xtest` (X11)، `keymap_text`، `Injector` موحّد (`type_text` / `tap_control`)
+- [x] `kibo-platform::probe`: `Capabilities` (جلسة، Wayland globals، X11 extensions، الصينية، RemoteDesktop portal)، اختيار backend، `doctor` نص/JSON، اختبارات وحدة للقرار
+- [x] `kibo-platform::input_source`: Sway IPC (قراءة/تبديل؛ يفضّل لوحة غير افتراضية)، X11 XKB (`XkbGetState`/`XkbLatchLockState`)
+- [x] `kibo-platform::tray`: `StatusNotifierItem` عبر ksni + أيقونة ARGB 22×22 (AR/EN/DE/…)
+- [x] `kibo-app`: نافذة GTK4 (layer-shell على Wayland؛ إرشادات X11 بعد map)، صفوف ديناميكية من التخطيط النشط، Shift مزلاج، Backspace/Enter كأحداث مفتاح، زر تبديل اللغة، مقبض سحب، i18n ar/en
+- [x] CLI: `show` (افتراضي) | `hide` | `toggle` | `quit` (مثيل واحد عبر GtkApplication/D-Bus + SimpleActions) | `doctor [--json]` | `translate` (غير مدعوم صراحةً، exit 2)
+- [x] `--test-io` خفي: أسطر `KIBO keys_begin/key_geom/button/keys_end` وأوامر stdin
+- [x] `scripts/test-m1-sway.sh` → PASS=44 FAIL=0 (`docs/verification/wsl-sway/m1-sway.log`)
+- [x] `scripts/test-m1-x11.sh` → PASS=38 FAIL=0 (`docs/verification/xvfb/m1-x11.log`)
+- [x] `scripts/check-product.sh` + `just check` + وظيفة `product` في CI
+- [x] `LICENSE` (نص GPL-3.0 الرسمي)، ADR-0003 مقبول، ADR-0004 (المعمارية ونطاق M1)، README
+
+### المرحلة 0 — إثبات الجدوى (مكتملة)
+- [x] تهيئة بيئة WSL2 Ubuntu 24.04 (Rust 1.99.1، Sway 1.9 headless، Xvfb+openbox، gtk4-layer-shell 1.3.0 من المصدر)
+- [x] `kibo-inject` (Wayland vkbd + X11 XTest + مؤشر وهمي)، `kibo-overlay`، `kibo-probe`، `kibo-sni`، `kibo-clip`، `kibo-inputsrc`، `kibo-atspi`
+- [x] S1–S8 على Sway headless وXvfb+openbox (سجلات في `docs/verification/`): inject 10/10، overlay 15/15، inputsrc-sway 4/4، x11-spike 25/25، sni 12/12، clip، atspi، probe
+- [x] `docs/platform-support.md`، ADR-0001، ADR-0002، `docs/external-phase0.md`، `scripts/phase0-collect.sh`
+- [x] `just check` للمرحلة 0 (`docs/verification/check-spikes.log`)
+
+### غير منفَّذ بعد (مراحل لاحقة — M2+)
+- [ ] الترجمة (محرك محلي مثل Bergamot أو خدمة خارجية + واجهة) — `kibo translate` يعلن عدم الدعم فقط
+- [ ] الإيموجي
+- [ ] الحافظة: المراقبة (data-control / XFixes) وسجل الحافظة
+- [ ] مساعد الكتابة: التشكيل التلقائي، اقتراحات الكلمات، تدقيق
+- [ ] الإدخال الصوتي (whisper/onnx)
+- [ ] الوضع الكامل (123/رموز)، الأسهم والتبويب والحذف الأمامي، مفاتيح مكررة (repeat)
+- [ ] شاشة إعدادات/سمات/حجم خط/شفافية
+- [ ] مراقبة تغيير التخطيط الخارجي (watch) وتحديث الصينية عند التبديل
+- [ ] حقن Wayland عبر RemoteDesktop portal / libei (GNOME/KDE) — GNOME/KDE = partial
+- [ ] محوّل Hyprland
+- [ ] إعادة التركيز للنافذة السابقة عند أول map على X11
+- [ ] إصدار .deb/AppImage وتوقيع/حزم
 
 ### اختبارات خارج WSL (غير مُتحقَّق)
-- [ ] GNOME Wayland (S1–S8) — يلزم جهاز حقيقي
+- [ ] GNOME Wayland (S1–S8، حقن portal) — يلزم جهاز حقيقي
 - [ ] KDE Wayland (S1–S8، `ext-data-control`، `org.kde.keyboard`) — يلزم جهاز حقيقي
 - [ ] Hyprland — يلزم جهاز حقيقي
-- [ ] Sway حقيقي بلوحة مفاتيح فعلية ولوحة صينية حقيقية (S5، S8)
-- [ ] Qt وChromium على Wayland (S1–S3)
-- [ ] شاشة لمس حقيقية (S1)
+- [ ] Sway حقيقي بلوحة مفاتيح فعلية ولوحة صينية حقيقية
+- [ ] Qt وChromium على Wayland؛ شاشة لمس حقيقية
+- [ ] لوحة صينية حقيقية (KDE/waybar/امتداد GNOME)
 
 ## آخر أوامر ونتائجها
-- `bash scripts/check-spikes.sh` → fmt OK، clippy بلا تحذيرات، اختبارات كل النماذج ناجحة (`docs/verification/check-spikes.log`)
-- `spike-wlroots-inject.sh` → PASS=10 FAIL=0
-- `spike-wlroots-overlay.sh` → PASS=15 FAIL=0
-- `spike-wlroots-inputsrc.sh` → PASS=4 FAIL=0
-- `spike-x11.sh` → PASS=25 FAIL=0
-- `sni-selftest.sh` → 12 passed, 0 failed (mock watcher)
-- `clip-selftest.sh` → PASS (Wayland wlr-data-control + X11 XFixes)
-- `inputsrc-selftest.sh` → X11 9 PASS / 0 FAIL / 1 SKIP؛ Sway 9 PASS / 0 FAIL / 1 SKIP + مسارات الخطأ؛ `spike-wlroots-inputsrc.sh` (Sway مع جهاز لوحة مفاتيح افتراضية) PASS=4 FAIL=0
-- `just check` → exit 0
-- `spike-wlroots-inject.sh` → PASS=10 FAIL=0 (بعد التعديلات النهائية)
-- `atspi-selftest.sh` → PASS (Xvfb + GTK4)
-- `spike-probe.sh` → تقرير Sway وXvfb وSway+mock watcher
+- `bash scripts/check-product.sh` → fmt OK، clippy `-D warnings` بلا تحذيرات، اختبارات الوحدة كلها ناجحة (kibo-core 13، kibo-platform 9، kibo-app 2)، بناء `kibo` ناجح (`docs/verification/check-product.log`)
+- `bash scripts/test-m1-sway.sh` → PASS=44 FAIL=0 (`docs/verification/wsl-sway/m1-sway.log`)
+- `bash scripts/test-m1-x11.sh` → PASS=38 FAIL=0 (`docs/verification/xvfb/m1-x11.log`)
+- `bash scripts/check-spikes.sh` → fmt OK، clippy بلا تحذيرات، اختبارات النماذج ناجحة (`docs/verification/check-spikes.log`)
+- اختبارات المرحلة 0 التكاملية: inject 10/10، overlay 15/15، inputsrc-sway 4/4، x11-spike 25/25، sni 12/12، clip، atspi، probe (السجلات في `docs/verification/`)
 
 ## قرارات
-- ADR-0001 (مقترح): اختيار الـ backend بفحص القدرة؛ `virtual-keyboard-v1` على wlroots، RemoteDesktop portal (غير منفَّذ) لبقية Wayland، XTest على X11؛ تحويل `UFEFB` إلى U+0644 U+0627؛ اتصال virtual-keyboard دائم؛ لا uinput/ydotool.
-- ADR-0002 (مقترح): GTK4 + libadwaita + gtk4-layer-shell 1.3.0 (من المصدر على Ubuntu 24.04) + gdk4-x11/x11rb؛ إزالة `WM_TAKE_FOCUS` و`WM_HINTS.input=False` بعد map؛ خيار GNOME بانتظار المستخدم.
-- ADR-0003 (مقترح، بانتظار المستخدم): GPL-3.0-or-later. القيمة الحالية في `Cargo.toml` مؤقتة.
-- قرار تنفيذي: أسماء المفاتيح `UFEFB`/`Arabic_fathatan` (وليست أسماء عربية)؛ السحب عبر مقبض سفلي وتثبيته عند `drag-end`؛ اختبار S5 على Sway يتطلب جهاز لوحة مفاتيح افتراضية وإعداد `xkb_layout us,ara`.
+- ADR-0001 (مقبول): الاختيار بفحص القدرة؛ `virtual-keyboard-v1` على wlroots، XTest على X11؛ RemoteDesktop portal غير منفَّذ؛ تحويل `UFEFB` → U+0644 U+0627؛ اتصال vkbd دائم؛ لا uinput/ydotool.
+- ADR-0002 (مقبول): GTK4 + gtk4-layer-shell 1.3.0 (من المصدر على Ubuntu 24.04) + gdk4-x11/x11rb؛ إزالة `WM_TAKE_FOCUS` و`WM_HINTS.input=False` بعد map.
+- ADR-0003 (مقبول): GPL-3.0-or-later + `LICENSE` رسمي.
+- ADR-0004 (مقبول): ثلاث crates؛ منتج M1 كما في الجدول أعلاه؛ `--test-io` للاختبارات؛ صفوف 12/11/11 + `⇧`/`⌫` + سطر سفلي (`،`/`,` مسافة `.` `⏎`).
+- افتراضيات M1 (لأن §§8–15 ناقصة): لا ترجمة/إيموجي/حافظة/صوت في M1؛ لا وضع 123؛ الأسهم/التبويب مؤجلة؛ GNOME/KDE partial؛ الصينية StatusNotifierItem فقط.
+- قرارات تنفيذية: Sway يقرأ ويبدّل على لوحة غير افتراضية إن وُجدت (keymap لوحة kibo يتحكم به العميل) وإلا `input type:keyboard xkb_switch_layout next`؛ اللغة الافتراضية للنظام تُقرأ من الاسم المعروض مع خريطة أسماء، والمجهول يرجع `us` مع رسالة عند التبديل؛ زر اللغة يبدّل تخطيط النظام ثم يقرأ الاسم الجديد ويعيد البناء.
 
 ## قيود وأعطال مفتوحة
-- `WM_TAKE_FOCUS` من GTK يسرق التركيز على Openbox عند النقر؛ عولج بإزالته بعد map (S1 X11).
-- عند أول map على Openbox (`focusNew=yes`) تأخذ المنصة التركيز مرة واحدة قبل تطبيق الإرشادات؛ يلزم حل في المنتج (إعادة التركيز للنافذة السابقة أو بديل).
-- السحب على X11: إزاحة (40,−32) بدل (40,−30) (فرق بكسلين من تقريب حدث المؤشر).
-- `virtual_keyboard_unstable_v1` غير مشحون في wayland-protocols 0.32 → XML منسوخ من wlroots 0.17.1.
-- اختبار AT-SPI على Wayland وQt/Chromium غير مُتحقَّق؛ اختبار الصينية على لوحة حقيقية غير مُتحقَّق.
+- X11: أول map على Openbox (`focusNew=yes`) قد يأخذ التركيز للنافذة مرة واحدة قبل تطبيق الإرشادات؛ النقرات اللاحقة لا تسحب التركيز.
+- Sway: بعد حقن نص يستبدل keymap جهاز kibo الافتراضي؛ في بيئة بلا لوحة حقيقية (headless) لا يمكن تبديل التخطيط بعد أول حقن (الاختبار يستخدم مثيلًا جديدًا للمرحلة العربية). على سطح مكتب بلوحة حقيقية يستهدف المحوّل اللوحة الفعلية.
+- تبديل تخطيط غير معروف الاسم (خارج خريطة `from_system_name`) يبقي الصفوف الحالية مع رسالة «تخطيط غير مدعوم».
+- الصينية تتطلب `StatusNotifierWatcher` + مضيف؛ وإلا `tray=unavailable` (لا تعطيل).
 - `libgtk4-layer-shell-dev` غير متوفرة في Ubuntu 24.04 → بناء من المصدر.
-- `cargo-deny` و`cargo-machete` غير مثبّتين في بيئة WSL (لم تُضف `deny.toml` قبل حسم الرخصة).
+- `PROMPT.md` §§8–15 غير متوفرة؛ `cargo-deny` غير مثبّت ولم يُضف `deny.toml`.
+- اختبارات M1 التكاملية تحتاج بيئة WSL المجهزة (Sway/grim/xdotool/Xvfb/openbox)؛ CI يشغّل فحص الوحدة والبناء فقط.
 
 ## الخطوة التالية
-بانتظار المستخدم: Go/No-Go، الرخصة، خيار GNOME، وإرسال الأقسام 8–15 من البرومبت (المعمارية، الخصوصية، الاختبارات/CI، التوزيع، المراحل، التقارير، المراجع) قبل بدء أي كود منتج.
+إرسال الأقسام 8–15 من `PROMPT.md` (أو تأكيد استمرار الافتراضات)، ثم بدء M2: الحافظة + الإيموجي + الترجمة، ثم مساعد الكتابة والإدخال الصوتي، ثم GNOME/KDE/لوحة حقيقية.

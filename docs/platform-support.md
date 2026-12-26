@@ -119,3 +119,17 @@
 - Sway headless (`docs/verification/wsl-sway/probe.log`): vkbd/vptr/layer-shell/data-control(wlr)/im-v2/fractional-scale = true، data-control(ext) = false، الصينية غير مدعومة بلا مضيف، ثم مدعومة مع المضيف الوهمي.
 - Xvfb (`docs/verification/xvfb/probe.log`): XTEST/XFIXES/XKEYBOARD = true، الباقي كما هو.
 - القرار يعتمد على وجود القدرات لا على اسم سطح المكتب.
+
+## 7. حالة المنتج M1 (بعد المرحلة 0)
+
+المنتج `kibo` (crates/kibo-*) أُضيف في M1. التفاصيل المعمارية والنطاق في `docs/adr/ADR-0004-product-architecture-m1.md`.
+
+| الاختبار | البيئة | النتيجة | السجل |
+|---|---|---|---|
+| منتج M1 كامل (نوافذ، نقرات، حقن، Shift، Backspace/Enter، تبديل لغة النظام، لا، فتحة، سحب، hide/show/quit، doctor، translate) | Sway headless 1280×720 | PASS=44 FAIL=0 (مُتحقَّق (محاكاة)) | `docs/verification/wsl-sway/m1-sway.log` |
+| منتج M1 كامل (إرشادات X11، 20 نقرة، تركيز، تبديل XKB، لا، فتحة، سحب، hide/show/quit) | Xvfb 1280×800 + openbox | PASS=38 FAIL=0 (مُتحقَّق (محاكاة)) | `docs/verification/xvfb/m1-x11.log` |
+
+- Sway: تبديل اللغة عبر زر الواجهة نجح قبل أول حقن نص (بعد الحقن يستبدل keymap جهاز kibo الافتراضي في headless؛ راجع القيود في ADR-0004). المرحلة العربية استخدمت مثيلًا جديدًا.
+- X11: عند أول map أخذت النافذة التركيز مرة واحدة (Openbox focusNew) ثم أُعيد تركيز الحقل؛ كل النقرات اللاحقة لم تسحب التركيز (`focus_cycles` ثابت).
+- الصينية: `tray=unavailable` في جلسة الاختبار بلا watcher (متوقع).
+- GNOME/KDE/Hyprland/عتاد حقيقي/شاشات لمس/Qt وChromium على Wayland/لوحة صينية حقيقية: ما زالت **غير مُتحقَّق**.

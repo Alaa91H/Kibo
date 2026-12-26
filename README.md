@@ -1,55 +1,80 @@
 # Kibo
 
 لوحة مفاتيح افتراضية ذكية ومترجم لسطح مكتب Linux، مكتوبة بـ Rust.
-المواصفات الكاملة في `PROMPT.md`.
+المواصفات المتاحة في `PROMPT.md` (تنتهي عند VO-08؛ الأقسام 8–15 غير موجودة).
 
-**الحالة الحالية: المرحلة 0 (إثبات الجدوى) — مكتملة، بانتظار قرار Go/No-Go.**
-لا يوجد كود منتج بعد؛ الموجود نماذج صغيرة في `spikes/` ونتائجها في `docs/`.
+**الحالة الحالية: المرحلة 1 — نواة المنتج (M1).**
+توجد لوحة مفاتيح عاملة بحقن نص عربي/إنجليزي وتبديل لغة النظام على Sway (Wayland wlroots) وX11، مع صينية وأوامر CLI و`doctor`.
+الميزات الأخرى (الترجمة، الإيموجي، سجل الحافظة، مساعد الكتابة، الإدخال الصوتي، الوضع الكامل 123، الإعدادات) **غير منفَّذة بعد** — انظر `PROGRESS.md` و`docs/adr/ADR-0004-product-architecture-m1.md`.
 
-## أين أبدأ
+## البنية
 
-| الملف | المحتوى |
+| المسار | المحتوى |
 |---|---|
-| `PROMPT.md` | برومبت البناء الكامل (الأقسام 0–7 فقط؛ الأقسام 8–15 ناقصة) |
-| `PROGRESS.md` | سجل التقدم وحالة المهام والقرارات |
-| `docs/platform-support.md` | نتائج S1–S8 لكل بيئة (مُتحقَّق / غير مُتحقَّق) |
-| `docs/adr/ADR-0001-...` | مسارات حقن المفاتيح واختيار الـ backend |
-| `docs/adr/ADR-0002-...` | أداة الواجهة (GTK4 + layer-shell + X11) |
-| `docs/adr/ADR-0003-...` | مقترح الرخصة (بانتظار القرار) |
-| `docs/external-phase0.md` | خطوات الاختبار على GNOME/KDE/Sway/X11 الحقيقية |
-| `docs/verification/` | سجلات كل التشغيلات |
-| `spikes/` | نماذج المرحلة 0: `kibo-probe`, `kibo-inject`, `kibo-overlay`, `kibo-sni`, `kibo-clip`, `kibo-inputsrc`, `kibo-atspi` |
-| `scripts/phase0-collect.sh` | جمع أدلة المرحلة 0 على جهاز حقيقي |
+| `crates/kibo-core` | منطق نقي: `keys` (keysym → نص + تفكيك ربطات العربية)، `layout` (صفوف XKB)، `config` (JSON) |
+| `crates/kibo-platform` | تكامل لينكس: حقن (`zwp_virtual_keyboard_v1` / XTest)، فحص القدرات، محوّلات مصدر الإدخال (Sway IPC / X11 XKB)، الصينية (ksni) |
+| `crates/kibo-app` | التنفيذي `kibo`: نافذة GTK4 + layer-shell/X11 hints، صفوف ديناميكية، Shift، زر اللغة، سحب، i18n ar/en |
+| `spikes/` | نماذج المرحلة 0 (إثبات الجدوى) وأدلتها |
+| `docs/` | `platform-support.md`، ADR-0001..0004، `verification/` (سجلات التشغيل) |
 
-## التشغيل
-
-المشروع يُبنى ويُختبر على Linux (التطوير جرى داخل WSL2 Ubuntu 24.04).
+## البناء والتشغيل (Linux / WSL2 Ubuntu 24.04)
 
 ```bash
-# تهيئة بيئة Ubuntu 24.04 (مرة واحدة، بصلاحيات root)
+# تهيئة البيئة مرة واحدة (بصلاحيات root)
 sudo bash scripts/wsl-provision.sh
 sudo bash scripts/wsl-install-layer-shell.sh
 
-# الفحص: تنسيق + clippy (بلا تحذيرات) + اختبارات كل النماذج
-just check          # أو: bash scripts/check-spikes.sh
+# الفحص الكامل: تنسيق + clippy بلا تحذيرات + اختبارات (spikes + منتج)
+just check
+
+# بناء المنتج وتشغيله
+cargo build -p kibo-app
+./target/debug/kibo            # أو: cargo run -p kibo-app
 ```
 
-نماذج المرحلة 0 (من `spikes/`):
+### أوامر `kibo`
 
-| النموذج | الوظيفة |
+| الأمر | الوظيفة |
 |---|---|
-| `kibo-probe [--json]` | فحص القدرات (جلسة، globals، X11 extensions، الحافظة، الصينية، portals) |
-| `kibo-inject` | حقن: `vkbd-text`/`vkbd-key`/`vkbd-serve` (Wayland)، `xtest-text`/`xtest-key` (X11)، `pointer-click`/`pointer-drag`، `info` |
-| `kibo-overlay --backend wayland\|x11` | نافذة مفاتيح فوق النوافذ بلا سرقة تركيز |
-| `kibo-sni [--check\|--mock-watcher\|--self-test]` | أيقونة صينية StatusNotifierItem |
-| `kibo-clip` | مراقبة الحافظة (data-control على Wayland، XFixes على X11) |
-| `kibo-inputsrc` | قراءة/تبديل/مراقبة مصدر الإدخال (Sway IPC، X11 XKB) |
-| `kibo-atspi` | مراقبة أحداث تركيز AT-SPI وتمييز حقل كلمة المرور |
+| `kibo` / `kibo show` | إظهار لوحة المفاتيح (المثيل الوحيد يُنشأ عند أول نداء) |
+| `kibo hide` / `kibo toggle` / `kibo quit` | إخفاء / تبديل / إنهاء المثيل العامل عبر D-Bus |
+| `kibo doctor [--json]` | فحص القدرات: كل ميزة `supported` / `partial` / `unsupported` مع السبب |
+| `kibo translate ...` | **غير مدعوم في M1**: رسالة صريحة ورمز خروج 2 |
+| `kibo --test-io` | وضع الاختبارات: يطبع هندسة المفاتيح ويقرأ أوامر من stdin |
 
-سكربتات الاختبار لكل بيئة في `spikes/scripts/` (Sway headless، Xvfb+openbox، …) والسجلات في `docs/verification/`.
+### الإعداد
 
-## ملاحظات بيئة
+`$XDG_CONFIG_HOME/kibo/config.json` (أو `~/.config/kibo/config.json`) — كل الحقول اختيارية:
 
-- Ubuntu 24.04 لا توفر `libgtk4-layer-shell-dev`؛ يُبنى الإصدار 1.3.0 من المصدر عبر `scripts/wsl-install-layer-shell.sh`.
-- `virtual_keyboard_unstable_v1` غير موجود في `wayland-protocols` 0.32؛ النُسخ الرسمية في `spikes/kibo-inject/protocols/`.
-- WSL لا يكفي لاختبار GNOME/KDE الحقيقيين؛ انظر `docs/external-phase0.md`.
+```json
+{
+  "keyboard": {
+    "side_margin": 24,
+    "bottom_margin": 24,
+    "always_on_top": true,
+    "layout_override": null
+  }
+}
+```
+
+### الاختبارات التكاملية (WSL مع Sway/grim/xdotool/Xvfb/openbox)
+
+```bash
+bash scripts/test-m1-sway.sh   # Sway headless: 44 تأكيدًا، السجل docs/verification/wsl-sway/m1-sway.log
+bash scripts/test-m1-x11.sh    # Xvfb+openbox: 38 تأكيدًا، السجل docs/verification/xvfb/m1-x11.log
+```
+
+## الدعم حسب البيئة (M1)
+
+| البيئة | الحقن | النافذة بلا تركيز | تبديل اللغة | الصينية | الحالة |
+|---|---|---|---|---|---|
+| Sway / wlroots Wayland | `zwp_virtual_keyboard_v1` | layer-shell (top, keyboard_mode=none) | Sway IPC | StatusNotifierItem | **مُتحقَّق (محاكاة)** |
+| X11 | XTest | WM_HINTS.input=False + ABOVE + UTILITY | XKB groups | StatusNotifierItem | **مُتحقَّق (محاكاة)** |
+| GNOME Wayland | غير منفَّذ (يلزم RemoteDesktop portal) | — | — | — | **partial** |
+| KDE Wayland / Hyprland | غير منفَّذ | — | — | — | غير مُتحقَّق |
+
+التفاصيل الكاملة في `docs/platform-support.md`.
+
+## الرخصة
+
+GPL-3.0-or-later — انظر `LICENSE` و`docs/adr/ADR-0003-license-proposal.md`.
