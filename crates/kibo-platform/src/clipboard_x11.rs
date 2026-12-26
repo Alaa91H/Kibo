@@ -94,6 +94,20 @@ fn fetch_targets(
     Ok(Some(list))
 }
 
+/// Drain queued events; true when a newer CLIPBOARD selection arrived while
+/// the current fetch was running.
+fn drain_newer_selection(conn: &impl Connection, clipboard: Atom) -> Result<bool> {
+    let mut newer = false;
+    while let Some(event) = conn.poll_for_event().context("poll X11 events")? {
+        if let Event::XfixesSelectionNotify(ev) = event
+            && ev.selection == clipboard
+        {
+            newer = true;
+        }
+    }
+    Ok(newer)
+}
+
 /// Fetch clipboard text after checking the password-manager hint. Returns
 /// `Ok(None)` when the owner refuses every target or marks the selection as a
 /// password (`x-kde-passwordManagerHint`).
@@ -110,7 +124,31 @@ fn fetch_selection(
         // Never read, log or display password-manager selections.
         return Ok(None);
     }
-    fetch_text(conn, requestor, atoms, targets, again)
+    let text = fetch_text(conn, requestor, atoms, targets, again)?;
+    // A copy that arrived during the fetch may belong to another owner whose
+    // hint was never checked; discard this text and fetch the latest instead.
+    if drain_newer_selection(conn, atoms.clipboard)? {
+        *again = true;
+    }
+    Ok(text)
+}
+
+/// Fetch the current selection, retrying while newer selections arrive during
+/// a fetch so a password-hint verdict always matches the delivered text.
+fn fetch_latest(
+    conn: &impl Connection,
+    requestor: x11rb::protocol::xproto::Window,
+    atoms: &SelectionAtoms,
+    targets: &[(Atom, &str)],
+) -> Result<Option<String>> {
+    loop {
+        let mut again = false;
+        let fetched = fetch_selection(conn, requestor, atoms, targets, &mut again);
+        if again {
+            continue;
+        }
+        return fetched;
+    }
 }
 
 /// Fetch the clipboard text by converting CLIPBOARD to the first supported
@@ -255,8 +293,7 @@ pub(crate) fn watch(tx: Sender<ClipboardEvent>) -> Result<()> {
     ];
 
     // Report text that is already on the clipboard when Kibo starts.
-    let mut again = false;
-    match fetch_selection(&conn, requestor, &atoms, &targets, &mut again) {
+    match fetch_latest(&conn, requestor, &atoms, &targets) {
         Ok(Some(text)) => deliver(&tx, text),
         Ok(None) => {}
         Err(err) => {
@@ -269,17 +306,11 @@ pub(crate) fn watch(tx: Sender<ClipboardEvent>) -> Result<()> {
             if let Event::XfixesSelectionNotify(ev) = event
                 && ev.selection == clipboard
             {
-                loop {
-                    let mut again = false;
-                    match fetch_selection(&conn, requestor, &atoms, &targets, &mut again) {
-                        Ok(Some(text)) => deliver(&tx, text),
-                        Ok(None) => {}
-                        Err(err) => {
-                            let _ = tx.send(ClipboardEvent::Error(format!("{err:#}")));
-                        }
-                    }
-                    if !again {
-                        break;
+                match fetch_latest(&conn, requestor, &atoms, &targets) {
+                    Ok(Some(text)) => deliver(&tx, text),
+                    Ok(None) => {}
+                    Err(err) => {
+                        let _ = tx.send(ClipboardEvent::Error(format!("{err:#}")));
                     }
                 }
             }

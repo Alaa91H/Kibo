@@ -245,6 +245,12 @@ impl WordTracker {
         &self.word
     }
 
+    /// Number of characters actually typed for the current word, including
+    /// Arabic diacritics: what a replacement must erase from the field.
+    pub fn raw_len(&self) -> usize {
+        self.raw.chars().count()
+    }
+
     /// Feed text that was typed into the app. Non-word characters end the
     /// current word; very long runs are dropped instead of growing forever.
     pub fn on_text(&mut self, text: &str) {
@@ -475,11 +481,21 @@ mod tests {
         assert_eq!(tracker.word(), "helpful");
         tracker.on_break();
 
-        // Replacing a hamza-variant prefix updates both tracked views.
+        // Replacing a hamza-variant prefix updates both tracked views, and
+        // the raw length includes typed diacritics so replacement erases the
+        // full field prefix: 'انَ' + 'أنا' needs 3 Backspaces, not 2.
         tracker.on_text("ان");
+        assert_eq!(tracker.raw_len(), 2);
         assert!(requires_replacement(tracker.word(), "أنا"));
         tracker.replace_with("أنا");
         assert_eq!(tracker.word(), "أنا");
+        tracker.on_break();
+        tracker.on_text("انَ");
+        assert_eq!(tracker.word(), "ان");
+        assert_eq!(tracker.raw_len(), 3);
+        assert!(requires_replacement(tracker.word(), "أنا"));
+        tracker.replace_with("أنا");
+        assert_eq!(tracker.raw_len(), 3);
         tracker.on_break();
 
         // Accepting a completion keeps typed diacritics in the raw text, so

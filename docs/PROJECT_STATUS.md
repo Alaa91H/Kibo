@@ -27,7 +27,7 @@ All results are from WSL2 Ubuntu 24.04 on a Windows host (Sway 1.9 headless, wlr
 |---|---|---|---|
 | Formatting, Clippy, unit tests, debug build | `scripts/check-product.sh` | Pass; 92 unit tests (kibo-core 50, kibo-platform 36, kibo-app 6) | `target/test-logs/` after a local run; CI log on GitHub |
 | Sway end-to-end | `scripts/test-m1-sway.sh` | PASS=157 FAIL=0 | `target/test-logs/sway/m1-sway.log` |
-| X11 end-to-end | `scripts/test-m1-x11.sh` | PASS=107 FAIL=0, no process aborts; 300-character Arabic entry typed in about 0.3 s | `target/test-logs/x11/m1-x11.log` |
+| X11 end-to-end | `scripts/test-m1-x11.sh` | PASS=109 FAIL=0, no process aborts; 300-character Arabic entry typed in about 0.3 s | `target/test-logs/x11/m1-x11.log` |
 | Translation CLI | `scripts/test-translate.sh` | PASS=28 FAIL=0, against a local mock server | `target/test-logs/translate/translate.log` |
 | Phase 0 spikes | `scripts/check-spikes.sh` | Pass (fmt, Clippy, unit tests for all spike crates) | local run |
 
@@ -53,7 +53,7 @@ Legend: **Verified (simulated)** — tested end to end in WSL2 with a headless c
 | Injection | Control keys Tab, Left, Right, Delete, Up, Down, Home, End, PageUp, PageDown, Backspace, Enter | Working | Verified (simulated) |
 | Pages | `123` numbers and symbols, 32 emoji picker | Working | Verified (simulated) |
 | Clipboard | History of last 8 text items, watched without focus, multi-line typing, 2000-character limit, X11 `INCR` refusal | Working | Verified (simulated) |
-| Clipboard | Password-manager offers (`x-kde-passwordManagerHint`) skipped on Wayland MIME lists and on X11 `TARGETS` | Working | Unit-tested only (no password manager in the test sessions) |
+| Clipboard | Password-manager offers (`x-kde-passwordManagerHint`) skipped on Wayland MIME lists and on X11 `TARGETS`; text fetched while a newer selection arrives is refetched | Working | Unit-tested and verified (simulated X11 helper owner; Wayland MIME filter unit-tested only) |
 | Translation | `kibo translate` CLI: MyMemory and custom LibreTranslate server | Working | Verified (simulated, mock server) |
 | Translation | In-window panel: buffer, target picker (16 languages), manual source picker with Auto (local detection), swap, cancellation on edit/source/target change/swap, late-reply discard | Working | Verified (simulated, mock server) |
 | Translation | Consent gate, URL validation, 8 s timeout, 256 KiB reply cap, no redirects, response cleaning | Working | Unit-tested and CLI-tested |
@@ -88,7 +88,7 @@ Legend: **Verified (simulated)** — tested end to end in WSL2 with a headless c
 ## Known limitations
 
 - **Translation**: only 16 languages, local script detection distinguishes Arabic from Latin only, no translation history, panel ignores late replies but does not kill the worker thread, no protection for sensitive fields, no rate-limit backoff.
-- **Word suggestions**: completions come only from small built-in lists plus the personal dictionary (not Hunspell); tracked word comes from Kibo key presses only, so text pasted or translated ends the word; injection-failure logging path and extending an accepted word have no end-to-end test (the failure path cannot be disabled easily in the harness); hamza replacement is tested for `ان` → `أنا`, other hamza words follow the same rule.
+- **Word suggestions**: completions come only from small built-in lists plus the personal dictionary (not Hunspell); tracked word comes from Kibo key presses only, so text pasted or translated ends the word; injection-failure logging path and extending an accepted word have no end-to-end test (the failure path cannot be disabled easily in the harness); hamza replacement is tested for `ان` → `أنا` and `انَ` → `أنا` (fatha erased too), other hamza words follow the same rule.
 - **Injection**: a single background worker handles injections in click order, so clicks made while a long entry is being typed run after it; X11 direct typing covers characters the active group produces as one Unicode code point (dead keys and ligatures use the remap fallback); Wayland text keys use a fixed key map and remap a spare key code for non-ASCII text.
 - **Personal dictionary**: plain text file (not encrypted), maximum 5000 words, ASCII Latin or Arabic letters only (no digits or punctuation), Latin words stored lowercase, Arabic diacritics and tatweel removed; no in-app editor (CLI only).
 - **Control keys**: key repeat is missing; the control row appears on the letters page only.

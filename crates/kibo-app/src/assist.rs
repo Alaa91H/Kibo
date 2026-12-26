@@ -60,9 +60,10 @@ pub(crate) fn accept(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
     };
     let typed = st.tracker.word().to_string();
     if requires_replacement(&typed, &word) {
-        // Arabic hamza variants (`ان` + `أنا`): erase the typed prefix and type
-        // the full suggestion so the field gets the right spelling.
-        let backspaces = typed.chars().count();
+        // Arabic hamza variants (`ان` + `أنا`): erase everything typed for the
+        // word (including harakat, so `انَ` needs 3 Backspaces) and type the
+        // full suggestion so the field gets the right spelling.
+        let backspaces = st.tracker.raw_len();
         let chars = word.chars().count();
         st.tracker.replace_with(&word);
         refresh(&mut st);

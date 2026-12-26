@@ -521,10 +521,22 @@ echo "--- hamza-insensitive Arabic suggestion (X11) ---"
 click_label "."
 sleep 0.15
 for LAB in ا ن; do click_label "$LAB"; sleep 0.15; done
-TXT_HAMZA=$(field_get text)
+TXT_HAMZA_BASE=$(field_get text)
+for _ in $(seq 1 40); do
+  TXT_HAMZA_BASE=$(field_get text)
+  case "$TXT_HAMZA_BASE" in *"ان") break;; esac
+  sleep 0.1
+done
+# Add a fatha (Shift + row0 col0) so the typed prefix is 3 characters long.
+click_label "⇧"
+N=$(wait_keys "$N") || fail "no geometry block after Shift (hamza test)"
+click_key 0 0
+N=$(wait_keys "$N") || fail "no geometry block after fatha (hamza test)"
+TXT_HAMZA=$(python3 -c 'import sys; print(sys.argv[1] + "\u064e", end="")' "$TXT_HAMZA_BASE")
+if ! wait_field "$TXT_HAMZA"; then fail "fatha not typed before the hamza accept: got \"$(field_get text)\""; fi
 click_button sugg0
-EXP_HAMZA=$(python3 -c 'import sys; print(sys.argv[1][:-2] + "\u0623\u0646\u0627", end="")' "$TXT_HAMZA")
-if wait_field "$EXP_HAMZA"; then pass "X11: hamza-insensitive suggestion 'ان' -> slot 0 'أنا' replaced the typed prefix"; else fail "X11 hamza suggestion failed: got \"$(field_get text)\" expected \"$EXP_HAMZA\""; fi
+EXP_HAMZA=$(python3 -c 'import sys; print(sys.argv[1][:-2] + "\u0623\u0646\u0627", end="")' "$TXT_HAMZA_BASE")
+if wait_field "$EXP_HAMZA"; then pass "X11: hamza-insensitive suggestion 'انَ' (fatha included) -> slot 0 'أنا' replaced all 3 typed characters"; else fail "X11 hamza suggestion failed: got \"$(field_get text)\" expected \"$EXP_HAMZA\""; fi
 wait_log '^KIBO suggest accept word="أنا" chars=3 inserted=true' && pass "X11: 'أنا' accept logged (word=أنا, 3 chars replaced)" || fail "X11 no أنا accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
 
 echo "--- 123/symbols, emoji and clipboard pages ---"
@@ -585,6 +597,25 @@ LONG_MS=$(( ($(date +%s%N) - LONG_T0) / 1000000 ))
 echo "long entry typing: ${LONG_MS}ms"
 if [ "$LONG_OK" = "1" ] && [ "$LONG_MS" -lt 5000 ]; then pass "clicking the 300-char clipboard entry typed it into the app in ${LONG_MS}ms (under 5s)"; else fail "long clipboard typing failed: ok=$LONG_OK ${LONG_MS}ms len=$(field_get text | wc -m) expected_len=$(printf '%s' "$EXP_LONG" | wc -m)"; fi
 EXP_P="$EXP_LONG"
+echo "--- clipboard password-manager hint (X11 TARGETS) ---"
+CLIP_COUNT0=$(grep -c '^KIBO clipboard text' "$RT/kibo.log" || true)
+python3 "$ROOT/spikes/harness/python/clip_hint_owner.py" --text "hunter2-secret" --hint > "$RT/hint_owner.log" 2>&1 &
+HINT_PID=$!
+for _ in $(seq 1 40); do grep -q 'OWNER ready' "$RT/hint_owner.log" && break; sleep 0.1; done
+sleep 1.5
+CLIP_COUNT1=$(grep -c '^KIBO clipboard text' "$RT/kibo.log" || true)
+if [ "$CLIP_COUNT1" = "$CLIP_COUNT0" ] && ! grep -q 'hunter2-secret' "$RT/kibo.log"; then pass "X11: offer with x-kde-passwordManagerHint is skipped (not stored or logged)"; else fail "password-hint clipboard offer was stored: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"; fi
+kill "$HINT_PID" 2>/dev/null || true
+sleep 0.5
+python3 "$ROOT/spikes/harness/python/clip_hint_owner.py" --text "hint-control-ok" > "$RT/plain_owner.log" 2>&1 &
+PLAIN_PID=$!
+for _ in $(seq 1 40); do grep -q 'OWNER ready' "$RT/plain_owner.log" && break; sleep 0.1; done
+PLAIN_OK=0
+for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=15 entries=4' "$RT/kibo.log" && { PLAIN_OK=1; break; }; sleep 0.1; done
+[ "$PLAIN_OK" = "1" ] && pass "X11: control offer without the hint is stored (chars=15 entries=4)" || fail "control clipboard offer not stored: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
+kill "$PLAIN_PID" 2>/dev/null || true
+sleep 0.5
+N=$(wait_keys "$N") || fail "no geometry block after clipboard owner tests"
 click_button clip
 N=$(wait_keys "$N") || fail "no geometry block after leaving clipboard page"
 click_button emoji

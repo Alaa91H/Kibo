@@ -59,7 +59,6 @@ class FieldApp(Gtk.Application):
                 "app": "gtk4",
                 "title": self.title,
                 "text": text,
-                "cursor": self.entry.get_position(),
                 "codepoints": [f"U+{ord(c):04X}" for c in text],
                 "active": bool(self.active),
                 "focus_cycles": self.focus_events,
