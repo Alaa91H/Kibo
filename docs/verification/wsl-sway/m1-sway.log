@@ -1,5 +1,5 @@
 === Kibo M1: Sway end-to-end (product binary kibo) ===
-date: 2026-12-26T13:13:12Z
+date: 2026-12-26T13:31:58Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 sway: sway version 1.9
 gtk: 4.14.5
@@ -13,8 +13,9 @@ PASS doctor --json: session=wayland, virtual_keyboard=true, layer_shell=true, sw
 PASS doctor text: lists key injection, input source and supported/partial states
 
 === Phase A: English layout ===
-kibo: KIBO ready backend=wayland-vkbd layout=us layout_name="English (US)" tray=unavailable input_source="sway IPC"
+kibo: KIBO ready backend=wayland-vkbd layout=us layout_name="English (US)" tray=unavailable input_source="sway IPC" clipboard=wlr-data-control
 PASS A ready: backend=wayland-vkbd, layout=us (English (US)), input_source=sway IPC
+PASS A ready: clipboard watcher active (clipboard=wlr-data-control)
 tray state: tray=unavailable
 meta0: us|English (US)|0|792|296
 PASS A initial rows: layout=us name="English (US)" shift=0 size=792x296
@@ -23,7 +24,7 @@ PASS A us row0 col0 = q
 PASS A us row1 col1 = s
 PASS A home row ends with Backspace (row2 col12)
 PASS A bottom row ends with Enter (row3 col3)
-screenshot initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 400, "w": 792, "h": 296, "pixels": 95716}
+screenshot initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 400, "w": 792, "h": 296, "pixels": 91540}
 PASS A window x (side margin 24) (24 ~ 24)
 PASS A window y (720 - bottom_margin 24 - height) (400 ~ 400)
 PASS A window width matches geometry (792 ~ 792)
@@ -49,20 +50,20 @@ PASS A focus stayed in the app after Backspace/Enter
 --- A: drag grip by (+40,-30) ---
 move log: KIBO moved mode=layer-shell side_margin=64 bottom_margin=54
 PASS A grip drag moved margins to side=64 bottom=54
-screenshot moved: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 64, "y": 370, "w": 792, "h": 296, "pixels": 95716}
+screenshot moved: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 64, "y": 370, "w": 792, "h": 296, "pixels": 91540}
 PASS A dragged window x (64) (64 ~ 64)
 PASS A dragged window y (720-54-height) (370 ~ 370)
 --- A: remote commands hide, show, quit ---
 screenshot hidden: {"found": false, "screen_width": 1280, "screen_height": 720}
 PASS A remote 'kibo hide' hid the keyboard window
-screenshot shown: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 64, "y": 370, "w": 792, "h": 296, "pixels": 95716}
+screenshot shown: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 64, "y": 370, "w": 792, "h": 296, "pixels": 91540}
 PASS A remote 'kibo show' showed the keyboard again (single instance)
 PASS A remote 'kibo quit' terminated the running instance
 
 === Phase B: fresh instance, language switch -> Arabic ===
-kibo: KIBO ready backend=wayland-vkbd layout=us layout_name="English (US)" tray=unavailable input_source="sway IPC"
+kibo: KIBO ready backend=wayland-vkbd layout=us layout_name="English (US)" tray=unavailable input_source="sway IPC" clipboard=wlr-data-control
 PASS B fresh instance started on us
-screenshot B initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 400, "w": 792, "h": 296, "pixels": 95716}
+screenshot B initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 400, "w": 792, "h": 296, "pixels": 91540}
 field ready: active=True cycles=1
 --- B: language button switches the system layout to Arabic ---
 switch log: KIBO layout switched name="Arabic" xkb=ara via="sway IPC"
@@ -89,13 +90,39 @@ PASS B quit closed the second instance
 
 === Phase C: tray icon with mock StatusNotifierWatcher ===
 mock watcher: mock-watcher: owned org.kde.StatusNotifierWatcher (mock host, not a real panel)|tray: registered (StatusNotifierItem via ksni; mock data; AR/EN/DE/ZH sources are simulated)|
-kibo: KIBO ready backend=wayland-vkbd layout=us layout_name="English (US)" tray=registered input_source="sway IPC"
+kibo: KIBO ready backend=wayland-vkbd layout=us layout_name="English (US)" tray=registered input_source="sway IPC" clipboard=wlr-data-control
 PASS C product tray registered against watcher + host (tray=registered)
 PASS C quit closed the tray session instance
-kibo log errors (stderr lines, phase C):
+
+=== Phase D: 123/symbols, emoji and clipboard pages ===
+field ready: active=False cycles=0
+kibo: KIBO ready backend=wayland-vkbd layout=us layout_name="English (US)" tray=unavailable input_source="sway IPC" clipboard=wlr-data-control
+PASS D ready: clipboard watcher active (clipboard=wlr-data-control)
+screenshot D initial: {"found": true, "screen_width": 1280, "screen_height": 720, "x": 24, "y": 400, "w": 792, "h": 296, "pixels": 91540}
+PASS D mode button opens the numbers/symbols page (page=symbols)
+PASS D symbols page: clicking '7' typed 7
+PASS D symbols page: Backspace key removed the character
+PASS D mode button (abc) returns to the letters page
+--- D: emoji picker ---
+PASS D emoji button opens the emoji page (page=emoji)
+PASS D emoji page: clicking 😀 typed 😀 (U+1F600)
+PASS D emoji page: clicking ❤ typed ❤ (U+2764)
+PASS D key log confirms emoji codepoint U+1F600
+--- D: clipboard history ---
+PASS D clipboard button opens the history page (page=clipboard)
+PASS D empty clipboard page still offers Backspace/space/Enter
+PASS D clipboard watcher reported 'clip نص' without focus (chars=7 entries=1)
+PASS D clicking the clipboard entry typed its text into the app
+PASS D second copy added a new history entry (entries=2)
+PASS D history is newest-first (second=row 0, clip نص=row 1)
+PASS D clicking the newest entry typed 'second'
+PASS D focus stayed in the app through pages, emoji and clipboard clicks (focus_cycles=1)
+PASS D clipboard button again returns to the letters page
+PASS D quit closed the pages instance
+kibo log errors (stderr lines, phase D):
 libEGL warning: failed to get driver name for fd -1
 libEGL warning: MESA-LOADER: failed to retrieve device information
 libEGL warning: failed to get driver name for fd -1
 MESA: error: ZINK: failed to choose pdev
 libEGL warning: egl: failed to create dri2 screen
-=== RESULT: PASS=47 FAIL=0 ===
+=== RESULT: PASS=67 FAIL=0 ===

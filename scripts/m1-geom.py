@@ -3,6 +3,7 @@
 
 Modes:
   meta                 -> xkb|layout_name|shift|width|height
+  page                 -> letters|symbols|emoji|clipboard
   key <row> <col>      -> label|x|y
   find <label>         -> row|col|x|y  (first key with that label)
   button <name>        -> x|y
@@ -39,10 +40,17 @@ def main() -> int:
         for m in re.finditer(r"KIBO button name=(\S+) x=(-?\d+) y=(-?\d+)", block)
     }
 
+    page = re.search(r"KIBO page name=(\S+)", block)
+
     if mode == "meta":
         if not meta:
             return 1
         print("|".join(meta.groups()))
+        return 0
+    if mode == "page":
+        if not page:
+            return 1
+        print(page.group(1))
         return 0
     if mode == "key" and len(sys.argv) >= 5:
         row, col = int(sys.argv[3]), int(sys.argv[4])

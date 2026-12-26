@@ -3,7 +3,8 @@
 # Verifies: x11-xtest backend, X11 window hints (no focus, above, utility),
 # placement, 20 pointer clicks delivering 'a' with focus kept, Shift latch,
 # Backspace/Enter, language switch through XKB groups -> Arabic rows, lam-alef
-# codepoints, harakat shift, drag, hide/show/quit remote commands.
+# codepoints, harakat shift, drag, hide/show/quit remote commands,
+# 123/symbols page, emoji picker and clipboard history (xclip).
 set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 SPIKES=$ROOT/spikes
@@ -37,6 +38,7 @@ echo "gtk: $(pkg-config --modversion gtk4)"
 RT=$(mktemp -d /tmp/kibo-rt-m1x11.XXXXXX); chmod 700 "$RT"
 XVFB_PID=""; OB_PID=""; FIELD_PID=""; KIBO_PID=""
 cleanup() {
+  pkill -x xclip 2>/dev/null || true
   [ -n "$KIBO_PID" ] && kill "$KIBO_PID" 2>/dev/null
   [ -n "$FIELD_PID" ] && kill "$FIELD_PID" 2>/dev/null
   [ -n "$OB_PID" ] && kill "$OB_PID" 2>/dev/null
@@ -152,6 +154,11 @@ if echo "$READY" | grep -q '^KIBO ready backend=x11-xtest layout=us layout_name=
   pass "ready: backend=x11-xtest, layout=us (English (US)), input_source=X11 XKB"
 else
   fail "ready line unexpected"; sed -n '1,20p' "$RT/kibo.log"
+fi
+if echo "$READY" | grep -q 'clipboard=x11-xfixes'; then
+  pass "ready: clipboard watcher active (clipboard=x11-xfixes)"
+else
+  fail "ready line missing clipboard=x11-xfixes: $READY"
 fi
 X11LINE=$(grep -m1 '^KIBO x11 xid=' "$RT/kibo.log")
 echo "x11 line: $X11LINE"
@@ -344,6 +351,51 @@ if [ "$XF" = "$FIELD_XID" ] && [ "$(field_get active)" = "True" ] && [ "$(field_
   pass "after hide/show clicks do not take focus (focus_cycles stayed $post_show_cycles)"
 else
   fail "focus changed after hide/show click: xfocus=$XF active=$(field_get active) cycles=$(field_get focus_cycles)/$post_show_cycles"
+fi
+echo "--- 123/symbols, emoji and clipboard pages ---"
+PAGE_CYCLES=$(field_get focus_cycles)
+click_button clip
+N=$(wait_keys "$N") || fail "no geometry block after clip button"
+if [ "$(geom page)" = "clipboard" ]; then pass "clipboard button opens the history page (page=clipboard)"; else fail "page after clip click: $(geom page)"; fi
+printf 'Xclip سلام' | xclip -selection clipboard -loops 5 2>>"$RT/xclip.err" || fail "xclip failed: $(tail -1 "$RT/xclip.err")"
+CLIP_OK=0
+for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=10 entries=1' "$RT/kibo.log" && { CLIP_OK=1; break; }; sleep 0.1; done
+[ "$CLIP_OK" = "1" ] && pass "clipboard watcher reported 'Xclip سلام' (chars=10 entries=1)" || fail "no clipboard text log: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
+N=$(wait_keys "$N") || fail "no geometry block after clipboard text arrived"
+CL=$(geom find "Xclip سلام") || fail "clipboard entry not found in geometry"
+before_text=$(field_get text)
+click_key "$(echo "$CL" | cut -d'|' -f1)" "$(echo "$CL" | cut -d'|' -f2)"
+EXP_P=$(python3 -c 'import sys; print(sys.argv[1] + sys.argv[2], end="")' "$before_text" "Xclip سلام")
+if wait_field "$EXP_P"; then pass "clicking the clipboard entry typed 'Xclip سلام' into the app"; else fail "clipboard entry paste failed: got \"$(field_get text)\""; fi
+click_button clip
+N=$(wait_keys "$N") || fail "no geometry block after leaving clipboard page"
+click_button emoji
+N=$(wait_keys "$N") || fail "no geometry block after emoji button"
+if [ "$(geom page)" = "emoji" ]; then pass "emoji button opens the emoji page (page=emoji)"; else fail "page after emoji click: $(geom page)"; fi
+EM=$(geom find "😀") || fail "emoji 😀 not found in geometry"
+click_key "$(echo "$EM" | cut -d'|' -f1)" "$(echo "$EM" | cut -d'|' -f2)"
+EXP_E=$(python3 -c 'import sys; print(sys.argv[1] + "\U0001F600", end="")' "$EXP_P")
+if wait_field "$EXP_E"; then pass "emoji page: clicking 😀 typed 😀 (U+1F600)"; else fail "emoji typing failed: got \"$(field_get text)\""; fi
+click_button emoji
+N=$(wait_keys "$N") || fail "no geometry block after leaving emoji page"
+click_button mode
+N=$(wait_keys "$N") || fail "no geometry block after 123 button"
+if [ "$(geom page)" = "symbols" ]; then pass "mode button opens the numbers/symbols page (page=symbols)"; else fail "page after mode click: $(geom page)"; fi
+D7=$(geom find "7") || fail "key '7' not on symbols page"
+click_key "$(echo "$D7" | cut -d'|' -f1)" "$(echo "$D7" | cut -d'|' -f2)"
+EXP_S=$(python3 -c 'import sys; print(sys.argv[1] + "7", end="")' "$EXP_E")
+if wait_field "$EXP_S"; then pass "symbols page: clicking '7' typed 7"; else fail "symbols page typing failed: got \"$(field_get text)\""; fi
+BS=$(geom find "⌫") || fail "Backspace key not found on symbols page"
+click_key "$(echo "$BS" | cut -d'|' -f1)" "$(echo "$BS" | cut -d'|' -f2)"
+if wait_field "$EXP_E"; then pass "symbols page: Backspace key removed the 7"; else fail "symbols Backspace failed: got \"$(field_get text)\""; fi
+click_button mode
+N=$(wait_keys "$N") || fail "no geometry block after abc button"
+if [ "$(geom page)" = "letters" ]; then pass "mode button (abc) returns to the letters page"; else fail "page after second mode click: $(geom page)"; fi
+PAGE_FOCUS=$(xdotool getwindowfocus 2>/dev/null)
+if [ "$PAGE_FOCUS" = "$FIELD_XID" ] && [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "$PAGE_CYCLES" ]; then
+  pass "focus stayed in the app through pages, emoji and clipboard clicks (focus_cycles=$PAGE_CYCLES)"
+else
+  fail "focus changed after page clicks: xfocus=$PAGE_FOCUS active=$(field_get active) cycles=$(field_get focus_cycles)/$PAGE_CYCLES"
 fi
 echo "--- single layout: language button reports no switch ---"
 setxkbmap -layout us

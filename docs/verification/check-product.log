@@ -5,42 +5,43 @@ cargo 1.99.1 (5f94df478 2026-08-27)
 fmt exit: 0
 
 === clippy: kibo workspace ===
+    Checking kibo-platform v0.1.0 (/mnt/c/Users/alahu/Desktop/Kibo/crates/kibo-platform)
     Checking kibo-app v0.1.0 (/mnt/c/Users/alahu/Desktop/Kibo/crates/kibo-app)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.62s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.86s
 clippy exit: 0
 === test: kibo workspace ===
-running 13 tests
-test config::tests::defaults_roundtrip ... ok
-test config::tests::invalid_values_are_rejected ... ok
-test config::tests::unknown_fields_are_ignored_and_missing_fields_default ... ok
-test keys::tests::combining_marks_get_a_dotted_circle_only_for_display ... ok
-test keys::tests::other_ligatures_decompose ... ok
 test keys::tests::plain_letters_and_emoji_keep_text ... ok
 test layout::tests::short_labels ... ok
-test keys::tests::lam_alef_ligature_resolves_to_two_letters ... ok
-test layout::tests::system_layout_names_map_to_xkb_layouts ... ok
 test layout::tests::arabic_rows_match_the_compact_layout_in_the_prompt ... ok
 test layout::tests::lam_alef_key_is_two_code_points_and_shift_is_lam_alef_madda ... ok
+test layout::tests::system_layout_names_map_to_xkb_layouts ... ok
+test pages::tests::emoji_page_has_four_rows_of_eight ... ok
+test pages::tests::every_key_on_both_pages_is_unique ... ok
+test pages::tests::symbol_page_has_ascii_single_character_keys ... ok
 test layout::tests::arabic_shift_level_carries_diacritics ... ok
 test layout::tests::us_layout_letters_and_shift ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
-     Running unittests src/lib.rs (/home/dev/kibo-target-product/debug/deps/kibo_platform-7d481b771e651d7d)
+     Running unittests src/lib.rs (/home/dev/kibo-target-product/debug/deps/kibo_platform-417de364554d9f14)
 
-running 10 tests
+running 14 tests
+test clipboard::tests::deliver_refuses_oversized_text_with_an_error ... ok
+test clipboard::tests::deliver_sends_text_and_drops_empty_text ... ok
+test clipboard::tests::backend_labels ... ok
+test doctor::tests::clipboard_watch_follows_backend_support ... ok
+test doctor::tests::doctor_does_not_claim_unimplemented_features ... ok
 test inject::tests::backend_labels ... ok
 test inject::tests::control_key_evdev_codes ... ok
 test keymap_text::tests::text_keymap_rejects_control_characters ... ok
-test probe::tests::doctor_does_not_claim_unimplemented_features ... ok
 test probe::tests::wayland_with_virtual_keyboard_selects_vkbd ... ok
-test probe::tests::x11_needs_xtest ... ok
 test probe::tests::wayland_without_vkbd_is_partial_or_unsupported_with_reason ... ok
+test probe::tests::x11_needs_xtest ... ok
 test tray::tests::icon_is_argb_pixmap_of_expected_size ... ok
 test keymap_text::tests::text_keymap_has_one_slot_per_character ... ok
 test keymap_text::tests::us_layout_keymap_compiles ... ok
 
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
    Doc-tests kibo_core
 
@@ -56,7 +57,8 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 test exit: 0
 === build: kibo-app ===
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
+   Compiling kibo-app v0.1.0 (/mnt/c/Users/alahu/Desktop/Kibo/crates/kibo-app)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.29s
 build exit: 0
 
 === SUMMARY: fmt=0 clippy+test+build_fail=0 ===

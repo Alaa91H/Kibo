@@ -5,6 +5,8 @@
 # hide/show/quit remote commands, CLI doctor/translate.
 # Phase B (fresh instance, switched to Arabic): language button switches the
 # system layout via Sway IPC, rows rebuild, lam-alef codepoints, harakat shift.
+# Phase C: tray icon registration against the mock StatusNotifierWatcher.
+# Phase D: 123/symbols page, emoji picker and clipboard history (wl-copy).
 set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 SPIKES=$ROOT/spikes
@@ -49,6 +51,7 @@ RT=$(mktemp -d /tmp/kibo-rt-m1sway.XXXXXX)
 chmod 700 "$RT"
 SWAY_PID=""; FIELD_PID=""; KIBO_PID=""; SNI_PID=""
 cleanup() {
+  pkill -x wl-copy 2>/dev/null || true
   [ -n "$SNI_PID" ] && kill "$SNI_PID" 2>/dev/null
   [ -n "$KIBO_PID" ] && kill "$KIBO_PID" 2>/dev/null
   [ -n "$FIELD_PID" ] && kill "$FIELD_PID" 2>/dev/null
@@ -189,6 +192,11 @@ if echo "$READY" | grep -q '^KIBO ready backend=wayland-vkbd layout=us layout_na
   pass "A ready: backend=wayland-vkbd, layout=us (English (US)), input_source=sway IPC"
 else
   fail "A ready line unexpected"; sed -n '1,20p' "$RT/kibo.log"
+fi
+if echo "$READY" | grep -q 'clipboard=wlr-data-control'; then
+  pass "A ready: clipboard watcher active (clipboard=wlr-data-control)"
+else
+  fail "A ready line missing clipboard=wlr-data-control: $READY"
 fi
 echo "tray state: $(echo "$READY" | grep -o 'tray=[a-z]*')"
 
@@ -381,7 +389,94 @@ else
   echo "SKIP Phase C: $SNI is not built"
 fi
 
-echo "kibo log errors (stderr lines, phase C):"
+# =====================================================================
+# Phase D — numbers/symbols page, emoji picker, clipboard history
+# =====================================================================
+echo ""
+echo "=== Phase D: 123/symbols, emoji and clipboard pages ==="
+start_field
+start_kibo
+if echo "$READY" | grep -q 'clipboard=wlr-data-control'; then
+  pass "D ready: clipboard watcher active (clipboard=wlr-data-control)"
+else
+  fail "D ready line missing clipboard=wlr-data-control: $READY"
+fi
+sync_origin() {
+  # Layer-shell keeps the left and bottom anchors: the top edge moves when a
+  # page switch changes the window height.
+  local meta h
+  meta=$(geom meta) || return 1
+  h=$(echo "$meta" | cut -d'|' -f5)
+  OX=24
+  OY=$((720 - 24 - h))
+}
+N=$(grep -c '^KIBO keys_end' "$RT/kibo.log")
+take_bbox "$RT/shot_d_initial.png" "D initial"
+[ "$OX" -lt 0 ] && { fail "D keyboard window not found"; exit 1; }
+
+click_button mode
+N=$(wait_keys "$N") || fail "D no geometry block after 123 button"; sync_origin
+if [ "$(geom page)" = "symbols" ]; then pass "D mode button opens the numbers/symbols page (page=symbols)"; else fail "D page after mode click: $(geom page)"; fi
+S7=$(geom find "7") || fail "D key '7' not on symbols page"
+click_key "$(echo "$S7" | cut -d'|' -f1)" "$(echo "$S7" | cut -d'|' -f2)"
+if wait_field "7"; then pass "D symbols page: clicking '7' typed 7"; else fail "D symbols page typing failed: got \"$(field_get text)\""; fi
+BS=$(geom find "⌫") || fail "D symbols page has no Backspace key"
+click_key "$(echo "$BS" | cut -d'|' -f1)" "$(echo "$BS" | cut -d'|' -f2)"
+if wait_field ""; then pass "D symbols page: Backspace key removed the character"; else fail "D symbols Backspace failed: got \"$(field_get text)\""; fi
+click_button mode
+N=$(wait_keys "$N") || fail "D no geometry block after abc button"; sync_origin
+if [ "$(geom page)" = "letters" ]; then pass "D mode button (abc) returns to the letters page"; else fail "D page after second mode click: $(geom page)"; fi
+
+echo "--- D: emoji picker ---"
+click_button emoji
+N=$(wait_keys "$N") || fail "D no geometry block after emoji button"; sync_origin
+if [ "$(geom page)" = "emoji" ]; then pass "D emoji button opens the emoji page (page=emoji)"; else fail "D page after emoji click: $(geom page)"; fi
+E0=$(geom find "😀") || fail "D emoji 😀 not found in geometry"
+click_key "$(echo "$E0" | cut -d'|' -f1)" "$(echo "$E0" | cut -d'|' -f2)"
+if wait_field "😀"; then pass "D emoji page: clicking 😀 typed 😀 (U+1F600)"; else fail "D emoji typing failed: got \"$(field_get text)\""; fi
+E1=$(geom find "❤") || fail "D emoji ❤ not found in geometry"
+click_key "$(echo "$E1" | cut -d'|' -f1)" "$(echo "$E1" | cut -d'|' -f2)"
+if wait_field "😀❤"; then pass "D emoji page: clicking ❤ typed ❤ (U+2764)"; else fail "D second emoji failed: got \"$(field_get text)\""; fi
+grep -q 'codepoints=U+1F600 injected=true' "$RT/kibo.log" && pass "D key log confirms emoji codepoint U+1F600" || fail "D emoji key log missing"
+
+# =====================================================================
+echo "--- D: clipboard history ---"
+click_button clip
+N=$(wait_keys "$N") || fail "D no geometry block after clip button"; sync_origin
+if [ "$(geom page)" = "clipboard" ]; then pass "D clipboard button opens the history page (page=clipboard)"; else fail "D page after clip click: $(geom page)"; fi
+if [ "$(geom key 0 0 | cut -d'|' -f1)" = "⌫" ]; then pass "D empty clipboard page still offers Backspace/space/Enter"; else fail "D empty clipboard page keys: $(geom key 0 0)"; fi
+printf 'clip نص' | wl-copy 2>>"$RT/wl-copy.err" || fail "D wl-copy failed: $(tail -1 "$RT/wl-copy.err")"
+CLIP_OK=0
+for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=7 entries=1' "$RT/kibo.log" && { CLIP_OK=1; break; }; sleep 0.1; done
+[ "$CLIP_OK" = "1" ] && pass "D clipboard watcher reported 'clip نص' without focus (chars=7 entries=1)" || fail "D no clipboard text log: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
+N=$(wait_keys "$N") || fail "D no geometry block after clipboard text arrived"; sync_origin
+CL=$(geom find "clip نص") || fail "D clipboard entry not in geometry: $(geom key 0 0)"
+click_key "$(echo "$CL" | cut -d'|' -f1)" "$(echo "$CL" | cut -d'|' -f2)"
+if wait_field "😀❤clip نص"; then pass "D clicking the clipboard entry typed its text into the app"; else fail "D clipboard paste failed: got \"$(field_get text)\""; fi
+printf 'second' | wl-copy 2>>"$RT/wl-copy.err" || fail "D wl-copy #2 failed"
+CLIP2=0
+for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=6 entries=2' "$RT/kibo.log" && { CLIP2=1; break; }; sleep 0.1; done
+[ "$CLIP2" = "1" ] && pass "D second copy added a new history entry (entries=2)" || fail "D second clipboard text not reported"
+N=$(wait_keys "$N") || fail "D no geometry block after second clipboard entry"; sync_origin
+R_FIRST=$(geom find "second" | cut -d'|' -f1); R_OLD=$(geom find "clip نص" | cut -d'|' -f1)
+if [ "$R_FIRST" = "0" ] && [ "$R_OLD" = "1" ]; then pass "D history is newest-first (second=row 0, clip نص=row 1)"; else fail "D history order wrong: second row=$R_FIRST clip row=$R_OLD"; fi
+SEC=$(geom find "second")
+click_key "$(echo "$SEC" | cut -d'|' -f1)" "$(echo "$SEC" | cut -d'|' -f2)"
+if wait_field "😀❤clip نصsecond"; then pass "D clicking the newest entry typed 'second'"; else fail "D newest entry paste failed: got \"$(field_get text)\""; fi
+if [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "1" ]; then
+  pass "D focus stayed in the app through pages, emoji and clipboard clicks (focus_cycles=1)"
+else
+  fail "D focus changed: active=$(field_get active) cycles=$(field_get focus_cycles)"
+fi
+click_button clip
+N=$(wait_keys "$N") || fail "D no geometry block after leaving the clipboard page"; sync_origin
+if [ "$(geom page)" = "letters" ]; then pass "D clipboard button again returns to the letters page"; else fail "D page after second clip click: $(geom page)"; fi
+
+"$KIBO" quit > "$RT/quit_d.out" 2>&1
+for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
+if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "D quit closed the pages instance"; KIBO_PID=""; else fail "D pages instance still running"; fi
+
+echo "kibo log errors (stderr lines, phase D):"
 grep -vE '^(KIBO |$)' "$RT/kibo.log" | head -10
 echo "=== RESULT: PASS=$PASS FAIL=$FAIL ==="
 [ "$FAIL" = "0" ]
