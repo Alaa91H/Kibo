@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Local LibreTranslate-compatible mock server for the translate CLI test.
+
+Usage: mock-libretranslate.py <requests.jsonl> <port-file>
+Listens on 127.0.0.1 with an ephemeral port and writes the port to port-file.
+"""
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+LOG = sys.argv[1]
+PORT_FILE = sys.argv[2]
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+    def do_POST(self):
+        if self.path != "/translate":
+            self.reply(404, {"error": "not found"})
+            return
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length)
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except Exception:
+            self.reply(400, {"error": "bad json"})
+            return
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write(
+                json.dumps(
+                    {
+                        "content_type": self.headers.get("Content-Type"),
+                        "body": body,
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
+        if body.get("q") == "boom":
+            self.reply(400, {"error": "bad input"})
+            return
+        text = "EN<{}>|{}|{}".format(
+            body.get("q", ""), body.get("target", ""), body.get("source", "")
+        )
+        self.reply(200, {"translatedText": text})
+
+    def reply(self, status, obj):
+        data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+with open(PORT_FILE, "w", encoding="utf-8") as f:
+    f.write(str(server.server_address[1]))
+server.serve_forever()

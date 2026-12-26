@@ -1,0 +1,35 @@
+=== kibo translate CLI test (2026-12-26T14:22:01Z) ===
+--- no provider configured ---
+PASS no provider configured -> clear error naming --provider options
+PASS no request sent without a configured provider
+--- network consent (TL-17) ---
+PASS network provider refuses without consent and names --allow-network
+PASS no request is sent before consent
+PASS MyMemory also requires consent and names the provider
+--- LibreTranslate via --provider/--url/--allow-network ---
+PASS translates with auto-detected Arabic source: stdout 'EN<مرحبا>|en|ar'
+PASS request is POST /translate JSON with q, source=ar, target=en, format=text
+--- explicit source/target and swap direction ---
+PASS explicit --from en --to ar overrides auto detection
+--- input validation ---
+PASS same source and target is refused with a clear message
+PASS unknown target language is refused
+PASS unknown source language is refused
+PASS text without Arabic/Latin letters needs --from (no guessing)
+PASS blank input is refused
+PASS validation errors send no request
+--- endpoint rules (TL-18) ---
+PASS plain http:// to a remote host is refused (https only)
+PASS URL with credentials is refused
+PASS libretranslate without URL reports the missing setting
+PASS unknown provider id is refused
+--- provider errors (TL-15/TL-19) ---
+PASS server error status and message are shown
+--- stdin input and JSON output ---
+PASS reads the text from stdin when no argument is given
+PASS --json prints text, source, target and provider
+--- config file flow (provider, URL, consent, target) ---
+PASS config.json selects provider, URL, target and persistent consent
+--- doctor reports translation honestly ---
+PASS doctor shows translation partial: CLI server providers, no local engine or panel
+=== RESULT: PASS=23 FAIL=0 ===

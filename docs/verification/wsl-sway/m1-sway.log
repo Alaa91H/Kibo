@@ -1,11 +1,11 @@
 === Kibo M1: Sway end-to-end (product binary kibo) ===
-date: 2026-12-26T14:05:41Z
+date: 2026-12-26T14:22:02Z
 kernel: Linux 6.18.58.1-microsoft-standard-WSL2
 sway: sway version 1.9
 gtk: 4.14.5
---- CLI: translate (unsupported in M1) ---
-translate rc=2 out=kibo translate: unsupported — الترجمة غير منفذة في هذه المرحلة (M1). No translation engine is bundled yet; no text was translated.
-PASS translate: exits 2 with unsupported message (no fake translation)
+--- CLI: translate without a configured provider stays honest ---
+translate rc=2 out=kibo translate: no translation provider configured; choose one with --provider libretranslate --url http://127.0.0.1:5000 (self-hosted server) or --provider mymemory (network, needs --allow-network), or set translation.provider in config.json
+PASS translate: exits 2 naming the missing provider (no fake translation, no request)
 wayland_display=wayland-1
 --- CLI: doctor --json ---
 doctor json: {   "session": "wayland",   "session_type_env": null,   "wayland_display": "wayland-1",   "display": null,   "desktop": null,   "sway_ipc": true,   "hyprland_ipc": false,   "wayland": {     "virtual_keyboard": true,     "layer_shell": true,     "data_control_wlr": true,     "data_control_ext": false,     "input_method_v2": true,     "fractional_scale": true   },   "wayland_error": null,   "x11": null,   "x11_error": null,   "tray": "no-watcher",   "remote_desktop_portal": null } 

@@ -38,13 +38,13 @@ echo "sway: $(sway --version 2>&1 | head -1)"
 echo "gtk: $(pkg-config --modversion gtk4)"
 
 # ---------- CLI: translate stays honest (no GUI needed) ----------
-echo "--- CLI: translate (unsupported in M1) ---"
-TRANS_OUT=$("$KIBO" translate "hello" --to ar 2>&1); TRANS_RC=$?
+echo "--- CLI: translate without a configured provider stays honest ---"
+TRANS_OUT=$(XDG_CONFIG_HOME=/tmp/kibo-empty-config "$KIBO" translate "hello" --to ar 2>&1); TRANS_RC=$?
 echo "translate rc=$TRANS_RC out=$TRANS_OUT"
-if [ "$TRANS_RC" = "2" ] && echo "$TRANS_OUT" | grep -q "unsupported"; then
-  pass "translate: exits 2 with unsupported message (no fake translation)"
+if [ "$TRANS_RC" = "2" ] && echo "$TRANS_OUT" | grep -q "no translation provider configured"; then
+  pass "translate: exits 2 naming the missing provider (no fake translation, no request)"
 else
-  fail "translate: expected rc=2 and unsupported message, got rc=$TRANS_RC"
+  fail "translate: expected rc=2 and missing-provider message, got rc=$TRANS_RC"
 fi
 
 RT=$(mktemp -d /tmp/kibo-rt-m1sway.XXXXXX)
