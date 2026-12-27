@@ -547,7 +547,15 @@ for LAB in t h; do click_label "$LAB"; sleep 0.12; done
 click_button sugg0
 if wait_field "${TXT_TH}the"; then pass "A prefix 'th' accepts 'the' in slot 0 (shortest completion first)"; else fail "A 'th' suggestion failed: got \"$(field_get text)\" expected \"${TXT_TH}the\""; fi
 wait_log '^KIBO suggest accept word="the" chars=1 inserted=true' && pass "A 'th' accept logged (word=the, 1 char inserted)" || fail "A no 'the' accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
-# End the word so the capitalized test starts from a clean tracker.
+# End the word so the frequency test starts from a clean tracker.
+click_label "."
+sleep 0.15
+# Frequency ranking: 'wo' suggests the common word 'would' ahead of shorter words.
+TXT_WO=$(field_get text)
+for LAB in w o; do click_label "$LAB"; sleep 0.12; done
+click_button sugg0
+if wait_field "${TXT_WO}would"; then pass "A frequency-ranked prefix 'wo' completed to 'would' ahead of shorter words"; else fail "A frequency completion failed: got \"$(field_get text)\" expected \"${TXT_WO}would\""; fi
+wait_log '^KIBO suggest accept word="would" chars=3 inserted=true' && pass "A frequency-ranked completion acceptance is logged (word=would, 3 chars inserted)" || fail "A no would accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
 click_label "."
 sleep 0.15
 # Capitalized prefix: Shift+H, e, l -> typed "Hel"; accepting 'hello' types "lo" -> "Hello".
@@ -2095,6 +2103,13 @@ if wait_field "السلام."; then pass "J Arabic nearby-key autocorrect turns 
 wait_log '^KIBO autocorrect from="السلما" to="السلام" undo=false inserted=true' && pass "J Arabic nearby-key correction is logged" || fail "J no Arabic autocorrect log: $(grep '^KIBO autocorrect' "$RT/kibo.log" | tail -2)"
 click_label "⌫"; sleep 0.35
 if wait_field "السلما"; then pass "J immediate Backspace undoes the Arabic nearby-key autocorrect"; else fail "J Arabic nearby undo failed: got \"$(field_get text)\""; fi
+click_label "."; sleep 0.3
+TXT_SHK=$(field_get text)
+for LAB in ش ك; do click_label "$LAB"; sleep 0.12; done
+click_button sugg0; sleep 0.4
+EXP_SHK=$(python3 -c 'import sys; print(sys.argv[1] + "شكرا", end="")' "$TXT_SHK")
+if wait_field "$EXP_SHK"; then pass "J frequency list adds an Arabic completion outside the built-in list ('شك' -> 'شكرا' in slot 0)"; else fail "J frequency-ranked Arabic completion failed: got \"$(field_get text)\" expected \"$EXP_SHK\""; fi
+wait_log '^KIBO suggest accept word="شكرا" chars=2 inserted=true' && pass "J frequency-ranked Arabic completion acceptance is logged (word=شكرا, 2 chars inserted)" || fail "J no شكرا accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
 
 "$KIBO" quit > /dev/null 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done

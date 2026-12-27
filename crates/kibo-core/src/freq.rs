@@ -203,6 +203,43 @@ pub fn top_arabic(limit: usize) -> Vec<String> {
         .collect()
 }
 
+/// Up to `limit` English words from the frequency list that start with
+/// `prefix` (case-insensitive), highest frequency first, in lowercase.
+pub fn english_prefix_words(prefix: &str, limit: usize) -> Vec<String> {
+    if limit == 0 || prefix.is_empty() {
+        return Vec::new();
+    }
+    let wanted = prefix.to_lowercase();
+    freq()
+        .top
+        .iter()
+        .filter_map(|(word, _)| {
+            let lower = word.to_lowercase();
+            lower.starts_with(&wanted).then_some(lower)
+        })
+        .take(limit)
+        .collect()
+}
+
+/// Up to `limit` Arabic words from the frequency list whose folded form starts
+/// with the folded `prefix`, highest frequency first, in corpus spelling.
+pub fn arabic_prefix_words(prefix: &str, limit: usize) -> Vec<String> {
+    if limit == 0 || prefix.is_empty() {
+        return Vec::new();
+    }
+    let wanted = crate::arabic::normalize_arabic(prefix);
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    arabic_freq()
+        .top
+        .iter()
+        .filter(|(word, _)| crate::arabic::normalize_arabic(word).starts_with(&wanted))
+        .take(limit)
+        .map(|(word, _)| word.clone())
+        .collect()
+}
+
 type Grams = HashMap<String, Vec<(String, u64)>>;
 
 fn ngrams() -> &'static Grams {
@@ -350,130 +387,5 @@ fn parse_arabic_ngrams(text: &str) -> Grams {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn frequency_lookup_is_case_insensitive_and_keeps_spelling() {
-        assert!(english_frequency("the") > 100_000);
-        assert_eq!(english_frequency("THE"), english_frequency("the"));
-        assert_eq!(english_frequency("zzzznotaword"), 0);
-        assert!(is_known_english("Hello"));
-        assert!(!is_known_english("zzzznotaword"));
-        let shown = preferred_case("i").expect("i is listed");
-        assert_eq!(shown, "I");
-        let shown = preferred_case("english").expect("english is listed");
-        assert_eq!(shown, "English");
-    }
-
-    #[test]
-    fn top_words_are_sorted_and_filtered() {
-        let top = top_english(50);
-        assert_eq!(top.len(), 50);
-        assert!(top.iter().any(|w| w == "the"));
-        for word in &top {
-            assert!(!crate::profanity::is_blocked(word));
-        }
-        assert!(top_english(0).is_empty());
-    }
-
-    #[test]
-    fn ngram_prediction_uses_trigram_then_bigram() {
-        let next = next_english_words(&["thank"], 3);
-        assert!(next.iter().any(|w| w == "you"), "{next:?}");
-        let next = next_english_words(&["I", "would"], 5);
-        assert!(!next.is_empty());
-        let start = next_english_words(&[], 5);
-        assert!(!start.is_empty());
-        for word in &start {
-            assert!(!crate::profanity::is_blocked(word));
-        }
-        assert!(next_english_words(&["thank"], 0).is_empty());
-        let _ = next_english_words(&["zzzznotaword"], 3);
-    }
-
-    #[test]
-    fn parse_freq_skips_bad_lines_and_sums_duplicates() {
-        let (counts, shown, top) = parse_freq("#c\nhello\t5\nHello\t3\nbad\nx\t0\nworld\t2\n");
-        assert_eq!(counts.get("hello"), Some(&8));
-        assert_eq!(shown.get("hello").map(String::as_str), Some("hello"));
-        assert_eq!(top.len(), 2);
-        assert_eq!(top[0].0, "hello");
-    }
-
-    #[test]
-    fn arabic_frequency_folds_spelling_and_prefers_corpus_form() {
-        assert!(arabic_frequency("أن") > 100_000);
-        assert_eq!(arabic_frequency("انا"), arabic_frequency("أَنَا"));
-        assert!(is_known_arabic("مرحبا"));
-        assert!(!is_known_arabic("ززززنوتورد"));
-        assert_eq!(preferred_arabic("انا").as_deref(), Some("أنا"));
-        assert_eq!(preferred_arabic("علي").as_deref(), Some("على"));
-        assert_eq!(preferred_arabic("مدرسه").as_deref(), Some("مدرسة"));
-        assert_eq!(preferred_arabic("ززززنوتورد"), None);
-        assert!(is_arabic_word("مرحبا"));
-        assert!(is_arabic_word("مَرْحَبًا"));
-        assert!(!is_arabic_word("hello"));
-        assert!(!is_arabic_word(""));
-        assert!(!is_arabic_word("\u{064e}"));
-        assert!(!is_arabic_word("\u{0640}"));
-    }
-
-    #[test]
-    fn top_arabic_words_are_sorted_and_filtered() {
-        let top = top_arabic(50);
-        assert_eq!(top.len(), 50);
-        assert!(top.iter().any(|w| w == "في"));
-        for word in &top {
-            assert!(!crate::profanity::is_blocked(word));
-        }
-        assert!(top_arabic(0).is_empty());
-    }
-
-    #[test]
-    fn arabic_ngram_prediction_uses_context_and_folds() {
-        let next = next_arabic_words(&["شكرا"], 3);
-        assert!(next.iter().any(|w| w == "على" || w == "لك"), "{next:?}");
-        let next = next_arabic_words(&["السلام"], 3);
-        assert!(next.iter().any(|w| w == "عليكم"), "{next:?}");
-        let next = next_arabic_words(&["كيف"], 3);
-        assert!(next.iter().any(|w| w == "حالك"), "{next:?}");
-        let start = next_arabic_words(&[], 5);
-        assert!(start.iter().any(|w| w == "هل"), "{start:?}");
-        // Hamza/marks in the previous word fold to the stored context key.
-        let folded = next_arabic_words(&["كَيفَ"], 3);
-        assert!(folded.iter().any(|w| w == "حالك"), "{folded:?}");
-        assert!(next_arabic_words(&["شكرا"], 0).is_empty());
-        // Tatoeba stock character names are excluded from the n-gram data.
-        for context in ["كان", "قال"] {
-            let next = next_arabic_words(&[context], 8);
-            for name in ["سامي", "توم", "ليلى", "ماري", "زيري", "ياني"] {
-                assert!(!next.iter().any(|w| w == name), "{context} -> {next:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn parse_arabic_freq_and_ngrams_fold_keys() {
-        let (counts, shown, top) = parse_arabic_freq("#c\nمدرسة\t5\nمدرسه\t3\nسيء\t0\n");
-        assert_eq!(counts.get("مدرسه"), Some(&8));
-        assert_eq!(shown.get("مدرسه").map(String::as_str), Some("مدرسة"));
-        assert_eq!(top.len(), 1);
-        let grams = parse_arabic_ngrams("#c\nشُكْرًا\tعلى 4\tلك 2\n");
-        assert_eq!(grams.get("شكرا").map(Vec::len), Some(2));
-    }
-
-    #[test]
-    fn parsers_handle_unsorted_overrides_duplicates_and_spelling_choice() {
-        let (counts, shown, top) =
-            parse_arabic_freq("#kboard-freq 1 ar\nمدرسه\t3\nمدرسة\t5\nمدرسه\t2\n");
-        assert_eq!(counts.get("مدرسه"), Some(&10));
-        assert_eq!(shown.get("مدرسه").map(String::as_str), Some("مدرسة"));
-        assert_eq!(top.len(), 1);
-        assert_eq!(top[0].0, "مدرسة");
-        let grams = parse_arabic_ngrams("#kboard-ngram 1 ar\nشُكْرًا\tلك 2\tعلى 1\nشكرا\tعلى 4\n");
-        let list = grams.get("شكرا").expect("folded context");
-        let pairs: Vec<(&str, u64)> = list.iter().map(|(w, c)| (w.as_str(), *c)).collect();
-        assert_eq!(pairs, vec![("على", 5), ("لك", 2)]);
-    }
-}
+#[path = "freq_tests.rs"]
+mod tests;

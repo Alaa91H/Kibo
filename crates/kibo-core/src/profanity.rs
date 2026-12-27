@@ -26,6 +26,7 @@ const EN_STEMS: &[&str] = &[
     "dickhead",
     "faggot",
     "fuck",
+    "fuckhead",
     "motherfuck",
     "nigger",
     "piss",
@@ -102,6 +103,8 @@ mod tests {
         for word in [
             "fuck",
             "FUCK",
+            "fuckhead",
+            "fuckheads",
             "fucking",
             "Fucker",
             "motherfucker",

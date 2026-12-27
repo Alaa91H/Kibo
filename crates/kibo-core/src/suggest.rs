@@ -1,12 +1,14 @@
 //! Local word-completion suggestions for the keyboard (WA-01, WA-03 partial).
 //!
-//! The word lists live in `data/` files (see `kibo_core::worddata`), with a
-//! copy built into the binary as fallback: no network, no telemetry, no
-//! keystroke log. Words are 2 to [`MAX_WORD_CHARS`] characters long, so a
-//! suggestion always fits the tracker cap. The lists are deliberately small and
-//! only complete the word that the user is typing with Kibo. This is not a
-//! spell checker and not a grammar checker.
+//! Built-in word lists live in `data/` files (see `kibo_core::worddata`), with a
+//! copy built into the binary as fallback, and the English and Arabic frequency
+//! lists (`kibo_core::freq`) add common completions: no network, no telemetry,
+//! no keystroke log. Candidates are 2 to [`MAX_WORD_CHARS`] characters long, so
+//! a suggestion always fits the tracker cap, and only complete the word that
+//! the user is typing with Kibo. This is not a spell checker and not a grammar
+//! checker.
 
+use std::cmp::Reverse;
 use std::time::{Duration, Instant};
 
 pub(crate) use crate::arabic::{is_arabic_mark, normalize_arabic};
@@ -26,31 +28,47 @@ fn is_word_char(ch: char) -> bool {
     is_arabic_letter(ch) || is_latin_letter(ch) || ch.is_ascii_digit() || ch == '\'' || ch == '-'
 }
 
-/// Order words inside one group: most used first, then shortest, then
-/// alphabetical. Without usage counts this is the shortest-first order.
-fn rank_words(a: &String, b: &String, usage: &Usage) -> std::cmp::Ordering {
-    usage
-        .count(b)
-        .cmp(&usage.count(a))
-        .then_with(|| a.chars().count().cmp(&b.chars().count()))
-        .then_with(|| a.cmp(b))
+/// Ranking key inside one group: accepted usage count first, then corpus
+/// frequency, then shortest completion, then alphabetical.
+fn rank_key(
+    word: &str,
+    usage: &Usage,
+    arabic: bool,
+) -> (Reverse<u32>, Reverse<u64>, usize, String) {
+    let frequency = if arabic {
+        crate::freq::arabic_frequency(word)
+    } else {
+        crate::freq::english_frequency(word)
+    };
+    (
+        Reverse(usage.count(word)),
+        Reverse(frequency),
+        word.chars().count(),
+        word.to_owned(),
+    )
 }
 
 /// Completions for `prefix`, best first: personal dictionary words that are
-/// not built in come first, then the built-in words; each group is ordered
-/// shortest completion first, then alphabetical.
+/// not in the built-in word list come first, then the built-in and frequency
+/// list words; each group is ordered by accepted usage count first, then
+/// corpus frequency, then shortest completion, then alphabetical.
 ///
-/// Latin prefixes are matched case-insensitively and suggestions are returned
-/// in lowercase; Arabic prefixes are matched while ignoring harakat, tatweel,
-/// hamza forms, alef maqsura and teh marbuta. A full-length Arabic word with
+/// Candidates come from the built-in word list, the English or Arabic
+/// frequency list (`en.freq` / `ar.freq`, so common words outside the small
+/// built-in list are completed too), learned usage words and the personal
+/// dictionary. Latin prefixes are matched case-insensitively and suggestions
+/// are returned in lowercase; Arabic prefixes and words are matched while
+/// ignoring harakat, tatweel, hamza forms, alef maqsura and teh marbuta, and
+/// suggestions keep the corpus spelling. A full-length Arabic word with
 /// another spelling that folds to the typed letters is offered as a correction
 /// (`علي` → `على`, `مدرسه` → `مدرسة`). Same-length corrections cover words of
 /// three or more letters, including hamza spellings (`انا` → `أنا`,
 /// `اخر` → `آخر`), while two-letter variants (`ان` → `إن`) are left out so
-/// `ان` still suggests `أنا` first. Words made of other scripts, a prefix
-/// shorter than [`MIN_PREFIX_CHARS`], or a prefix equal to a word with the
-/// same spelling yield no suggestions. Usage counts are not applied here;
-/// see [`suggestions_ranked`].
+/// `ان` still suggests `أنا` first. Words made of other scripts, invalid
+/// candidate words, a prefix shorter than [`MIN_PREFIX_CHARS`], or the exact
+/// word already typed yield no suggestion for that word (longer words with the
+/// typed prefix and same-length Arabic spelling corrections can still appear).
+/// Usage counts are not applied here; see [`suggestions_ranked`].
 pub fn suggestions_for(prefix: &str, max: usize) -> Vec<String> {
     suggestions_with(prefix, max, &[])
 }
@@ -64,8 +82,9 @@ pub fn suggestions_with(prefix: &str, max: usize, extra: &[String]) -> Vec<Strin
 }
 
 /// Like [`suggestions_with`], and ranks each group (personal words that are
-/// not built in first, then built-in words) by accepted usage count first,
-/// then shortest completion, then alphabetical.
+/// not in the built-in word list first, then built-in and frequency words) by
+/// accepted usage count first, then corpus frequency, then shortest
+/// completion, then alphabetical.
 pub fn suggestions_ranked(
     prefix: &str,
     max: usize,
@@ -97,6 +116,13 @@ pub fn suggestions_ranked(
     };
     let eligible = |word: &str| {
         let len = word.chars().count();
+        let mixed = word.chars().any(is_arabic_letter) && word.chars().any(is_latin_letter);
+        if !(MIN_PREFIX_CHARS..=MAX_WORD_CHARS).contains(&len)
+            || mixed
+            || !word.chars().all(is_word_char)
+        {
+            return false;
+        }
         if len > count {
             return matches(word);
         }
@@ -107,22 +133,51 @@ pub fn suggestions_ranked(
         arabic && len == count && len >= 3 && normalize_arabic(word) == wanted && word != prefix
     };
     // Profanity filter (ADR-0018): filtered words are never suggested.
-    let mut builtin: Vec<String> = words
+    let curated: Vec<String> = words
         .iter()
         .filter(|word| eligible(word) && !is_blocked(word))
         .cloned()
         .collect();
-    builtin.sort_by(|a, b| rank_words(a, b, usage));
-    // Personal words that are not built in come before built-in words.
+    let mut general = curated.clone();
+    // Frequency words add common completions outside the small built-in list.
+    // Top list is already frequency-ordered, so a bounded scan is enough.
+    let freq_limit = max.saturating_mul(16).clamp(32, 256);
+    let freq_candidates = if arabic {
+        crate::freq::arabic_prefix_words(&wanted, freq_limit)
+    } else {
+        crate::freq::english_prefix_words(&wanted, freq_limit)
+    };
+    for word in freq_candidates {
+        if eligible(&word) && !is_blocked(&word) && !general.contains(&word) {
+            general.push(word);
+        }
+    }
+    // Learned words remain candidates even when they are not in the bounded
+    // frequency scan, so a high usage count still ranks them first.
+    for (word, _) in usage.iter() {
+        let word = word.to_string();
+        if eligible(&word)
+            && !is_blocked(&word)
+            && !curated.contains(&word)
+            && !general.contains(&word)
+        {
+            general.push(word);
+        }
+    }
+    // Personal words that are not in the built-in word list come first.
     let mut personal: Vec<String> = extra
         .iter()
-        .filter(|word| eligible(word) && !is_blocked(word) && !builtin.contains(word))
+        .filter(|word| eligible(word) && !is_blocked(word) && !curated.contains(word))
         .cloned()
         .collect();
-    personal.sort_by(|a, b| rank_words(a, b, usage));
+    personal.sort_by_cached_key(|word| rank_key(word, usage, arabic));
     personal.dedup();
+    let personal_words: std::collections::HashSet<&str> =
+        personal.iter().map(String::as_str).collect();
+    general.retain(|word| !personal_words.contains(word.as_str()));
+    general.sort_by_cached_key(|word| rank_key(word, usage, arabic));
     let mut out = personal;
-    out.extend(builtin);
+    out.extend(general);
     out.truncate(max);
     out
 }

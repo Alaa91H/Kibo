@@ -10,6 +10,13 @@ Release versions are derived only from git tags (`vMAJOR.MINOR.PATCH`).
 
 KBoard port: user-approved GPL-3.0-only switch, Phase K1 input-method spike, first port batch (K2 typing aids, K3 design keys, K5 emoji/kaomoji engine, K6 clipboard detection, K7 config CLI), and follow-up UI batch (K5 in-window emoji browser, K6 clipboard filter, K3/K7 settings controls), plus K2/K6 and K7 settings follow-ups.
 
+### Added (KBoard port K2 follow-up: frequency-ranked prefix completions)
+
+- **Frequency-ranked completions**: `kibo_core::freq::english_prefix_words` and `arabic_prefix_words` query the shipped frequency lists by prefix (folded Arabic keys, corpus spelling) and `kibo_core::suggest::suggestions_ranked` now draws candidates from the built-in word lists, frequency-list prefix matches, learned usage words and the personal dictionary. Inside each group, accepted usage count ranks first, then corpus frequency, then shortest completion, then alphabetical. Personal words outside the built-in word list still come first, and the profanity filter applies to every candidate. Candidates longer than 40 characters, containing characters outside the tracker set, or mixing Arabic and Latin letters are rejected. `Usage::iter` exposes learned words for candidate inclusion.
+- **Profanity filter**: added the `fuckhead` stem because the frequency list brought that compound into prefix completions.
+- Tests: **202 unit tests** (kibo-core 143, kibo-platform 39, kibo-app 20; new prefix-query and invalid-candidate guard tests and updated suggestion ranking/filter tests); Sway **PASS=418 FAIL=0** (Phase A `wo` → `would` and Phase J `شك` → `شكرا` frequency completions and logs); X11 **PASS=213 FAIL=0** (same English and Arabic frequency-completion checks).
+- Not included: Hunspell dictionaries, cancellation of the tracked word when the active window changes, tashkeel help, grammar hints and measured coverage/latency numbers.
+
 ### Added (KBoard port K2 follow-up: Arabic frequency list and n-grams)
 
 - **Arabic frequency list**: `data/dictionaries/ar.freq` holds the top 40k Arabic words with FrequencyWords / OpenSubtitles 2018 counts (CC-BY-SA-4.0), folded with Kibo Arabic rules (hamza forms, `ى`/`ي`, `ة`/`ه`, harakat and tatweel ignored) and shown in the most frequent corpus spelling. `kibo_core::freq` reads it with runtime override and embedded fallback, warms it at startup and exposes `arabic_frequency`, `is_known_arabic`, `preferred_arabic`, `top_arabic`, `is_arabic_word` plus the `freq` module tests.

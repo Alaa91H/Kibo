@@ -1,12 +1,15 @@
 //! Suggestion bar actions (WA-01): show word completions and accept one.
 //!
-//! Suggestions come from the built-in lists and the personal dictionary in
-//! `kibo_core::suggest`; accepting a suggestion types only the missing letters
-//! through the normal injection path (or replaces the typed word when the
-//! Arabic spelling differs), so it is plain text in the focused app (no
-//! clipboard, no Enter, nothing before the user clicks a suggestion). A timer
-//! cancels a tracked word after a pause. Accepted suggestions are counted in
-//! the optional usage file and rank the suggestions; no typed text is stored.
+//! Suggestions come from the built-in word lists, the English and Arabic
+//! frequency lists, learned usage words and the personal dictionary in
+//! `kibo_core::suggest`;
+//! accepting a suggestion types only the missing letters through the normal
+//! injection path (or replaces the typed word when the Arabic spelling
+//! differs), so it is plain text in the focused app (no clipboard, no Enter,
+//! nothing before the user clicks a suggestion). A timer cancels a tracked
+//! word after a pause. Accepted suggestions are counted in the optional usage
+//! file and, with corpus frequency, rank the suggestions; no typed text is
+//! stored.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

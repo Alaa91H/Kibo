@@ -181,6 +181,13 @@ impl Usage {
     pub fn is_empty(&self) -> bool {
         self.counts.is_empty()
     }
+
+    /// Iterate learned words and counts in sorted word order.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, u32)> {
+        self.counts
+            .iter()
+            .map(|(word, count)| (word.as_str(), *count))
+    }
 }
 
 /// Load usage counts for ranking; a missing or unreadable file yields none.

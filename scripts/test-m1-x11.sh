@@ -414,6 +414,15 @@ OX=$GX0; OY=$GY0
 FOCUSED=$(xdotool getwindowfocus 2>/dev/null)
 if [ "$FOCUSED" = "$FIELD_XID" ] && [ "$(field_get active)" = "True" ]; then pass "X focus stayed in the app through drag"; else fail "X focus changed after drag: $FOCUSED expected=$FIELD_XID"; fi
 
+echo "--- frequency-ranked prefix completions (X11) ---"
+click_label "."
+sleep 0.15
+TXT_WO=$(field_get text)
+for LAB in w o; do click_label "$LAB"; sleep 0.12; done
+click_button sugg0
+if wait_field "${TXT_WO}would"; then pass "X11: frequency-ranked prefix 'wo' completed to 'would' ahead of shorter words"; else fail "X11 frequency completion failed: got \"$(field_get text)\" expected \"${TXT_WO}would\""; fi
+wait_log '^KIBO suggest accept word="would" chars=3 inserted=true' && pass "X11: frequency-ranked completion acceptance is logged (word=would, 3 chars inserted)" || fail "X11 no would accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
+
 echo "--- layout switch ends the tracked word (suggestions) ---"
 click_label "."
 sleep 0.15
@@ -435,14 +444,15 @@ ACCEPTS1=$(grep -c '^KIBO suggest accept' "$RT/kibo.log" || true)
 if [ "$(field_get text)" = "$TXT_L" ] && [ "$ACCEPTS1" = "$ACCEPTS0" ]; then pass "X11: switching the layout ended the tracked word (stale English suggestion injected nothing)"; else fail "X11 stale suggestion after layout switch: field=\"$(field_get text)\" expected \"$TXT_L\"; accepts $ACCEPTS0->$ACCEPTS1"; fi
 # Clear the four typed characters (. h e l) so the Arabic checks start from the same field text.
 for _ in 1 2 3 4; do click_label "⌫"; sleep 0.12; done
+BASE_AR=$(field_get text)
 
 echo "--- lam-alef key ---"
 LA=$(geom find "لا") || { fail "lam-alef key not found in geometry"; LA="0|0"; }
 LA_ROW=$(echo "$LA" | cut -d'|' -f1); LA_COL=$(echo "$LA" | cut -d'|' -f2)
 echo "lam-alef at row=$LA_ROW col=$LA_COL"
 click_key "$LA_ROW" "$LA_COL"
-EXP=$(python3 -c 'print("a"*20 + "\u0644\u0627", end="")')
-if wait_field "$EXP"; then pass "lam-alef key typed U+0644 U+0627 (not U+FEFB)"; else fail "expected 20a+lam-alef got \"$(field_get text)\""; fi
+EXP=$(python3 -c 'import sys; print(sys.argv[1] + "\u0644\u0627", end="")' "$BASE_AR")
+if wait_field "$EXP"; then pass "lam-alef key typed U+0644 U+0627 (not U+FEFB)"; else fail "expected base+lam-alef got \"$(field_get text)\""; fi
 wait_log '^KIBO key label="لا" text="لا" codepoints=U+0644,U+0627 injected=true' && pass "key log confirms codepoints=U+0644,U+0627" || fail "lam-alef key log missing"
 
 echo "--- Arabic Shift -> fatha ---"
@@ -453,8 +463,8 @@ echo "ara shift row0 col0 label=$SH meta=$(geom meta)"
 if [ "$(meta_shift)" = "1" ] && [ "$SH" = "◌َ" ]; then pass "Arabic shift level shows fatha with dotted circle (◌َ)"; else fail "Arabic shift key label unexpected: $SH"; fi
 click_key 0 0
 N=$(wait_keys "$N") || fail "no geometry block after fatha key"
-EXP=$(python3 -c 'print("a"*20 + "\u0644\u0627\u064e", end="")')
-if wait_field "$EXP"; then pass "shifted Arabic key typed fatha U+064E"; else fail "expected 20a+[0644,0627,064E], got \"$(field_get text)\""; fi
+EXP=$(python3 -c 'import sys; print(sys.argv[1] + "\u0644\u0627\u064e", end="")' "$BASE_AR")
+if wait_field "$EXP"; then pass "shifted Arabic key typed fatha U+064E"; else fail "expected base+[0644,0627,064E], got \"$(field_get text)\""; fi
 wait_log 'codepoints=U+064E injected=true' && pass "key log confirms fatha codepoint U+064E" || fail "fatha key log missing"
 FOCUSED=$(xdotool getwindowfocus 2>/dev/null)
 if [ "$(field_get active)" = "True" ] && [ "$FOCUSED" = "$FIELD_XID" ] && [ "$(field_get focus_cycles)" = "$BASE_CYCLES" ]; then
@@ -601,6 +611,15 @@ click_button sugg0
 EXP_SUG=$(python3 -c 'import sys; print(sys.argv[1] + "\u0645\u0631\u062d\u0628\u0627", end="")' "$TXT_SUG")
 if wait_field "$EXP_SUG"; then pass "X11: accepting suggestion 0 completed 'مرح' -> 'مرحبا' in the app"; else fail "X11 suggestion accept failed: got \"$(field_get text)\" expected \"$EXP_SUG\""; fi
 wait_log '^KIBO suggest accept word="مرحبا" chars=2 inserted=true' && pass "X11: Arabic suggestion acceptance is logged (word=مرحبا, 2 chars inserted)" || fail "X11 no suggest accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
+echo "--- frequency-ranked Arabic completion (X11) ---"
+click_label "."
+sleep 0.15
+TXT_SHK=$(field_get text)
+for LAB in ش ك; do click_label "$LAB"; sleep 0.12; done
+click_button sugg0
+EXP_SHK=$(python3 -c 'import sys; print(sys.argv[1] + "شكرا", end="")' "$TXT_SHK")
+if wait_field "$EXP_SHK"; then pass "X11: frequency list adds an Arabic completion outside the built-in list ('شك' -> 'شكرا' in slot 0)"; else fail "X11 Arabic frequency completion failed: got \"$(field_get text)\" expected \"$EXP_SHK\""; fi
+wait_log '^KIBO suggest accept word="شكرا" chars=2 inserted=true' && pass "X11: frequency-ranked Arabic completion acceptance is logged (word=شكرا, 2 chars inserted)" || fail "X11 no شكرا accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
 echo "--- hamza-insensitive Arabic suggestion (X11) ---"
 click_label "."
 sleep 0.15

@@ -4,6 +4,13 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### KBoard port K2 follow-up (frequency-ranked prefix completions)
+
+- `kibo_core::freq::{english_prefix_words, arabic_prefix_words}` query the shipped frequency lists by prefix (folded Arabic keys, corpus spelling); `kibo_core::suggest::suggestions_ranked` now combines the built-in word lists, frequency prefix matches, learned usage words (`Usage::iter`) and the personal dictionary, ordered inside each group by accepted usage count, corpus frequency, shortest, then alphabetical; personal words outside the built-in list remain first and the profanity filter covers all candidates.
+- Candidate guard: words over 40 characters, containing non-word characters or mixing Arabic and Latin letters are rejected before ranking; regression test added. Profanity filter adds the `fuckhead` stem; suggestion ranking, filter and prefix-query tests updated/added; frequency tests moved to `freq_tests.rs` to keep `freq.rs` below 500 lines.
+- Tests: 202 unit tests (kibo-core 143, kibo-platform 39, kibo-app 20); Sway PASS=418 FAIL=0 (new checks for `wo` → `would` and `شك` → `شكرا`); X11 PASS=213 FAIL=0 (same frequency-completion checks).
+- Not done: Hunspell, cancel on active-window change, tashkeel help, grammar hints, coverage/latency measurements; K3/K4/K5/K6/K8/K9 open gaps unchanged.
+
 ### KBoard port K2 follow-up (Arabic frequency list and n-grams)
 
 - Built `data/dictionaries/ar.freq` (top 40k folded Arabic entries from FrequencyWords / OpenSubtitles 2018, CC-BY-SA-4.0, most frequent corpus spelling) and `data/dictionaries/ar.ngram` (Tatoeba Arabic snapshot, CC-BY 2.0 FR, 68,978 sentences, stock character names and clitic forms excluded, 28,397 contexts: 12,523 single-word and 15,874 two-word, up to 8 continuations) with the shipped `scripts/build-ar-data.py`; both files now use the standard `#kboard-freq 1 ar` / `#kboard-ngram 1 ar` headers. Sources, snapshot SHA-256 checksums, licenses, install script and CI tarball updated.

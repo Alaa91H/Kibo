@@ -4,14 +4,14 @@ use super::*;
 use crate::usage::Usage;
 
 #[test]
-fn english_completions_prefer_shortest_then_alphabetical() {
+fn english_completions_prefer_frequency_then_length() {
     let got = suggestions_for("hel", 3);
-    assert_eq!(got, vec!["help", "hello", "helpful"]);
+    assert_eq!(got, vec!["help", "hello", "hell"]);
     let got = suggestions_for("he", 3);
-    assert_eq!(got, vec!["her", "help", "here"]);
+    assert_eq!(got, vec!["here", "her", "hey"]);
     assert!(got.iter().all(|word| word.starts_with("he")));
     let got = suggestions_for("th", 3);
-    assert_eq!(got, vec!["the", "that", "them"]);
+    assert_eq!(got, vec!["the", "that", "this"]);
     assert!(got.iter().all(|word| word.starts_with("th")));
 }
 
@@ -22,13 +22,19 @@ fn personal_words_are_merged_with_builtin_words() {
         "hello".to_string(),
         "مرحبا".to_string(),
     ];
-    assert_eq!(suggestions_with("kib", 3, &extra), vec!["kibology"]);
-    // A duplicate personal word appears once, in sorted position.
+    assert_eq!(
+        suggestions_with("kib", 3, &extra),
+        vec!["kibology", "kibbutz", "kibble"]
+    );
+    // A duplicate personal word appears once, in its ranked position.
     assert_eq!(
         suggestions_with("hel", 3, &extra),
-        vec!["help", "hello", "helpful"]
+        vec!["help", "hello", "hell"]
     );
-    assert_eq!(suggestions_with("مرح", 3, &extra), vec!["مرحبا"]);
+    assert_eq!(
+        suggestions_with("مرح", 3, &extra),
+        vec!["مرحبا", "مرحلة", "مرحى"]
+    );
     // Exact prefix words are not suggested, and other scripts are ignored.
     assert!(suggestions_with("kibology", 3, &extra).is_empty());
     assert!(suggestions_with("пр", 3, &["привет".to_string()]).is_empty());
@@ -39,11 +45,12 @@ fn arabic_matching_ignores_hamza_forms_and_keeps_the_word_spelling() {
     let got = suggestions_for("ان", 3);
     assert_eq!(got.first().map(String::as_str), Some("أنا"), "{got:?}");
     assert!(got.iter().all(|word| word != "ان"));
-    assert!(suggestions_for("أنا", 3).is_empty());
+    assert!(suggestions_for("أنا", 3).iter().all(|word| word != "أنا"));
     assert!(suggestions_for("ان", 3).contains(&"أنا".to_string()));
-    // Personal words are matched the same way.
+    // Personal words are matched the same way and rank first.
     let extra = vec!["إسلام".to_string()];
-    assert_eq!(suggestions_with("اسل", 3, &extra), vec!["إسلام"]);
+    let got = suggestions_with("اسل", 3, &extra);
+    assert_eq!(got.first().map(String::as_str), Some("إسلام"), "{got:?}");
     assert!(requires_replacement("ان", "أنا"));
     assert!(requires_replacement("اسل", "إسلام"));
     assert!(!requires_replacement("مرح", "مرحبا"));
@@ -54,16 +61,31 @@ fn arabic_matching_ignores_hamza_forms_and_keeps_the_word_spelling() {
 fn latin_prefix_is_case_insensitive_and_lowercase() {
     let got = suggestions_for("Hel", 2);
     assert_eq!(got, vec!["help", "hello"]);
-    assert_eq!(suggestions_for("HELL", 2), vec!["hello"]);
+    assert_eq!(suggestions_for("HELL", 2), vec!["hello", "heller"]);
 }
 
 #[test]
 fn arabic_completions_match_exact_prefix() {
-    assert_eq!(suggestions_for("مرح", 3), vec!["مرحبا"]);
+    assert_eq!(suggestions_for("مرح", 3), vec!["مرحبا", "مرحلة", "مرحى"]);
     let got = suggestions_for("كت", 3);
-    assert!(got.contains(&"كتابة".to_string()), "{got:?}");
+    assert_eq!(got, vec!["كتاب", "كتب", "كتبت"]);
     assert!(got.iter().all(|word| word.starts_with("كت")));
     assert!(got.iter().all(|word| word.chars().count() > 2));
+}
+
+#[test]
+fn invalid_candidates_are_never_suggested() {
+    let extra = vec![
+        format!("hel{}", "o".repeat(MAX_WORD_CHARS)),
+        "hel lo".to_string(),
+        "hel!".to_string(),
+        "helكتاب".to_string(),
+    ];
+    let got = suggestions_with("hel", 5, &extra);
+    assert_eq!(got, suggestions_with("hel", 5, &[]));
+    for word in &extra {
+        assert!(!got.contains(word), "{word}");
+    }
 }
 
 #[test]
@@ -139,7 +161,7 @@ fn tracker_follows_typed_word_and_breaks() {
     tracker.on_text("help");
     assert_eq!(tracker.accept_suggestion("help"), "");
     assert_eq!(tracker.word(), "help");
-    assert_eq!(tracker.suggestions(1), vec!["helpful"]);
+    assert_eq!(tracker.suggestions(1), vec!["helping"]);
     assert_eq!(tracker.accept_suggestion("helpful"), "ful");
     assert_eq!(tracker.word(), "helpful");
     tracker.on_break();
@@ -235,7 +257,7 @@ fn personal_words_rank_before_builtin_words() {
     // A duplicate personal word stays once in its built-in position.
     assert_eq!(
         suggestions_with("hel", 3, &["hello".to_string()]),
-        vec!["help", "hello", "helpful"]
+        vec!["help", "hello", "hell"]
     );
 }
 
@@ -246,11 +268,11 @@ fn usage_ranks_words_before_length() {
     assert!(usage.record("hello"));
     assert_eq!(
         suggestions_ranked("hel", 3, &[], &usage),
-        vec!["hello", "help", "helpful"]
+        vec!["hello", "help", "hell"]
     );
     assert_eq!(
         suggestions_with("hel", 3, &[]),
-        vec!["help", "hello", "helpful"]
+        vec!["help", "hello", "hell"]
     );
     // Personal words that are not built in stay first; usage orders them.
     let extra = vec!["helicopter".to_string(), "helping".to_string()];
@@ -328,14 +350,27 @@ fn expired_word_stays_silent_until_a_separator() {
 #[test]
 fn filtered_words_are_not_suggested() {
     let blocked = vec!["fuck".to_string(), "fucking".to_string()];
-    assert!(suggestions_with("fuc", 3, &blocked).is_empty());
+    let got = suggestions_with("fuc", 3, &blocked);
+    assert!(
+        !got.is_empty(),
+        "frequency completions remain after filtering"
+    );
+    for word in &got {
+        assert!(!is_blocked(word), "{word}");
+        assert!(!blocked.contains(word), "{word}");
+    }
     let mixed = vec![
         "fuck".to_string(),
         "fucking".to_string(),
         "kibology".to_string(),
     ];
-    assert_eq!(suggestions_with("kib", 3, &mixed), vec!["kibology"]);
+    let got = suggestions_with("kib", 3, &mixed);
+    assert_eq!(got.first().map(String::as_str), Some("kibology"), "{got:?}");
+    assert!(got.iter().all(|word| word != "fuck" && word != "fucking"));
     let arabic = vec!["شرموطة".to_string(), "شركة".to_string()];
-    assert_eq!(suggestions_with("شر", 3, &arabic), vec!["شركة"]);
+    assert_eq!(
+        suggestions_with("شر", 3, &arabic),
+        vec!["شركة", "شرطة", "شرطي"]
+    );
     assert!(suggestions_with("شرمو", 3, &arabic).is_empty());
 }
