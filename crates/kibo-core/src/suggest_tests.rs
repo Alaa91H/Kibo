@@ -1,17 +1,6 @@
 //! Unit tests for `kibo_core::suggest`.
 
 use super::*;
-use crate::worddata::{arabic_words, english_words};
-
-#[test]
-fn word_lists_are_sorted_and_unique() {
-    for (name, words, min) in [("en", english_words(), 305), ("ar", arabic_words(), 280)] {
-        assert!(words.len() >= min, "{name}: only {} words", words.len());
-        for pair in words.windows(2) {
-            assert!(pair[0] < pair[1], "{name}: not sorted/unique at {pair:?}");
-        }
-    }
-}
 
 #[test]
 fn english_completions_prefer_shortest_then_alphabetical() {

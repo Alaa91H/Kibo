@@ -2,7 +2,8 @@
 //!
 //! The built-in lists live in `data/en_words.txt` and `data/ar_words.txt`:
 //! one word per line, sorted and unique, with `#` comments allowed. At run
-//! time Kibo reads them from the first place that has a valid file:
+//! time Kibo reads them from the first place that has a valid regular file
+//! of at most [`MAX_FILE_BYTES`] with at least one valid word:
 //!
 //! 1. `$KIBO_DATA_DIR` when set and not empty;
 //! 2. a `data` directory next to the executable (`<prefix>/bin/kibo` →
@@ -10,30 +11,36 @@
 //! 3. `<prefix>/share/kibo/data` relative to the executable directory
 //!    (`<prefix>/bin` → `<prefix>/share/kibo/data`).
 //!
-//! When no file is found, or the file has no valid words, the copy built
-//! into the binary from the same `data/` files is used. No network access,
-//! no telemetry.
+//! When no file is valid, the copy built into the binary from the same
+//! `data/` files is used. No network access, no telemetry.
 
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::suggest::{MAX_WORD_CHARS, MIN_PREFIX_CHARS};
 use crate::translate::is_arabic_letter;
 
 /// English word list compiled into the binary as fallback.
-pub const EN_EMBEDDED: &str = include_str!("../../../data/en_words.txt");
+pub(crate) const EN_EMBEDDED: &str = include_str!("../../../data/en_words.txt");
 /// Arabic word list compiled into the binary as fallback.
-pub const AR_EMBEDDED: &str = include_str!("../../../data/ar_words.txt");
+pub(crate) const AR_EMBEDDED: &str = include_str!("../../../data/ar_words.txt");
 /// File name of the English list in a data directory.
-pub const EN_FILE: &str = "en_words.txt";
+pub(crate) const EN_FILE: &str = "en_words.txt";
 /// File name of the Arabic list in a data directory.
-pub const AR_FILE: &str = "ar_words.txt";
+pub(crate) const AR_FILE: &str = "ar_words.txt";
+/// Largest data file read from disk; larger files are skipped.
+pub(crate) const MAX_FILE_BYTES: u64 = 1024 * 1024;
+/// Largest number of words kept from one data file.
+pub(crate) const MAX_FILE_WORDS: usize = 5000;
 
 /// Parse a word-list file: one word per line, blank lines and lines that
 /// start with `#` are ignored. A line is kept only when it is all Arabic
-/// letters or all ASCII Latin letters; Latin is lowercased. The result is
-/// sorted and unique.
-pub fn parse_words(text: &str) -> Vec<String> {
+/// letters or all ASCII Latin letters and its length is between
+/// [`MIN_PREFIX_CHARS`] and [`MAX_WORD_CHARS`] characters; Latin is
+/// lowercased. The result is sorted and unique.
+pub(crate) fn parse_words(text: &str) -> Vec<String> {
     let mut words: Vec<String> = text
         .lines()
         .map(str::trim)
@@ -46,6 +53,10 @@ pub fn parse_words(text: &str) -> Vec<String> {
 }
 
 fn normalize_entry(line: &str) -> Option<String> {
+    let len = line.chars().count();
+    if !(MIN_PREFIX_CHARS..=MAX_WORD_CHARS).contains(&len) {
+        return None;
+    }
     if line.chars().all(is_arabic_letter) {
         return Some(line.to_string());
     }
@@ -55,15 +66,13 @@ fn normalize_entry(line: &str) -> Option<String> {
     None
 }
 
-/// Directories searched for data files, in order.
-pub fn candidate_dirs() -> Vec<PathBuf> {
+/// Build the search directories from an optional `$KIBO_DATA_DIR` value and
+/// the optional executable path.
+fn candidate_dirs_from(env_dir: Option<&OsStr>, exe: Option<&Path>) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
-    let env_dir = env::var_os("KIBO_DATA_DIR").filter(|dir| !dir.is_empty());
+    let env_dir = env_dir.filter(|dir| !dir.is_empty());
     dirs.extend(env_dir.map(PathBuf::from));
-    let bin = env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(Path::to_path_buf));
-    if let Some(bin) = bin {
+    if let Some(bin) = exe.and_then(Path::parent) {
         dirs.push(bin.join("data"));
         dirs.extend(
             bin.parent()
@@ -73,31 +82,46 @@ pub fn candidate_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// Load `file` from the first candidate directory that has a non-empty valid
-/// list, else parse `embedded`.
-pub fn load_words(file: &str, embedded: &str) -> Vec<String> {
+/// Directories searched for data files, in order.
+pub(crate) fn candidate_dirs() -> Vec<PathBuf> {
+    let env_dir = env::var_os("KIBO_DATA_DIR");
+    let exe = env::current_exe().ok();
+    candidate_dirs_from(env_dir.as_deref(), exe.as_deref())
+}
+
+/// Load `file` from the first candidate directory that has a valid file,
+/// else parse `embedded`.
+pub(crate) fn load_words(file: &str, embedded: &str) -> Vec<String> {
     load_words_from(&candidate_dirs(), file, embedded)
 }
 
 fn load_words_from(dirs: &[PathBuf], file: &str, embedded: &str) -> Vec<String> {
     for dir in dirs {
-        if let Ok(text) = fs::read_to_string(dir.join(file)) {
-            let words = parse_words(&text);
-            if !words.is_empty() {
-                return words;
-            }
+        let path = dir.join(file);
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
+            continue;
+        }
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let words = parse_words(&text);
+        if !words.is_empty() && words.len() <= MAX_FILE_WORDS {
+            return words;
         }
     }
     parse_words(embedded)
 }
 
 /// Built-in English words, loaded from the data file when present.
-pub fn english_words() -> Vec<String> {
+pub(crate) fn english_words() -> Vec<String> {
     load_words(EN_FILE, EN_EMBEDDED)
 }
 
 /// Built-in Arabic words, loaded from the data file when present.
-pub fn arabic_words() -> Vec<String> {
+pub(crate) fn arabic_words() -> Vec<String> {
     load_words(AR_FILE, AR_EMBEDDED)
 }
 
@@ -128,16 +152,53 @@ mod tests {
                 assert!(pair[0] < pair[1], "{name}: not sorted/unique at {pair:?}");
             }
         }
-        assert_eq!(english_words(), parse_words(EN_EMBEDDED));
-        assert_eq!(arabic_words(), parse_words(AR_EMBEDDED));
     }
 
     #[test]
     fn parse_words_skips_comments_blank_and_invalid_lines() {
         let words = parse_words(
-            "# comment\n\nHello\nworld\r\n123\n!!!\nمرحبا\nHello world\nكلمة English\nzebra\n",
+            "# comment\n\nHello\nworld\r\n123\n!!!\nمرحبا\nHello world\nكلمة English\nzebra\nx\n",
         );
+        // One-letter `x` is shorter than the minimum word length.
         assert_eq!(words, vec!["hello", "world", "zebra", "مرحبا"]);
+    }
+
+    #[test]
+    fn parse_words_enforces_word_length_limits() {
+        let long = "a".repeat(MAX_WORD_CHARS + 1);
+        let text = format!("ok\n{long}\n");
+        assert_eq!(parse_words(&text), vec!["ok"]);
+        let max = "b".repeat(MAX_WORD_CHARS);
+        assert_eq!(parse_words(&max), vec![max]);
+        let arabic_long = "م".repeat(MAX_WORD_CHARS + 1);
+        assert!(parse_words(&arabic_long).is_empty());
+    }
+
+    #[test]
+    fn candidate_dirs_follow_the_documented_order() {
+        let exe = Path::new("/opt/kibo/bin/kibo");
+        let dirs = candidate_dirs_from(Some(OsStr::new("/custom/data")), Some(exe));
+        assert_eq!(
+            dirs,
+            vec![
+                PathBuf::from("/custom/data"),
+                PathBuf::from("/opt/kibo/bin/data"),
+                PathBuf::from("/opt/kibo/share/kibo/data"),
+            ]
+        );
+        // An empty variable or missing executable adds nothing for that part.
+        let dirs = candidate_dirs_from(Some(OsStr::new("")), None);
+        assert!(dirs.is_empty());
+        let dirs = candidate_dirs_from(None, Some(Path::new("kibo")));
+        assert_eq!(dirs, vec![PathBuf::from("data")]);
+        let dirs = candidate_dirs_from(None, Some(exe));
+        assert_eq!(
+            dirs,
+            vec![
+                PathBuf::from("/opt/kibo/bin/data"),
+                PathBuf::from("/opt/kibo/share/kibo/data"),
+            ]
+        );
     }
 
     #[test]
@@ -152,25 +213,51 @@ mod tests {
         );
         // An empty or invalid file falls back to the embedded list.
         assert_eq!(
-            load_words_from(&dirs, AR_FILE, AR_EMBEDDED),
-            parse_words(AR_EMBEDDED)
+            load_words_from(&dirs, AR_FILE, EN_EMBEDDED),
+            parse_words(EN_EMBEDDED)
         );
         // A missing file falls back too.
         assert_eq!(
             load_words_from(&dirs, "missing.txt", EN_EMBEDDED),
             parse_words(EN_EMBEDDED)
         );
+        // A directory with the data file name is skipped.
+        let sub = dir.join("as_dir");
+        assert!(fs::create_dir_all(sub.join(EN_FILE)).is_ok());
+        assert_eq!(
+            load_words_from(std::slice::from_ref(&sub), EN_FILE, EN_EMBEDDED),
+            parse_words(EN_EMBEDDED)
+        );
+        // A file larger than the size cap is skipped.
+        let big = temp_dir("big");
+        let oversized = vec![b'a'; MAX_FILE_BYTES as usize + 1];
+        assert!(fs::write(big.join(EN_FILE), &oversized).is_ok());
+        assert_eq!(
+            load_words_from(std::slice::from_ref(&big), EN_FILE, EN_EMBEDDED),
+            parse_words(EN_EMBEDDED)
+        );
+        // More words than the count cap is skipped.
+        let many = temp_dir("many");
+        let mut text = String::new();
+        for i in 0..=MAX_FILE_WORDS {
+            text.push_str(&format!("w{i:05}\n"));
+        }
+        assert!(fs::write(many.join(EN_FILE), text).is_ok());
+        assert_eq!(
+            load_words_from(std::slice::from_ref(&many), EN_FILE, EN_EMBEDDED),
+            parse_words(EN_EMBEDDED)
+        );
         // The first directory with a valid file wins.
         let first = temp_dir("first");
-        assert!(fs::write(first.join(EN_FILE), "first\n").is_ok());
+        assert!(fs::write(first.join(EN_FILE), "First\n").is_ok());
         let second = temp_dir("second");
-        assert!(fs::write(second.join(EN_FILE), "second\n").is_ok());
+        assert!(fs::write(second.join(EN_FILE), "Second\n").is_ok());
         assert_eq!(
             load_words_from(&[first.clone(), second.clone()], EN_FILE, EN_EMBEDDED),
             vec!["first"]
         );
-        let _ = fs::remove_dir_all(&dir);
-        let _ = fs::remove_dir_all(&first);
-        let _ = fs::remove_dir_all(&second);
+        for path in [dir, sub, big, many, first, second] {
+            let _ = fs::remove_dir_all(path);
+        }
     }
 }

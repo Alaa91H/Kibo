@@ -2,9 +2,10 @@
 //!
 //! The word lists live in `data/` files (see `kibo_core::worddata`), with a
 //! copy built into the binary as fallback: no network, no telemetry, no
-//! keystroke log. They are deliberately small and only complete the word that
-//! the user is typing with Kibo. This is not a spell checker and not a grammar
-//! checker.
+//! keystroke log. Words are 2 to [`MAX_WORD_CHARS`] characters long, so a
+//! suggestion always fits the tracker cap. The lists are deliberately small and
+//! only complete the word that the user is typing with Kibo. This is not a
+//! spell checker and not a grammar checker.
 
 use std::time::{Duration, Instant};
 
@@ -278,9 +279,10 @@ impl WordTracker {
     /// with the field: `مَر` + `مرحبا` → raw `مَرحبا`, word `مرحبا`). Returns
     /// the letters to type; empty when there is nothing to add.
     pub fn accept_suggestion(&mut self, suggestion: &str) -> String {
-        // `suggestion` comes from the embedded lists (all shorter than the
-        // cap) and is longer than the tracked word, so the word cannot pass
-        // the cap and the raw text stays in sync with what is injected.
+        // `suggestion` comes from the word data (data file or embedded copy,
+        // words of at most `MAX_WORD_CHARS`) and is longer than the tracked
+        // word, so the word cannot pass the cap and the raw text stays in sync
+        // with what is injected.
         let rest = completion_suffix(&self.word, suggestion);
         self.word.push_str(&rest);
         self.raw.push_str(&rest);
