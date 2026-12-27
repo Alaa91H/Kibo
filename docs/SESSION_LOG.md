@@ -4,6 +4,14 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### Completion plan Phase 5 (partial) — word lists in `data/` files (ADR-0018)
+
+- Moved the built-in lists out of `suggest.rs` into `data/en_words.txt` (305 words) and `data/ar_words.txt` (280 words), one word per line with `#` comments allowed and a GPL-3.0-or-later header (project-owned lists, derived from the existing ADR-0009 lists).
+- New `kibo_core::worddata`: `parse_words` (Arabic letters or ASCII Latin only, Latin lowercased, sorted, unique), `candidate_dirs` (`$KIBO_DATA_DIR` when set and not empty, then `data` next to the executable, then `<prefix>/share/kibo/data`), `load_words` with the `include_str!` copy as fallback for a missing, empty or invalid file, and `english_words` / `arabic_words` used by `suggestions_with`.
+- Split the suggestion tests into `crates/kibo-core/src/suggest_tests.rs`; `suggest.rs` is 313 lines. 3 new worddata unit tests (133 total: kibo-core 79, kibo-platform 39, kibo-app 15).
+- `scripts/install.sh` installs both data files to `$PREFIX/share/kibo/data`; checked with a temporary prefix in WSL (files present and identical to `data/`). Sway and X11 re-checked (PASS=256 and PASS=209).
+- Still open: Hunspell dictionaries and frequency lists (license review first), frequency/usage ranking, learned word counts, autocorrect with Backspace undo, cancel on active-window change, profanity filter, tashkeel help, grammar hints, acceptance coverage/timing measurements.
+
 ### Completion plan Phase 5 (partial) — Arabic spelling folds, personal-word rank, stale-word timeout
 
 - Arabic suggestion matching now also folds alef maqsura into yeh (`علي` matches `على`) and teh marbuta into heh (`مدرسه` matches `مدرسة`). A same-length Arabic word of three or more letters with another spelling that folds to the typed letters is offered as a correction (`انا` → `أنا`, `اخر` → `آخر`, `علي` → `على`); accepting it erases the typed word and types the correct spelling. Two-letter hamza variants (`ان` → `إن`) stay out of the equal-length rule, so `ان` still suggests `أنا` first. After review: the correction rule was unified for hamza and final letters; the timeout log and refresh now run only when suggestions are enabled; pending lists in the docs now include the `data/` word-list move and learned word counts.

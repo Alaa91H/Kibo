@@ -121,7 +121,7 @@ A fourth row on the letters page only: `⇥` (Tab), `←` (Left), `→` (Right),
 
 ### Word suggestions
 
-A three-slot bar above the keys is always present inside the window (empty slots are insensitive) so the window height never changes. Suggestions come from a small built-in local word list (305 English, 280 Arabic words), with no network access, no keystroke log and no reading of the target application.
+A three-slot bar above the keys is always present inside the window (empty slots are insensitive) so the window height never changes. Suggestions come from local word lists (305 English, 280 Arabic words) in `data/en_words.txt` and `data/ar_words.txt`, with no network access, no keystroke log and no reading of the target application. Kibo reads the files at run time from `$KIBO_DATA_DIR` when set, else a `data` folder next to the app, else `<prefix>/share/kibo/data`; if no file is valid it uses the copy built into the app. `scripts/install.sh` installs the files.
 
 - Prefix length is at least 2 characters; up to 3 suggestions are shown. Personal words that are not built in come first, then built-in words, each group shortest first, then alphabetically (frequency ranking is not built yet).
 - Latin text is matched case-insensitively; Arabic matching folds hamza forms (`أ إ آ ٱ` → `ا`, `ؤ` → `و`, `ئ` → `ي`), folds alef maqsura into yeh (`ى` → `ي`) and teh marbuta into heh (`ة` → `ه`), and ignores harakat and tatweel while keeping the original spelling for display and insertion.
@@ -145,7 +145,7 @@ kibo dictionary path
 ```
 
 - Words may use ASCII Latin or Arabic letters only and must be 2–40 characters, which keeps every stored word reachable by the suggestion prefix rules. Latin words are stored lowercase; Arabic diacritics and tatweel are removed; imports validate every line before changing anything.
-- Personal words are merged with the built-in lists under the same matching and duplicate rules (prefix of at least 2 characters, up to 3 suggestions, with the same Arabic folds); personal words that are not built in rank before built-in words, and each group is shortest first, then alphabetically.
+- Personal words are merged with the built-in lists from `data/` under the same matching and duplicate rules (prefix of at least 2 characters, up to 3 suggestions, with the same Arabic folds); personal words that are not built in rank before built-in words, and each group is shortest first, then alphabetically.
 - The file is re-read on each suggestion refresh, so changes made with the CLI apply without restarting the app. Only explicit commands change the dictionary; Kibo never learns from typed text.
 
 Autocorrect, grammar checking and spell checking are not implemented yet.

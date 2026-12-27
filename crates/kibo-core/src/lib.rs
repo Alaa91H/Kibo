@@ -8,6 +8,7 @@
 //! * [`history`]: clipboard history helpers.
 //! * [`translate`]: languages, local detection, text limits and the provider trait.
 //! * [`suggest`]: local word-completion suggestions (small built-in word list).
+//! * [`worddata`]: word-list data files with embedded fallback (ADR-0018).
 //! * [`dictionary`]: personal dictionary for the suggestion bar (WA-08).
 
 pub mod alternates;
@@ -21,3 +22,4 @@ pub mod layout;
 pub mod pages;
 pub mod suggest;
 pub mod translate;
+pub mod worddata;
