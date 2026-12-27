@@ -9,6 +9,7 @@
 
 use std::time::{Duration, Instant};
 
+pub(crate) use crate::arabic::{is_arabic_mark, normalize_arabic};
 use crate::profanity::is_blocked;
 use crate::translate::{is_arabic_letter, is_latin_letter};
 use crate::usage::Usage;
@@ -21,34 +22,8 @@ pub const MIN_PREFIX_CHARS: usize = 2;
 /// A tracked word is cancelled when no key changes it for this long.
 pub const WORD_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Arabic diacritics (harakat), Quranic marks and tatweel are part of the
-/// word visually but are not letters for matching: they are ignored.
-pub(crate) fn is_arabic_mark(ch: char) -> bool {
-    matches!(
-        ch as u32,
-        0x0640 | 0x064B..=0x065F | 0x0670 | 0x06D6..=0x06ED
-    )
-}
-
 fn is_word_char(ch: char) -> bool {
     is_arabic_letter(ch) || is_latin_letter(ch) || ch.is_ascii_digit() || ch == '\'' || ch == '-'
-}
-
-/// Normalize Arabic letters for matching: drop harakat and tatweel, fold
-/// hamza forms so `ان` matches `أنا`, `إلى` matches `الى`, fold alef maqsura
-/// into yeh (`علي` matches `على`) and teh marbuta into heh (`مدرسه` matches
-/// `مدرسة`). The original spelling is still used for display and insertion.
-pub(crate) fn normalize_arabic(text: &str) -> String {
-    text.chars()
-        .filter(|ch| !is_arabic_mark(*ch))
-        .map(|ch| match ch {
-            'أ' | 'إ' | 'آ' | 'ٱ' => 'ا',
-            'ؤ' => 'و',
-            'ئ' | 'ى' => 'ي',
-            'ة' => 'ه',
-            _ => ch,
-        })
-        .collect()
 }
 
 /// Order words inside one group: most used first, then shortest, then

@@ -34,17 +34,26 @@ pub fn normalize_word(input: &str) -> Result<String> {
         bail!("word is empty");
     }
     let mut out = String::new();
+    let mut has_latin = false;
+    let mut has_arabic = false;
     for ch in trimmed.chars() {
         if is_arabic_mark(ch) {
             continue;
         }
         if ch.is_ascii_alphabetic() {
+            has_latin = true;
             out.push(ch.to_ascii_lowercase());
         } else if is_arabic_letter(ch) && ch.is_alphabetic() {
+            has_arabic = true;
             out.push(ch);
         } else {
             bail!("word '{trimmed}' contains unsupported character '{ch}'");
         }
+    }
+    // Suggestions and the profanity filter treat a word as one script, so a
+    // word that mixes Latin and Arabic letters is refused.
+    if has_latin && has_arabic {
+        bail!("word '{trimmed}' mixes Arabic and Latin letters");
     }
     let count = out.chars().count();
     if count < MIN_WORD_CHARS {
@@ -97,6 +106,8 @@ impl Dictionary {
         })
     }
 
+    /// Words already stored before the profanity filter existed are kept
+    /// (suggestions hide them); `remove` can delete any stored word.
     /// Load from disk; a missing file is an empty dictionary.
     pub fn load(path: &Path) -> Result<Self> {
         match std::fs::read_to_string(path) {
@@ -159,13 +170,18 @@ impl Dictionary {
         self.words.is_empty()
     }
 
+    fn ensure_allowed(word: &str) -> Result<()> {
+        if crate::profanity::is_blocked(word) {
+            bail!("word '{word}' is not allowed by the profanity filter");
+        }
+        Ok(())
+    }
+
     /// Add one word. Returns the normalized word and whether it was new.
     /// Words on the profanity filter list are refused.
     pub fn add(&mut self, input: &str) -> Result<(String, bool)> {
         let word = normalize_word(input)?;
-        if crate::profanity::is_blocked(&word) {
-            bail!("word '{word}' is not allowed by the profanity filter");
-        }
+        Self::ensure_allowed(&word)?;
         match self.words.binary_search(&word) {
             Ok(_) => Ok((word, false)),
             Err(index) => {
@@ -195,9 +211,7 @@ impl Dictionary {
     pub fn import(&mut self, text: &str) -> Result<usize> {
         let incoming = Self::from_text(text)?;
         for word in &incoming.words {
-            if crate::profanity::is_blocked(word) {
-                bail!("word '{word}' is not allowed by the profanity filter");
-            }
+            Self::ensure_allowed(word)?;
         }
         let mut merged: BTreeSet<String> = self.words.iter().cloned().collect();
         let before = merged.len();
@@ -260,6 +274,9 @@ mod tests {
         assert!(dict.add("fuck").is_err());
         assert!(dict.add("Fucking").is_err());
         assert!(dict.add("شرموطة").is_err());
+        assert!(dict.add("fuckش").is_err());
+        assert!(dict.add("شرموطa").is_err());
+        assert!(normalize_word("abcشر").is_err());
         assert!(dict.is_empty());
         assert!(dict.add("hello").is_ok());
         assert!(dict.import("fine\nfucking\n").is_err());

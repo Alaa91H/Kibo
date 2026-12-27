@@ -15,6 +15,7 @@
 //! * [`profanity`]: local stem filter for suggestions and personal words.
 
 pub mod alternates;
+mod arabic;
 pub mod autocorrect;
 pub mod clipboard_store;
 pub mod config;

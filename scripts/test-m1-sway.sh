@@ -128,11 +128,22 @@ if "$KIBO" dictionary add "شرموطة" > "$RT/dict_filtered_ar.out" 2>&1 || gr
 else
   pass "dictionary add rejects an Arabic word on the profanity filter list"
 fi
+if "$KIBO" dictionary add "fuckش" > "$RT/dict_mixed.out" 2>&1 || grep -q "fuckش" "$DICT"; then
+  fail "dictionary add accepted a word that mixes Arabic and Latin letters"
+else
+  pass "dictionary add rejects a word that mixes Arabic and Latin letters"
+fi
 OUT=$("$KIBO" dictionary add "مرحبا" 2>&1)
 [ "$OUT" = "added: مرحبا" ] && pass "dictionary add accepts Arabic words" || fail "dictionary Arabic add: $OUT"
 printf '# exported words\nKiboword\nZebra\n' > "$RT/dict_import.txt"
 OUT=$("$KIBO" dictionary import "$RT/dict_import.txt" 2>&1)
 [ "$OUT" = "imported: 1 new words (total 3)" ] && pass "dictionary import merges a file and skips duplicates (total 3)" || fail "dictionary import: $OUT"
+printf 'goodword\nfuck\n' > "$RT/dict_import_bad.txt"
+if "$KIBO" dictionary import "$RT/dict_import_bad.txt" > "$RT/dict_import_bad.out" 2>&1 || "$KIBO" dictionary list | grep -q "^goodword$"; then
+  fail "dictionary import accepted a file with a filtered word"
+else
+  pass "dictionary import rejects a file with a filtered word and adds nothing"
+fi
 if "$KIBO" dictionary export "$RT/dict_export.txt" > "$RT/dict_export.out" 2>&1 \
   && [ "$(cat "$RT/dict_export.txt")" = "$(printf 'kiboword\nzebra\nمرحبا')" ]; then
   pass "dictionary export writes sorted words, one per line"
