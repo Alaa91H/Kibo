@@ -9,6 +9,7 @@ Short record of completed development sessions. Dates use the project time zone 
 - Removed `MAX_TEXT_CHARS` from `kibo-platform`: `deliver` keeps all text whole, and the Wayland pipe read has no byte cap. X11 now reassembles ICCCM `INCR` transfers from `PropertyNotify` chunks (10 s timeout, empty chunk ends); a single large property is read in one larger request instead of failing.
 - Tests: platform unit test now checks that 300,000 characters are delivered whole (122 unit tests total: kibo-core 68, kibo-platform 39, kibo-app 15). Sway PASS=238 FAIL=0 (2500-character copy accepted). X11 PASS=189 FAIL=0 (2500-character copy accepted with entries=2; 1.2 MB `INCR` copy reassembled whole with entries=3; later entry counts updated for the stored items).
 - Docs updated: Phase 4 is still partial because in-page pin/edit/delete/search controls, optional expiry and encryption are not built; those actions exist only in `kibo clipboard` today.
+- Follow-up after review: `read_incr` now reads each chunk whole before deleting the property and records X11 selection changes during the transfer (`again`) so the newest copy is fetched next; the Wayland pipe timeout is 10 s and the docs state that a transfer must finish within a timeout. Re-checked: unit 122, X11 PASS=189 FAIL=0, Sway PASS=238 FAIL=0.
 
 ### Completion plan Phase 4 (partial) — persistent clipboard history
 

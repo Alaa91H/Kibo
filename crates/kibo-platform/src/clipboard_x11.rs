@@ -215,7 +215,7 @@ fn fetch_text(
             // owner to start sending chunks through PropertyNotify events.
             let _ = conn.delete_property(requestor, atoms.property);
             conn.flush()?;
-            let text = read_incr(conn, requestor, atoms)?;
+            let text = read_incr(conn, requestor, atoms, again)?;
             return Ok(Some(text));
         }
         let mut value = reply.value;
@@ -237,13 +237,49 @@ fn fetch_text(
     Ok(None)
 }
 
+/// Read the whole property (one larger request when the first read left
+/// `bytes_after` bytes), then delete it and flush.
+fn read_property_value(
+    conn: &impl Connection,
+    requestor: x11rb::protocol::xproto::Window,
+    atoms: &SelectionAtoms,
+) -> Result<Vec<u8>> {
+    let first = conn
+        .get_property(
+            false,
+            requestor,
+            atoms.property,
+            AtomEnum::ANY,
+            0,
+            MAX_PROPERTY_BYTES / 4,
+        )?
+        .reply()
+        .context("GetProperty failed")?;
+    let value = if first.bytes_after == 0 {
+        first.value
+    } else {
+        let total = first.value.len() as u64 + u64::from(first.bytes_after);
+        let units = total.div_ceil(4).min(u64::from(u32::MAX) / 4) as u32;
+        conn.get_property(false, requestor, atoms.property, AtomEnum::ANY, 0, units)?
+            .reply()
+            .context("GetProperty (full) failed")?
+            .value
+    };
+    let _ = conn.delete_property(requestor, atoms.property);
+    conn.flush()?;
+    Ok(value)
+}
+
 /// Reassemble an ICCCM `INCR` transfer: each `PropertyNotify(NewValue)` on the
 /// requestor window carries one chunk in the property; an empty chunk ends the
-/// transfer. The property is deleted after each read to request the next chunk.
+/// transfer. Each chunk is read whole before the property is deleted (which
+/// requests the next chunk). A selection change during the transfer sets
+/// `again`, so the caller discards this text and fetches the newest copy.
 fn read_incr(
     conn: &impl Connection,
     requestor: x11rb::protocol::xproto::Window,
     atoms: &SelectionAtoms,
+    again: &mut bool,
 ) -> Result<String> {
     let mut out: Vec<u8> = Vec::new();
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -253,31 +289,25 @@ fn read_incr(
         }
         let mut got_chunk = false;
         while let Some(event) = conn.poll_for_event().context("poll X11 events failed")? {
-            let Event::PropertyNotify(ev) = event else {
-                continue;
-            };
-            if ev.window != requestor || ev.atom != atoms.property || ev.state != 0u8.into()
-            // PropertyNotify NewValue
-            {
-                continue;
+            match event {
+                Event::PropertyNotify(ev)
+                    if ev.window == requestor
+                        && ev.atom == atoms.property
+                        && ev.state == 0u8.into() =>
+                {
+                    // NewValue.
+                    let value = read_property_value(conn, requestor, atoms)?;
+                    if value.is_empty() {
+                        return Ok(String::from_utf8_lossy(&out).into_owned());
+                    }
+                    out.extend_from_slice(&value);
+                    got_chunk = true;
+                }
+                Event::XfixesSelectionNotify(ev) if ev.selection == atoms.clipboard => {
+                    *again = true;
+                }
+                _ => {}
             }
-            let reply = conn
-                .get_property(
-                    true,
-                    requestor,
-                    atoms.property,
-                    AtomEnum::ANY,
-                    0,
-                    MAX_PROPERTY_BYTES / 4,
-                )?
-                .reply()
-                .context("GetProperty(INCR) failed")?;
-            conn.flush()?;
-            if reply.value.is_empty() {
-                return Ok(String::from_utf8_lossy(&out).into_owned());
-            }
-            out.extend_from_slice(&reply.value);
-            got_chunk = true;
         }
         if !got_chunk {
             std::thread::sleep(Duration::from_millis(5));

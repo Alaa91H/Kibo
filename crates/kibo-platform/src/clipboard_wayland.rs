@@ -32,7 +32,7 @@ const TEXT_MIMES: [&str; 5] = [
     "STRING",
 ];
 
-const READ_TIMEOUT: Duration = Duration::from_secs(3);
+const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Default)]
 struct State {
