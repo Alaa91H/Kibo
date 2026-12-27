@@ -31,7 +31,7 @@ pub fn summarize(text: &str, max_chars: usize) -> String {
     let mut truncated = false;
     'words: for word in text.split_whitespace() {
         if count > 0 {
-            if count > max_chars {
+            if count >= max_chars {
                 truncated = true;
                 break;
             }
@@ -39,7 +39,7 @@ pub fn summarize(text: &str, max_chars: usize) -> String {
             count += 1;
         }
         for ch in word.chars() {
-            if count > max_chars {
+            if count >= max_chars {
                 truncated = true;
                 break 'words;
             }
@@ -68,6 +68,12 @@ mod tests {
         assert_eq!(summarize(&huge, 6), "word …");
         assert_eq!(summarize("a  b\nc", 10), "a b c");
         assert_eq!(summarize("abcdef", 4), "abc…");
+        assert_eq!(summarize("abcde", 5), "abcde");
+        assert_eq!(summarize("abcdef", 5), "abcd…");
+        let sixty_one = "a".repeat(61);
+        let cut = summarize(&sixty_one, 60);
+        assert_eq!(cut.chars().count(), 60);
+        assert!(cut.ends_with('…'));
     }
 
     #[test]

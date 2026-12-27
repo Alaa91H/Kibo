@@ -63,13 +63,30 @@ pub fn clipboard_path() -> Option<PathBuf> {
 impl ClipboardStore {
     /// Load the store. A missing file gives an empty store; a corrupt file is
     /// copied to `<name>.corrupt` first so the next save never destroys it.
+    /// Items with unknown age get the current time (their expiry window starts
+    /// now) and expired items are removed from the returned store. When either
+    /// happened the cleaned store is written back so expired text does not
+    /// stay on disk.
     pub fn load(path: &Path) -> Self {
         let Ok(text) = fs::read_to_string(path) else {
             return Self::default();
         };
         match serde_json::from_str::<ClipboardStore>(&text) {
             Ok(mut store) => {
-                store.prune_expired(now_secs());
+                let now = now_secs();
+                let mut dirty = false;
+                for item in &mut store.items {
+                    if item.added_at == 0 {
+                        item.added_at = now;
+                        dirty = true;
+                    }
+                }
+                if store.prune_expired(now) > 0 {
+                    dirty = true;
+                }
+                if dirty {
+                    let _ = store.save(path);
+                }
                 store
             }
             Err(_) => {
@@ -122,7 +139,8 @@ impl ClipboardStore {
     }
 
     /// Remove unpinned items older than `expiry_days`; items with unknown age
-    /// (`added_at == 0`) and pinned items stay. Returns how many were removed.
+    /// (`added_at == 0`, stamped on load) and pinned items stay. Returns how
+    /// many were removed.
     pub fn prune_expired(&mut self, now: u64) -> usize {
         if self.expiry_days == 0 {
             return 0;
@@ -396,6 +414,37 @@ mod tests {
         assert_eq!(texts, vec!["new", "pin", "legacy"]);
         store.expiry_days = 0;
         assert_eq!(store.prune_expired(now + 1000 * day), 0);
+    }
+
+    #[test]
+    fn load_prunes_expired_items_stamps_legacy_and_rewrites_the_file() {
+        let path = temp_path("loadprune");
+        let dir = path.parent().unwrap_or(&path).to_path_buf();
+        let now = now_secs();
+        let day = 86_400u64;
+        let raw = format!(
+            r#"{{"paused":false,"expiry_days":7,"items":[
+                {{"text":"old secret","pinned":false,"added_at":{old}}},
+                {{"text":"pinned old","pinned":true,"added_at":{older}}},
+                {{"text":"legacy","pinned":false}}
+            ]}}"#,
+            old = now.saturating_sub(10 * day),
+            older = now.saturating_sub(99 * day)
+        );
+        fs::write(&path, raw).expect("write store");
+        let loaded = ClipboardStore::load(&path);
+        let texts: Vec<&str> = loaded.items.iter().map(|i| i.text.as_str()).collect();
+        assert_eq!(texts, vec!["pinned old", "legacy"]);
+        let legacy = loaded
+            .items
+            .iter()
+            .find(|i| i.text == "legacy")
+            .expect("legacy");
+        assert!(legacy.added_at >= now);
+        let on_disk = fs::read_to_string(&path).expect("read store");
+        assert!(!on_disk.contains("old secret"));
+        assert!(on_disk.contains("legacy"));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

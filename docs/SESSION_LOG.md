@@ -9,7 +9,8 @@ Short record of completed development sessions. Dates use the project time zone 
 - Store items now carry `added_at` and the store has `expiry_days`; `kibo clipboard expiry N` sets days (0 off), drops old unpinned items at once, and `load` prunes when expiry is on. Pinned items and items with unknown age stay.
 - `history::summarize` stops after the label limit instead of copying the full text, so a 10 MB clipboard item does not slow label building.
 - Measured with the debug CLI on a temp store: 10,000 items plus a 10 MB Arabic text imported in 3.2 s (store file 20 MB); `list` 0.9 s; `search` 0.6 s. The GUI was not driven with 10,000 items.
-- Tests: 2 new unit tests (125 total: kibo-core 71, kibo-platform 39, kibo-app 15); Sway PASS=247 FAIL=0 (expiry option saved and shown by `list`); X11 PASS=201 FAIL=0.
+- Tests: 3 new unit tests (126 total: kibo-core 72, kibo-platform 39, kibo-app 15); Sway PASS=247 FAIL=0 (expiry option saved and shown by `list`); X11 PASS=201 FAIL=0.
+- Follow-up after review: `summarize` truncates exactly at the limit (boundary tests added); a load that prunes expired items or stamps legacy `added_at: 0` items to the current time writes the cleaned store back to disk (unit-tested); clipboard page actions reload the store before saving so CLI changes are not overwritten. Re-checked: unit 126, Sway PASS=247 FAIL=0, X11 PASS=201 FAIL=0.
 - Still open from ADR-0016: in-page text editing and search, optional encryption.
 
 ### Completion plan Phase 4 (continued) — clipboard page controls

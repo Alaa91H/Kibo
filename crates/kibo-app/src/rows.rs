@@ -361,7 +361,17 @@ pub(crate) fn save_clipboard(state: &Rc<RefCell<KeyboardApp>>) -> bool {
     }
 }
 
+/// Reload the store from disk before a page action so changes made by
+/// `kibo clipboard ...` while the page was open are kept.
+fn reload_clipboard(state: &Rc<RefCell<KeyboardApp>>) {
+    if let Some(path) = kibo_core::clipboard_store::clipboard_path() {
+        let fresh = kibo_core::clipboard_store::ClipboardStore::load(&path);
+        state.borrow_mut().clip_store = fresh;
+    }
+}
+
 fn show_clip_bubble(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
+    reload_clipboard(state);
     let bubble = state.borrow().bubble_box.clone();
     while let Some(child) = bubble.first_child() {
         bubble.remove(&child);
@@ -424,6 +434,7 @@ fn show_clip_bubble(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
 /// Toggle the pin state of a clipboard entry and rebuild the page. A failed
 /// save reverts the change so the page never shows state that is not on disk.
 fn click_clip_pin_text(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
+    reload_clipboard(state);
     let (new_state, chars, entries) = {
         let mut st = state.borrow_mut();
         let Some(pinned) = st.clip_store.toggle_pin_text(text) else {
@@ -445,6 +456,7 @@ fn click_clip_pin_text(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
 /// Delete one clipboard entry and rebuild the page. A failed save puts the
 /// item back at its old position.
 fn click_clip_delete(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
+    reload_clipboard(state);
     let (chars, entries, index, removed) = {
         let mut st = state.borrow_mut();
         let Some(index) = st
@@ -473,6 +485,7 @@ fn click_clip_delete(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
 }
 
 fn click_clip_pause(state: &Rc<RefCell<KeyboardApp>>) {
+    reload_clipboard(state);
     let paused = {
         let mut st = state.borrow_mut();
         st.clip_store.paused = !st.clip_store.paused;
@@ -490,6 +503,7 @@ fn click_clip_pause(state: &Rc<RefCell<KeyboardApp>>) {
 }
 
 fn click_clip_clear(state: &Rc<RefCell<KeyboardApp>>) {
+    reload_clipboard(state);
     let armed = {
         let mut st = state.borrow_mut();
         if !st.clip_store.items.iter().any(|item| !item.pinned) {
