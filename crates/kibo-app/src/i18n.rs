@@ -46,6 +46,14 @@ pub struct Strings {
     pub clipboard_tooltip: &'static str,
     pub clipboard_empty: &'static str,
     pub clipboard_watch_failed: &'static str,
+    pub clip_pause: &'static str,
+    pub clip_resume: &'static str,
+    pub clip_clear: &'static str,
+    pub clip_clear_confirm: &'static str,
+    pub clip_pin: &'static str,
+    pub clip_unpin: &'static str,
+    pub clip_delete: &'static str,
+    pub clip_store_failed: &'static str,
     pub translate_tooltip: &'static str,
     pub translate_placeholder: &'static str,
     pub translate_run: &'static str,
@@ -119,6 +127,14 @@ pub fn strings(lang: Lang) -> Strings {
             clipboard_tooltip: "سجل الحافظة",
             clipboard_empty: "لا يوجد نص في الحافظة بعد — انسخ نصًا ليظهر هنا",
             clipboard_watch_failed: "تعذرت مراقبة الحافظة",
+            clip_pause: "إيقاف",
+            clip_resume: "متابعة",
+            clip_clear: "حذف غير المثبّت",
+            clip_clear_confirm: "اضغط «حذف غير المثبّت» مرة أخرى للتأكيد",
+            clip_pin: "تثبيت",
+            clip_unpin: "إلغاء التثبيت",
+            clip_delete: "حذف",
+            clip_store_failed: "تعذر حفظ الحافظة",
             translate_tooltip: "الترجمة عبر خدمة إنترنت مجانية",
             translate_placeholder: "اكتب نصًا للترجمة ثم اضغط ⏎",
             translate_run: "ترجم",
@@ -189,6 +205,14 @@ pub fn strings(lang: Lang) -> Strings {
             clipboard_tooltip: "Clipboard history",
             clipboard_empty: "No clipboard text yet — copy some text and it appears here",
             clipboard_watch_failed: "Clipboard watching failed",
+            clip_pause: "Pause",
+            clip_resume: "Resume",
+            clip_clear: "Clear unpinned",
+            clip_clear_confirm: "Press Clear unpinned again to confirm",
+            clip_pin: "Pin",
+            clip_unpin: "Unpin",
+            clip_delete: "Delete",
+            clip_store_failed: "Could not save the clipboard",
             translate_tooltip: "Translate with a free online service",
             translate_placeholder: "Type text to translate, then press ⏎",
             translate_run: "Translate",
@@ -262,6 +286,10 @@ mod tests {
             assert!(!s.clipboard_tooltip.is_empty());
             assert!(!s.clipboard_empty.is_empty());
             assert!(!s.clipboard_watch_failed.is_empty());
+            assert!(!s.clip_pause.is_empty() && !s.clip_resume.is_empty());
+            assert!(!s.clip_clear.is_empty() && !s.clip_clear_confirm.is_empty());
+            assert!(!s.clip_pin.is_empty() && !s.clip_unpin.is_empty());
+            assert!(!s.clip_delete.is_empty() && !s.clip_store_failed.is_empty());
             assert!(!s.translate_tooltip.is_empty());
             assert!(!s.translate_placeholder.is_empty());
             assert!(!s.translate_run.is_empty());

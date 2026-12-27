@@ -8,6 +8,7 @@ use gtk4 as gtk;
 use gtk4::Button;
 use gtk4::glib::{self, ControlFlow};
 use gtk4::prelude::*;
+use kibo_core::history::summarize;
 use kibo_core::keys::display_label;
 use kibo_platform::inject::{ControlKey, InjectAction, InjectDone, Modifier};
 
@@ -59,10 +60,11 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
             st.modifier_state(Modifier::Super),
         ]
     };
-    let (edit_select, edit_terminal) = {
+    let (edit_select, edit_terminal, page) = {
         let st = state.borrow();
-        (st.edit_select_mode, st.edit_terminal_mode)
+        (st.edit_select_mode, st.edit_terminal_mode, st.page)
     };
+    let is_clipboard_page = page == Page::Clipboard;
 
     let mut widgets = Vec::new();
     for (row_index, row) in specs.into_iter().enumerate() {
@@ -127,6 +129,7 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                 KeyKind::Control(_) | KeyKind::Language(_) | KeyKind::LanguageAuto => {
                     button.set_size_request(52, 44)
                 }
+                KeyKind::ClipPause | KeyKind::ClipClear => button.set_size_request(130, 44),
                 KeyKind::Text(text) if text == " " => button.set_size_request(200, 44),
                 KeyKind::Text(_) => {}
             }
@@ -135,7 +138,9 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
             } else {
                 Vec::new()
             };
-            if !alternates_for_key.is_empty() {
+            if is_clipboard_page && let KeyKind::Text(text) = &spec.kind {
+                attach_clip_entry(&button, state, text.clone(), delay_ms);
+            } else if !alternates_for_key.is_empty() {
                 attach_alternates(
                     &button,
                     state,
@@ -275,6 +280,220 @@ fn attach_alternates(
         });
     }
     button.add_controller(press);
+}
+
+/// Clipboard entries: a short click types the text; holding opens a small
+/// action bubble with Pin/Unpin and Delete. Both actions save the store.
+fn attach_clip_entry(
+    button: &Button,
+    state: &Rc<RefCell<KeyboardApp>>,
+    text: String,
+    delay_ms: u32,
+) {
+    let press = gtk::GestureClick::new();
+    press.set_button(1);
+    press.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let fired = Rc::new(Cell::new(false));
+    let pending: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
+    {
+        let fired = Rc::clone(&fired);
+        let pending = Rc::clone(&pending);
+        let st = Rc::clone(state);
+        let text = text.clone();
+        let delay = Duration::from_millis(u64::from(delay_ms.max(300)));
+        press.connect_pressed(move |_, _, _, _| {
+            fired.set(false);
+            if let Some(id) = pending.borrow_mut().take() {
+                id.remove();
+            }
+            let st = Rc::clone(&st);
+            let text = text.clone();
+            let fired_later = Rc::clone(&fired);
+            let pending_later = Rc::clone(&pending);
+            let timeout = glib::timeout_add_local_once(delay, move || {
+                *pending_later.borrow_mut() = None;
+                fired_later.set(true);
+                show_clip_bubble(&st, &text);
+            });
+            *pending.borrow_mut() = Some(timeout);
+        });
+    }
+    {
+        let fired = Rc::clone(&fired);
+        let pending = Rc::clone(&pending);
+        let st = Rc::clone(state);
+        let kind = KeyKind::Text(text);
+        press.connect_released(move |_, _, _, _| {
+            if let Some(id) = pending.borrow_mut().take() {
+                id.remove();
+            }
+            if !fired.replace(false) {
+                on_key_clicked(&st, &kind);
+            }
+        });
+    }
+    button.add_controller(press);
+}
+
+/// Save the clipboard store after a page action; on failure show and log it.
+pub(crate) fn save_clipboard(state: &Rc<RefCell<KeyboardApp>>) -> bool {
+    let mut st = state.borrow_mut();
+    let Some(path) = kibo_core::clipboard_store::clipboard_path() else {
+        let msg = st.strings.clip_store_failed.to_string();
+        st.set_status(&msg);
+        st.emit("KIBO clipboard save_failed error=\"no data directory\"");
+        return false;
+    };
+    match st.clip_store.save(&path) {
+        Ok(()) => true,
+        Err(err) => {
+            let msg = format!("{}: {err:#}", st.strings.clip_store_failed);
+            st.set_status(&msg);
+            st.emit(&format!(
+                "KIBO clipboard save_failed error=\"{}\"",
+                escape(&format!("{err:#}"))
+            ));
+            false
+        }
+    }
+}
+
+fn show_clip_bubble(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
+    let bubble = state.borrow().bubble_box.clone();
+    while let Some(child) = bubble.first_child() {
+        bubble.remove(&child);
+    }
+    let (pinned, pin_label, delete_label, chars) = {
+        let st = state.borrow();
+        let pin_label = if st.clip_store.is_pinned(text) {
+            st.strings.clip_unpin
+        } else {
+            st.strings.clip_pin
+        };
+        (
+            st.clip_store.is_pinned(text),
+            pin_label,
+            st.strings.clip_delete,
+            text.chars().count(),
+        )
+    };
+    let mut buttons = Vec::new();
+    for label in [pin_label, delete_label] {
+        let button = Button::with_label(label);
+        button.set_focus_on_click(false);
+        button.set_can_focus(false);
+        button.add_css_class("kibo-key");
+        button.add_css_class("kibo-alt");
+        bubble.append(&button);
+        buttons.push(button);
+    }
+    if let Some(pin_button) = buttons.first() {
+        let st = Rc::clone(state);
+        let text = text.to_string();
+        pin_button.connect_clicked(move |_| {
+            hide_bubble(&st);
+            click_clip_pin_text(&st, &text);
+        });
+    }
+    if let Some(delete_button) = buttons.get(1) {
+        let st = Rc::clone(state);
+        let text = text.to_string();
+        delete_button.connect_clicked(move |_| {
+            hide_bubble(&st);
+            click_clip_delete(&st, &text);
+        });
+    }
+    bubble.set_visible(true);
+    {
+        let mut st = state.borrow_mut();
+        st.bubble_visible = true;
+        st.bubble_key = summarize(text, 30);
+        st.bubble_options = vec![pin_label.to_string(), delete_label.to_string()];
+        st.bubble_buttons = buttons;
+        st.emit(&format!(
+            "KIBO bubble kind=clipboard chars={chars} pinned={}",
+            u8::from(pinned)
+        ));
+    }
+    schedule_geometry(state);
+}
+
+/// Toggle the pin state of a clipboard entry and rebuild the page.
+fn click_clip_pin_text(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
+    let (new_state, chars, entries) = {
+        let mut st = state.borrow_mut();
+        let Some(pinned) = st.clip_store.toggle_pin_text(text) else {
+            return;
+        };
+        (pinned, text.chars().count(), st.clip_store.len())
+    };
+    if save_clipboard(state) {
+        state.borrow().emit(&format!(
+            "KIBO clipboard pin pinned={} chars={chars} entries={entries}",
+            u8::from(new_state)
+        ));
+    }
+    request_rebuild(state);
+}
+
+/// Delete one clipboard entry and rebuild the page.
+fn click_clip_delete(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
+    let (chars, entries) = {
+        let mut st = state.borrow_mut();
+        if st.clip_store.delete_text(text).is_none() {
+            return;
+        }
+        (text.chars().count(), st.clip_store.len())
+    };
+    if save_clipboard(state) {
+        state.borrow().emit(&format!(
+            "KIBO clipboard delete chars={chars} entries={entries}"
+        ));
+    }
+    request_rebuild(state);
+}
+
+fn click_clip_pause(state: &Rc<RefCell<KeyboardApp>>) {
+    let paused = {
+        let mut st = state.borrow_mut();
+        st.clip_store.paused = !st.clip_store.paused;
+        st.clip_store.paused
+    };
+    if save_clipboard(state) {
+        state
+            .borrow()
+            .emit(&format!("KIBO clipboard paused={}", u8::from(paused)));
+    }
+    request_rebuild(state);
+}
+
+fn click_clip_clear(state: &Rc<RefCell<KeyboardApp>>) {
+    let armed = {
+        let mut st = state.borrow_mut();
+        if !st.clip_clear_armed {
+            st.clip_clear_armed = true;
+            let msg = st.strings.clip_clear_confirm.to_string();
+            st.set_status(&msg);
+            true
+        } else {
+            st.clip_clear_armed = false;
+            false
+        }
+    };
+    if armed {
+        return;
+    }
+    let (removed, entries) = {
+        let mut st = state.borrow_mut();
+        let removed = st.clip_store.clear_unpinned();
+        (removed, st.clip_store.len())
+    };
+    if save_clipboard(state) {
+        state.borrow().emit(&format!(
+            "KIBO clipboard cleared_unpinned={removed} entries={entries}"
+        ));
+    }
+    request_rebuild(state);
 }
 
 /// Repeat a held key (space, Backspace, Delete and the arrows only). A short
@@ -707,6 +926,8 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
         KeyKind::EditSelect => crate::edit::toggle_select(state),
         KeyKind::EditTerminal => crate::edit::toggle_terminal(state),
         KeyKind::EditPaste => crate::edit::paste(state),
+        KeyKind::ClipPause => click_clip_pause(state),
+        KeyKind::ClipClear => click_clip_clear(state),
         KeyKind::Text(raw) => {
             // With Ctrl, Alt or Super held, a letter key becomes a chord
             // (Ctrl+C, Ctrl+V, Ctrl+A, Ctrl+X, Ctrl+Y, Ctrl+Z).

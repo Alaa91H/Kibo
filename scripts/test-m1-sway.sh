@@ -924,7 +924,7 @@ echo "--- D: clipboard history ---"
 click_button clip
 N=$(wait_keys "$N") || fail "D no geometry block after clip button"; sync_origin
 if [ "$(geom page)" = "clipboard" ]; then pass "D clipboard button opens the history page (page=clipboard)"; else fail "D page after clip click: $(geom page)"; fi
-if [ "$(geom key 0 0 | cut -d'|' -f1)" = "⌫" ]; then pass "D empty clipboard page still offers Backspace/space/Enter"; else fail "D empty clipboard page keys: $(geom key 0 0)"; fi
+if geom find "⌫" >/dev/null && geom find "Clear unpinned" >/dev/null; then pass "D empty clipboard page still offers Backspace/space/Enter and the page controls"; else fail "D empty clipboard page keys: $(geom key 0 0)"; fi
 printf 'clip نص' | wl-copy 2>>"$RT/wl-copy.err" || fail "D wl-copy failed: $(tail -1 "$RT/wl-copy.err")"
 CLIP_OK=0
 for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=7 entries=1' "$RT/kibo.log" && { CLIP_OK=1; break; }; sleep 0.1; done
@@ -973,6 +973,34 @@ printf '%s' "$BIG" | wl-copy 2>>"$RT/wl-copy.err" || fail "D wl-copy big text fa
 BIG_OK=0
 for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=2500 entries=' "$RT/kibo.log" && { BIG_OK=1; break; }; sleep 0.1; done
 [ "$BIG_OK" = "1" ] && pass "D long clipboard text (2500 chars) accepted whole (no size limit)" || fail "D no 2500-char text log: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
+sync_origin
+click_button clip
+N=$(wait_keys "$N") || fail "D no geometry block after reopening the clipboard page"
+sync_origin
+[ "$(geom page)" = "clipboard" ] || fail "D clipboard page did not reopen: $(geom page)"
+click_label "Pause"
+if wait_log '^KIBO clipboard paused=1'; then pass "D clipboard page Pause stops watching"; else fail "D Pause click did not log paused=1"; fi
+N=$(wait_keys "$N") || fail "D no geometry block after Pause"; sync_origin
+[ "$(geom find "Resume" | cut -d'|' -f1)" != "" ] && pass "D Pause label changes to Resume after pausing" || fail "D Resume button not found after pause"
+click_label "Resume"
+if wait_log '^KIBO clipboard paused=0'; then pass "D Resume restarts clipboard watching"; else fail "D Resume click did not log paused=0"; fi
+N=$(wait_keys "$N") || fail "D no geometry block after Resume"; sync_origin
+click_label "Clear unpinned"
+sleep 0.3
+if [ "$(count_log '^KIBO clipboard cleared_unpinned=')" = "0" ]; then pass "D first Clear unpinned click only asks for confirmation"; else fail "D first Clear unpinned click deleted items without confirmation"; fi
+click_label "Clear unpinned"
+if wait_log '^KIBO clipboard cleared_unpinned=4 entries=0'; then pass "D second Clear unpinned click deleted all unpinned items"; else fail "D clear did not remove unpinned items: $(grep '^KIBO clipboard cleared' "$RT/kibo.log" | tail -1)"; fi
+N=$(wait_keys "$N") || fail "D no geometry block after Clear unpinned"; sync_origin
+CLEARED_UI=0
+for _ in $(seq 1 40); do
+  if geom find "⌫" >/dev/null 2>&1 && ! geom find "clip نص" >/dev/null 2>&1; then CLEARED_UI=1; break; fi
+  sleep 0.1
+done
+[ "$CLEARED_UI" = "1" ] && pass "D cleared clipboard page shows no entries" || fail "D entries still shown after Clear unpinned";
+click_button clip
+N=$(wait_keys "$N") || fail "D no geometry block after leaving the clipboard controls page"
+sync_origin
+[ "$(geom page)" = "letters" ] && pass "D clipboard button closes the controls page back to letters" || fail "D page after leaving clipboard controls: $(geom page)"
 
 echo "--- D: completion plan Phase 1: settings window, number row, appearance ---"
 FIELD_TXT_P1=$(field_get text)

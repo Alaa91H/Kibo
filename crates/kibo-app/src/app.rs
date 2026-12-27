@@ -43,6 +43,10 @@ pub enum KeyKind {
     EditTerminal,
     Language(&'static str),
     LanguageAuto,
+    /// Clipboard page toolbar: pause or resume watching.
+    ClipPause,
+    /// Clipboard page toolbar: clear unpinned items (two clicks confirm).
+    ClipClear,
 }
 
 #[derive(Debug, Clone)]
@@ -105,6 +109,8 @@ pub struct KeyboardApp {
     pub bubble_visible: bool,
     pub bubble_key: String,
     pub bubble_options: Vec<String>,
+    /// Clipboard clear waits for a second click after the first arms it.
+    pub clip_clear_armed: bool,
     pub injector: InjectHandle,
     pub injection_rx: Receiver<InjectDone>,
     pub injection_seq: u64,
@@ -310,6 +316,7 @@ impl KeyboardApp {
             bubble_visible: false,
             bubble_key: String::new(),
             bubble_options: Vec::new(),
+            clip_clear_armed: false,
             injector,
             injection_rx,
             injection_seq: 0,

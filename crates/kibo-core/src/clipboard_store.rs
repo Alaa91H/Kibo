@@ -166,6 +166,27 @@ impl ClipboardStore {
         }
     }
 
+    /// True when the item with exactly this text is pinned.
+    pub fn is_pinned(&self, text: &str) -> bool {
+        self.items
+            .iter()
+            .any(|item| item.text == text && item.pinned)
+    }
+
+    /// Toggle the pin state of the item with exactly this text; returns the
+    /// new state, or `None` when no item has this text.
+    pub fn toggle_pin_text(&mut self, text: &str) -> Option<bool> {
+        let item = self.items.iter_mut().find(|item| item.text == text)?;
+        item.pinned = !item.pinned;
+        Some(item.pinned)
+    }
+
+    /// Delete the item with exactly this text.
+    pub fn delete_text(&mut self, text: &str) -> Option<ClipItem> {
+        let index = self.items.iter().position(|item| item.text == text)?;
+        self.delete(index)
+    }
+
     /// Delete every unpinned item; returns how many were removed.
     pub fn clear_unpinned(&mut self) -> usize {
         let before = self.items.len();
@@ -285,6 +306,20 @@ mod tests {
             vec!["manual", "gamma", "alpha beta"]
         );
         assert_eq!(store.visible_texts(1), vec!["manual"]);
+    }
+
+    #[test]
+    fn lookup_pin_and_delete_by_text() {
+        let mut store = ClipboardStore::default();
+        store.push("أول");
+        store.push("ثاني");
+        assert_eq!(store.toggle_pin_text("أول"), Some(true));
+        assert!(store.is_pinned("أول"));
+        assert!(!store.is_pinned("ثاني"));
+        assert_eq!(store.toggle_pin_text("missing"), None);
+        assert!(store.delete_text("ثاني").is_some());
+        assert_eq!(store.len(), 1);
+        assert!(store.delete_text("ثاني").is_none());
     }
 
     #[test]

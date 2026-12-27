@@ -4,6 +4,12 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### Completion plan Phase 4 (continued) — clipboard page controls
+
+- Clipboard page: Pause/Resume button (toggles `paused`, saved), Clear unpinned button (first click asks for confirmation, second deletes unpinned items), holding an entry opens Pin/Unpin and Delete actions; pinned entries show `📌 ` and move first. All actions save the store and log counts only.
+- New `ClipboardStore` helpers `is_pinned`, `toggle_pin_text`, `delete_text` with one new unit test (123 total: kibo-core 69, kibo-platform 39, kibo-app 15). Sway PASS=245 FAIL=0; X11 PASS=201 FAIL=0 (hold-entry bubble, Pin/Unpin/Delete, Pause/Resume, Clear confirmation).
+- Still open from ADR-0016: in-page text editing and search, optional expiry and encryption.
+
 ### Completion plan Phase 4 (continued) — no read size limit, X11 INCR
 
 - Removed `MAX_TEXT_CHARS` from `kibo-platform`: `deliver` keeps all text whole, and the Wayland pipe read has no byte cap. X11 now reassembles ICCCM `INCR` transfers from `PropertyNotify` chunks (10 s timeout, empty chunk ends); a single large property is read in one larger request instead of failing.

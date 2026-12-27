@@ -713,6 +713,48 @@ for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=15 entries=6' "$RT/
 [ "$PLAIN_OK" = "1" ] && pass "X11: control offer without the hint is stored (chars=15 entries=6)" || fail "control clipboard offer not stored: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
 kill "$PLAIN_PID" 2>/dev/null || true
 sleep 0.5
+N=$(wait_keys "$N") || fail "no geometry block after control offer"
+echo "--- clipboard page controls (Phase 4 UI, X11) ---"
+click_label "Pause"
+if wait_log '^KIBO clipboard paused=1'; then pass "X11 clipboard page Pause stops watching"; else fail "X11 Pause click did not log paused=1"; fi
+N=$(wait_keys "$N") || fail "no geometry block after Pause"; refresh_origin
+true
+[ -n "$(geom find "Resume")" ] && pass "X11 Pause label changes to Resume after pausing" || fail "X11 Resume button not found after pause"
+click_label "Resume"
+if wait_log '^KIBO clipboard paused=0'; then pass "X11 Resume restarts clipboard watching"; else fail "X11 Resume click did not log paused=0"; fi
+N=$(wait_keys "$N") || fail "no geometry block after Resume"; refresh_origin
+hold_label "Xclip سلام" 1.0
+if wait_log '^KIBO bubble kind=clipboard chars=10 pinned=0'; then pass "X11 holding a clipboard entry opens Pin/Delete actions"; else fail "X11 clipboard action bubble missing: $(grep '^KIBO bubble' "$RT/kibo.log" | tail -1)"; fi
+N=$(wait_keys "$N") || fail "no geometry block after clipboard bubble"; refresh_origin
+click_button alt0
+if wait_log '^KIBO clipboard pin pinned=1 chars=10 entries=6'; then pass "X11 Pin action pinned the entry and saved it"; else fail "X11 Pin action not logged: $(grep '^KIBO clipboard pin' "$RT/kibo.log" | tail -1)"; fi
+N=$(wait_keys "$N") || fail "no geometry block after Pin"; refresh_origin
+[ -n "$(geom find "📌 Xclip سلام")" ] && pass "X11 pinned entry shows the pin mark and moves first" || fail "X11 pinned entry label missing: $(geom key 0 0)"
+hold_label "📌 Xclip سلام" 1.0
+wait_log '^KIBO bubble kind=clipboard chars=10 pinned=1' && true
+N=$(wait_keys "$N") || fail "no geometry block after second clipboard bubble"; refresh_origin
+click_button alt0
+if wait_log '^KIBO clipboard pin pinned=0 chars=10 entries=6'; then pass "X11 Unpin action cleared the pin"; else fail "X11 Unpin action not logged: $(grep '^KIBO clipboard pin' "$RT/kibo.log" | tail -1)"; fi
+N=$(wait_keys "$N") || fail "no geometry block after Unpin"; refresh_origin
+hold_label "hint-control-ok" 1.0
+wait_log '^KIBO bubble kind=clipboard chars=15' && true
+N=$(wait_keys "$N") || fail "no geometry block after third clipboard bubble"; refresh_origin
+click_button alt1
+if wait_log '^KIBO clipboard delete chars=15 entries=5'; then pass "X11 Delete action removed one entry"; else fail "X11 Delete action not logged: $(grep '^KIBO clipboard delete' "$RT/kibo.log" | tail -1)"; fi
+N=$(wait_keys "$N") || fail "no geometry block after Delete"; refresh_origin
+if ! geom find "hint-control-ok" >/dev/null; then pass "X11 deleted entry is gone from the clipboard page"; else fail "X11 deleted entry still shown"; fi
+click_label "Clear unpinned"
+sleep 0.3
+[ "$(count_log '^KIBO clipboard cleared_unpinned=')" = "0" ] && pass "X11 first Clear unpinned click only asks for confirmation" || fail "X11 first clear click deleted without confirmation"
+click_label "Clear unpinned"
+if wait_log '^KIBO clipboard cleared_unpinned=5 entries=0'; then pass "X11 second Clear unpinned click deleted the unpinned items"; else fail "X11 clear did not remove items: $(grep '^KIBO clipboard cleared' "$RT/kibo.log" | tail -1)"; fi
+N=$(wait_keys "$N") || fail "no geometry block after Clear unpinned"; refresh_origin
+CLEARED_UI=0
+for _ in $(seq 1 40); do
+  if geom find "⌫" >/dev/null 2>&1 && ! geom find "Xclip سلام" >/dev/null 2>&1; then CLEARED_UI=1; break; fi
+  sleep 0.1
+done
+[ "$CLEARED_UI" = "1" ] && pass "X11 cleared clipboard page shows no entries" || fail "X11 entries still shown after clear";
 N=$(wait_keys "$N") || fail "no geometry block after clipboard owner tests"
 click_button clip
 N=$(wait_keys "$N") || fail "no geometry block after leaving clipboard page"

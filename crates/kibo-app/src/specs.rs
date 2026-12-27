@@ -296,12 +296,31 @@ fn clipboard_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
         .visible_texts(kibo_core::clipboard_store::DISPLAY_LIMIT)
         .into_iter()
         .map(|text| {
+            let mut label = summarize(&text, CLIPBOARD_LABEL_CHARS);
+            if st.clip_store.is_pinned(&text) {
+                label = format!("📌 {label}");
+            }
             vec![KeySpec {
                 kind: KeyKind::Text(text.clone()),
-                label: summarize(&text, CLIPBOARD_LABEL_CHARS),
+                label,
             }]
         })
         .collect();
+    let pause_label = if st.clip_store.paused {
+        st.strings.clip_resume
+    } else {
+        st.strings.clip_pause
+    };
+    rows.push(vec![
+        KeySpec {
+            kind: KeyKind::ClipPause,
+            label: pause_label.to_string(),
+        },
+        KeySpec {
+            kind: KeyKind::ClipClear,
+            label: st.strings.clip_clear.to_string(),
+        },
+    ]);
     rows.push(compact_bottom_row(st));
     rows
 }

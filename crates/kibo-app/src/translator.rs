@@ -293,7 +293,9 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
         | KeyKind::Chord { .. }
         | KeyKind::EditSelect
         | KeyKind::EditTerminal
-        | KeyKind::EditPaste => {
+        | KeyKind::EditPaste
+        | KeyKind::ClipPause
+        | KeyKind::ClipClear => {
             return false;
         }
         KeyKind::Text(text) => {
