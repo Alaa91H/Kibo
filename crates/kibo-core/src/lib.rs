@@ -7,6 +7,7 @@
 //! * [`pages`]: static numbers/symbols and emoji pages.
 //! * [`history`]: clipboard history helpers.
 //! * [`clipboard_chip`]: fresh-copy quick-paste chip state and lifetime.
+//! * [`settings_view`]: settings window pages, search and modified marker.
 //! * [`translate`]: languages, local detection, text limits and the provider trait.
 //! * [`suggest`]: local word-completion suggestions (small word lists from `data/`).
 //! * `worddata`: word-list data files with embedded fallback (ADR-0018).
@@ -34,6 +35,7 @@ pub mod layout;
 pub mod pages;
 pub mod profanity;
 pub mod settings_history;
+pub mod settings_view;
 pub mod suggest;
 pub mod translate;
 pub mod typing;

@@ -13,6 +13,7 @@ mod emoji_ui;
 mod i18n;
 mod rows;
 mod settings;
+mod settings_ui;
 mod specs;
 mod translate_cli;
 mod translator;
@@ -122,6 +123,12 @@ enum Command {
         /// Undo the last saved settings change
         #[arg(long)]
         undo: bool,
+        /// Show one settings page: appearance, typing or keyboard
+        #[arg(long)]
+        page: Option<String>,
+        /// Filter settings by text (empty text clears the filter)
+        #[arg(long)]
+        search: Option<String>,
     },
     /// Change one setting in the running keyboard and save it
     Set {
@@ -166,13 +173,27 @@ fn main() -> ExitCode {
                 launch_extra("clipboard-window", &[], cli.test_io)
             }
         }
-        Some(Command::Settings { close, undo }) => {
+        Some(Command::Settings {
+            close,
+            undo,
+            page,
+            search,
+        }) => {
             if close {
                 launch_extra("settings", &["close"], cli.test_io)
             } else if undo {
                 launch_extra("settings", &["undo"], cli.test_io)
             } else {
-                launch_extra("settings", &[], cli.test_io)
+                let mut extra: Vec<&str> = Vec::new();
+                if let Some(page) = &page {
+                    extra.push("--page");
+                    extra.push(page.as_str());
+                }
+                if let Some(search) = &search {
+                    extra.push("--search");
+                    extra.push(search.as_str());
+                }
+                launch_extra("settings", &extra, cli.test_io)
             }
         }
         Some(Command::Set { key, value }) => {
@@ -289,11 +310,28 @@ fn launch_extra(action: &str, extra: &[&str], test_io: bool) -> ExitCode {
             if words.iter().any(|w| w == "settings") {
                 let close = words.iter().any(|w| w == "close");
                 let undo = words.iter().any(|w| w == "undo");
+                let page_arg = words
+                    .iter()
+                    .position(|w| w == "--page")
+                    .map(|i| words.get(i + 1).cloned().unwrap_or_default());
+                let search_arg = words
+                    .iter()
+                    .position(|w| w == "--search")
+                    .map(|i| words.get(i + 1).cloned().unwrap_or_default());
                 // Closing a settings window that does not exist must not start
                 // the keyboard window; with a running instance it has windows.
                 if close && app.windows().is_empty() {
                     println!("KIBO settings close skipped=none");
                     return GlibExitCode::from(0);
+                }
+                if !close
+                    && !undo
+                    && let Some(name) = &page_arg
+                    && kibo_core::settings_view::SettingsPage::from_name(name).is_none()
+                {
+                    let message = crate::settings_ui::page_error(name);
+                    println!("KIBO settings page_error=\"{message}\"");
+                    return GlibExitCode::from(1);
                 }
                 let code = match ensure_app(app, &rt, test_io) {
                     Ok(state) => {
@@ -303,6 +341,12 @@ fn launch_extra(action: &str, extra: &[&str], test_io: bool) -> ExitCode {
                             crate::settings::undo_settings(&state);
                         } else {
                             crate::settings::open(&state);
+                            if let Some(name) = &page_arg {
+                                crate::settings_ui::show_page(&state, name);
+                            }
+                            if let Some(query) = &search_arg {
+                                crate::settings_ui::set_search(&state, query);
+                            }
                         }
                         0
                     }

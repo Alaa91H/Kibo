@@ -295,7 +295,14 @@ fn handle_test_command(state: &Rc<RefCell<KeyboardApp>>, app: &Application, line
             }
         }
         other => {
-            if let Some(rest) = other.strip_prefix("set ") {
+            if let Some(rest) = other.strip_prefix("settings page ") {
+                if !crate::settings_ui::show_page(state, rest) {
+                    let message = crate::settings_ui::page_error(rest);
+                    println!("KIBO settings page_error=\"{message}\"");
+                }
+            } else if let Some(rest) = other.strip_prefix("settings search ") {
+                let _ = crate::settings_ui::set_search(state, rest);
+            } else if let Some(rest) = other.strip_prefix("set ") {
                 let mut parts = rest.splitn(2, ' ');
                 let key = parts.next().unwrap_or("");
                 let value = parts.next().unwrap_or("");

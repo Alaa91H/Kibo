@@ -87,6 +87,15 @@ pub struct Strings {
     pub config_invalid_values: &'static str,
     pub settings_title: &'static str,
     pub settings_tooltip: &'static str,
+    pub settings_search: &'static str,
+    pub settings_no_results: &'static str,
+    pub settings_preview: &'static str,
+    pub settings_modified: &'static str,
+    pub settings_defaults: &'static str,
+    pub settings_page_appearance: &'static str,
+    pub settings_page_typing: &'static str,
+    pub settings_page_keyboard: &'static str,
+    pub settings_modified_tooltip: &'static str,
     pub settings_side_margin: &'static str,
     pub settings_bottom_margin: &'static str,
     pub settings_always_on_top: &'static str,
@@ -200,6 +209,15 @@ pub fn strings(lang: Lang) -> Strings {
             config_invalid_values: "قيم إعدادات غير صالحة تم تجاهلها",
             settings_title: "إعدادات Kibo",
             settings_tooltip: "فتح الإعدادات",
+            settings_search: "بحث في الإعدادات",
+            settings_no_results: "لا توجد إعدادات مطابقة",
+            settings_preview: "معاينة: Aa سلام 123",
+            settings_modified: "معدّل",
+            settings_defaults: "الافتراضي",
+            settings_page_appearance: "المظهر",
+            settings_page_typing: "الكتابة",
+            settings_page_keyboard: "لوحة المفاتيح",
+            settings_modified_tooltip: "الإعدادات المعدّلة عن الافتراضي:",
             settings_side_margin: "الهامش الجانبي",
             settings_bottom_margin: "الهامش السفلي",
             settings_always_on_top: "البقاء في الأعلى",
@@ -310,6 +328,15 @@ pub fn strings(lang: Lang) -> Strings {
             config_invalid_values: "Invalid settings ignored",
             settings_title: "Kibo settings",
             settings_tooltip: "Open settings",
+            settings_search: "Search settings",
+            settings_no_results: "No settings match",
+            settings_preview: "Preview: Aa Kibo 123",
+            settings_modified: "Modified",
+            settings_defaults: "Defaults",
+            settings_page_appearance: "Appearance",
+            settings_page_typing: "Typing",
+            settings_page_keyboard: "Keyboard",
+            settings_modified_tooltip: "Settings changed from defaults:",
             settings_side_margin: "Side margin",
             settings_bottom_margin: "Bottom margin",
             settings_always_on_top: "Stay on top",
@@ -407,6 +434,13 @@ mod tests {
             assert!(!s.suggestion_tooltip.is_empty());
             assert!(!s.config_invalid_values.is_empty());
             assert!(!s.settings_title.is_empty());
+            assert!(!s.settings_search.is_empty() && !s.settings_no_results.is_empty());
+            assert!(!s.settings_preview.is_empty());
+            assert!(!s.settings_modified.is_empty() && !s.settings_defaults.is_empty());
+            assert!(!s.settings_page_appearance.is_empty());
+            assert!(!s.settings_page_typing.is_empty());
+            assert!(!s.settings_page_keyboard.is_empty());
+            assert!(!s.settings_modified_tooltip.is_empty());
             assert!(!s.settings_tooltip.is_empty());
             assert!(!s.settings_side_margin.is_empty());
             assert!(!s.settings_bottom_margin.is_empty());
@@ -489,6 +523,15 @@ mod tests {
                 s.config_invalid_values,
                 s.settings_title,
                 s.settings_tooltip,
+                s.settings_search,
+                s.settings_no_results,
+                s.settings_preview,
+                s.settings_modified,
+                s.settings_defaults,
+                s.settings_page_appearance,
+                s.settings_page_typing,
+                s.settings_page_keyboard,
+                s.settings_modified_tooltip,
                 s.settings_side_margin,
                 s.settings_bottom_margin,
                 s.settings_always_on_top,

@@ -4,6 +4,16 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### KBoard port K7 follow-up (settings pages, search, live preview, modified marker)
+
+- Core `kibo_core::settings_view` (noticed in `THIRD_PARTY_NOTICES.md`): `SettingsPage` with stable names, `page_for_key`, `modified_keys`/`is_modified` against `Config::default()`, `matches_query` (all whitespace terms, case-insensitive); three unit tests.
+- New `settings_ui.rs` builds the settings window (apply/save/undo logic stays in `settings.rs`): three pages in a `GtkStack` (Appearance 9 rows, Typing 10 rows, Keyboard 4 rows including the alternates editor), search entry filtering rows across pages and jumping to the first matching page, no-results label, preview label styled live from font size/corner radius, and a `Defaults`/`Modified` marker with changed-key tooltip. `settings_ui::refresh_status` runs after each apply, alternate edit and undo; handles clear on close.
+- CLI: `kibo settings --page appearance|typing|keyboard`, `kibo settings --search QUERY` (empty clears); unknown page exits 1 and logs `KIBO settings page_error=...` without opening the window. Test-io commands `settings page <name>` and `settings search <text>` added.
+- Logs: `KIBO settings marker modified=0|1 count=N`, `KIBO settings preview font_size=N corner_radius=N opacity=N`, `KIBO settings search chars=N matches=M page=name` (query length only), `KIBO settings page name=name`.
+- Tests: 195 unit tests (kibo-core 136, kibo-platform 39, kibo-app 20); Sway PASS=409 FAIL=0 (new Phase I: 12 checks for marker, preview, pages, search, clear, live updates, invalid page, close); X11 PASS=209 FAIL=0. Crash on settings close from borrowing state during cleanup was fixed by cloning the window first.
+- Review fixes: empty tabs under an active search show the no-results label; the preview CSS provider is removed from the display on close; unknown `--page` is validated before `ensure_app`; write-only `settings_preview` handle removed and `is_modified` used for the marker.
+- Not done: K2 Arabic n-grams/frequency lists and Hunspell; K6 thumbnails/link cards/swipe delete; K3 JSON layouts/bubble/ripple/split/phone/RTL UI; K4 gestures, K8 add-ons, K9 rest; settings-window switches/spins/Undo/Reset still not clicked in headless tests; preview/theme visuals not screenshot-compared.
+
 ### KBoard port K2/K6 follow-up (punctuation spacing, quick-paste chip, OTP highlight, pause banner)
 
 - K2: `typing.punctuation_spacing` (default true, `kibo set punctuation_spacing`, settings switch) plus `kibo_core::typing::punctuation_spacing`; a mark in `. , ! ? ; : ، ؛ ؟` after a word and one space becomes `mark + " "` through a one-backspace Replace, logged as `KIBO typing punctuation_spacing=true`.

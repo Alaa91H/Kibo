@@ -117,6 +117,13 @@ wait_keys() { # before_count -> echoes new count (or the old count on failure)
   return 1
 }
 geom() { python3 "$ROOT/scripts/m1-geom.py" "$RT/kibo.log" "$@"; }
+geom_ready() { # geom args -> wait until the latest geometry block has that entry
+  for _ in $(seq 1 100); do
+    geom "$@" >/dev/null 2>&1 && return 0
+    sleep 0.1
+  done
+  return 1
+}
 meta_shift() { geom meta | cut -d'|' -f3; }
 wait_log() { # pattern [tries] -> 0 when the log contains a matching line
   local pat=$1 tries=${2:-60}
@@ -165,12 +172,39 @@ wait_field() { # expected -> 0 when the field text equals expected
   done
   return 1
 }
+OW=""; OH=""
 refresh_origin() { # re-read the window top-left; Openbox can move the window when it grows
-  local ax ay
-  ax=$(xwininfo -id "$OV_XID" 2>/dev/null | awk '/Absolute upper-left X:/ {print $4; exit}')
-  ay=$(xwininfo -id "$OV_XID" 2>/dev/null | awk '/Absolute upper-left Y:/ {print $4; exit}')
-  [ -n "$ax" ] && OX=$ax
-  [ -n "$ay" ] && OY=$ay
+  # When the window size or position changed, wait until two reads 70 ms
+  # apart agree so a click never lands while the window manager is still
+  # moving it. Clicks that find the same geometry stay fast (double-click tests).
+  local info ax ay aw ah px py i
+  info=$(xwininfo -id "$OV_XID" 2>/dev/null)
+  ax=$(echo "$info" | awk '/Absolute upper-left X:/ {print $4; exit}')
+  ay=$(echo "$info" | awk '/Absolute upper-left Y:/ {print $4; exit}')
+  aw=$(echo "$info" | awk '/^  Width:/ {print $2; exit}')
+  ah=$(echo "$info" | awk '/^  Height:/ {print $2; exit}')
+  [ -z "$ax" ] && ax=$OX
+  [ -z "$ay" ] && ay=$OY
+  if [ "$ax" = "$OX" ] && [ "$ay" = "$OY" ] && [ "$aw" = "$OW" ] && [ "$ah" = "$OH" ]; then
+    return 0
+  fi
+  px=""; py=""
+  for i in 1 2 3 4 5 6 7 8; do
+    sleep 0.07
+    info=$(xwininfo -id "$OV_XID" 2>/dev/null)
+    ax=$(echo "$info" | awk '/Absolute upper-left X:/ {print $4; exit}')
+    ay=$(echo "$info" | awk '/Absolute upper-left Y:/ {print $4; exit}')
+    aw=$(echo "$info" | awk '/^  Width:/ {print $2; exit}')
+    ah=$(echo "$info" | awk '/^  Height:/ {print $2; exit}')
+    [ -z "$ax" ] && ax=$OX
+    [ -z "$ay" ] && ay=$OY
+    if [ "$ax" = "$px" ] && [ "$ay" = "$py" ] && [ "$aw" = "$OW" ] && [ "$ah" = "$OH" ]; then
+      OX=$ax; OY=$ay
+      return 0
+    fi
+    px=$ax; py=$ay; OW=$aw; OH=$ah
+  done
+  OX=$px; OY=$py
   return 0
 }
 click_key() { # row col
@@ -614,6 +648,7 @@ ML=0
 for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=11 entries=4' "$RT/kibo.log" && { ML=1; break; }; sleep 0.1; done
 [ "$ML" = "1" ] && pass "watcher recovered after INCR: multi-line copy stored (entries=4)" || fail "multi-line copy not reported: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -3)"
 N=$(wait_keys "$N") || fail "no geometry block after multi-line entry"
+geom_ready find "line1 line2" || fail "multi-line entry not in geometry"
 MLG=$(geom find "line1 line2") || fail "multi-line entry not in geometry"
 ACT0=$(field_get activations); [ -n "$ACT0" ] || ACT0=0
 click_key "$(echo "$MLG" | cut -d'|' -f1)" "$(echo "$MLG" | cut -d'|' -f2)"
@@ -647,6 +682,8 @@ TXT5_BASE_LEN=$(field_len)
 TYP5_EXPECTED=$((TXT5_BASE_LEN + 5000))
 click_button tr
 N=$(wait_keys "$N") || fail "no geometry block after opening the panel for the 5000-char test"
+geom_ready button tr_target || fail "panel buttons not in geometry (5000-char test)"
+N=$(count_log '^KIBO keys_end')
 for LAB in ط و ي ل; do click_label "$LAB"; sleep 0.12; done
 ENT5=$(geom find "⏎") || fail "Enter key not in geometry (5000-char test)"
 click_key "$(echo "$ENT5" | cut -d'|' -f1)" "$(echo "$ENT5" | cut -d'|' -f2)"
@@ -898,6 +935,8 @@ N=$(count_log '^KIBO keys_begin')
 click_button tr
 N=$(wait_keys "$N") || fail "no geometry block after opening the panel for the cancel test"
 wait_log '^KIBO translate panel=open' 40 || fail "cancel test panel did not open"
+geom_ready button tr_target || fail "panel buttons not in geometry (cancel test)"
+N=$(count_log '^KIBO keys_end')
 for LAB in ط و ي ل; do click_label "$LAB"; sleep 0.12; done
 click_label "."
 sleep 0.12

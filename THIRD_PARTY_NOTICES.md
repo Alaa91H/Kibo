@@ -28,6 +28,7 @@ Kibo and KBoard contributors, the KBoard source paths and the commit
 | `crates/kibo-app/src/emoji_ui.rs` | `src/emoji/` and emoji picker UI behavior | Rust UI state only, no KBoard code copied |
 | `crates/kibo-core/src/clipboard_detect.rs` | `src/clipboard/clipboarddetect.*`, card/OTP behavior | Rust implementation, no KBoard code copied |
 | `crates/kibo-core/src/clipboard_chip.rs` | `src/clipboard/clipboardlatest.cpp`, `src/ui/qml/ClipboardChip.qml` behavior | Fresh-copy lifetime and chip state in Rust, no KBoard code copied |
+| `crates/kibo-core/src/settings_view.rs` | `src/config/settingsbridge.cpp` and settings UI behavior | Settings page grouping, search matching and modified-marker model in Rust, no KBoard code copied |
 
 ## Ported data
 

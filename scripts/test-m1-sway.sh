@@ -2033,6 +2033,39 @@ if wait_log '^KIBO clipboard paused=0'; then pass "H clicking the paused banner 
 N=$(wait_keys "$B") || fail "H no geometry block after resuming"; sync_origin
 if ! geom find "⏸ New copies are not being saved" >/dev/null; then pass "H paused banner disappears after resuming"; else fail "H paused banner still visible after resume"; fi
 
+echo "--- I: settings pages, search, live preview, modified marker ---"
+MARK=$(count_log '^KIBO settings marker modified=1')
+PREV=$(count_log '^KIBO settings preview font_size=17 corner_radius=11')
+"$KIBO" settings > "$RT/settings_i.out" 2>&1 || fail "I settings open failed: $(cat "$RT/settings_i.out")"
+wait_count '^KIBO settings marker modified=1' "$MARK" && pass "I settings window shows the modified marker for a changed config" || fail "I modified marker log missing: $(cat "$RT/settings_i.out")"
+wait_count '^KIBO settings preview font_size=17 corner_radius=11' "$PREV" && pass "I live settings preview starts with the current font size and radius" || fail "I preview log missing: $(cat "$RT/settings_i.out")"
+PAGE=$(count_log '^KIBO settings page name=typing')
+"$KIBO" settings --page typing > "$RT/settings_page.out" 2>&1 || fail "I settings --page typing failed: $(cat "$RT/settings_page.out")"
+wait_count '^KIBO settings page name=typing' "$PAGE" && pass "I kibo settings --page typing switches to the Typing page" || fail "I typing page log missing"
+C_SEARCH=$(count_log '^KIBO settings search chars=11 matches=1 page=typing')
+"$KIBO" settings --search punctuation > "$RT/settings_search.out" 2>&1 || fail "I settings --search failed: $(cat "$RT/settings_search.out")"
+wait_count '^KIBO settings search chars=11 matches=1 page=typing' "$C_SEARCH" && pass "I settings search filters rows and jumps to the matching page" || fail "I search log missing: $(grep 'KIBO settings search' "$RT/kibo.log" | tail -2)"
+C_NONE=$(count_log '^KIBO settings search chars=4 matches=0 page=appearance')
+"$KIBO" settings --search zzzz > "$RT/settings_none.out" 2>&1 || fail "I settings --search zzzz failed"
+wait_count '^KIBO settings search chars=4 matches=0 page=appearance' "$C_NONE" && pass "I settings search with no match reports zero matches" || fail "I no-result search log missing: $(grep 'KIBO settings search' "$RT/kibo.log" | tail -2)"
+C_CLEAR=$(count_log '^KIBO settings search chars=0 matches=23 page=appearance')
+"$KIBO" settings --search "" > "$RT/settings_clear.out" 2>&1 || fail "I settings --search clear failed: $(cat "$RT/settings_clear.out")"
+wait_count '^KIBO settings search chars=0 matches=23 page=appearance' "$C_CLEAR" && pass "I clearing settings search restores all 23 rows" || fail "I clear search log missing: $(grep 'KIBO settings search' "$RT/kibo.log" | tail -2)"
+PREV19=$(count_log '^KIBO settings preview font_size=19 corner_radius=11')
+MARK19=$(count_log '^KIBO settings marker modified=1')
+"$KIBO" set font_size 19 > /dev/null 2>&1 || fail "I set font_size 19 failed"
+wait_count '^KIBO settings preview font_size=19 corner_radius=11' "$PREV19" && pass "I changing font_size updates the live settings preview" || fail "I preview update log missing: $(grep 'KIBO settings preview' "$RT/kibo.log" | tail -2)"
+wait_count '^KIBO settings marker modified=1' "$MARK19" && pass "I changing a setting refreshes the modified marker" || fail "I marker update log missing"
+PREV17B=$(count_log '^KIBO settings preview font_size=17 corner_radius=11')
+"$KIBO" set font_size 17 > /dev/null 2>&1 || fail "I restore font_size 17 failed"
+wait_count '^KIBO settings preview font_size=17 corner_radius=11' "$PREV17B" && pass "I restoring font_size updates the live preview back to 17" || fail "I preview restore log missing"
+PAGE_ERR=$(count_log '^KIBO settings page_error')
+if "$KIBO" settings --page nope > "$RT/settings_bad.out" 2>&1; then fail "I unknown settings page was accepted"; else pass "I unknown settings page is rejected with a non-zero exit"; fi
+wait_count '^KIBO settings page_error' "$PAGE_ERR" && pass "I unknown settings page logs a page error" || fail "I page error log missing"
+CLOSED=$(count_log '^KIBO settings closed')
+"$KIBO" settings --close > /dev/null 2>&1 || fail "I settings close failed"
+wait_count '^KIBO settings closed' "$CLOSED" && pass "I settings window closes" || fail "I settings close log missing"
+
 "$KIBO" quit > /dev/null 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "E quit closed the Phase E instance"; KIBO_PID=""; else fail "E instance still running"; fi

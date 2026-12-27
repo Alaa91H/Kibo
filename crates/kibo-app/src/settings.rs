@@ -7,12 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gtk4 as gtk;
-use gtk4::glib::{self, Propagation};
 use gtk4::prelude::*;
-use gtk4::{
-    Align, Box as GtkBox, Button, DropDown, Label, Orientation, SpinButton, Switch, Window,
-};
 use gtk4_layer_shell::LayerShell;
 use kibo_core::config::{
     CORNER_RADIUS_MAX, FONT_SIZE_MAX, FONT_SIZE_MIN, KEY_HEIGHT_MAX, KEY_HEIGHT_MIN,
@@ -256,6 +251,7 @@ pub(crate) fn apply_setting(
     if learning_changed {
         assist::refresh(&mut state.borrow_mut());
     }
+    crate::settings_ui::refresh_status(state);
     Ok(())
 }
 
@@ -357,383 +353,12 @@ pub(crate) fn apply_alternates(state: &Rc<RefCell<KeyboardApp>>, key: &str, valu
         ));
     }
     rows::rebuild_rows(state);
+    crate::settings_ui::refresh_status(state);
 }
 
-fn add_row(grid: &gtk::Grid, row: i32, title: &str, control: &impl IsA<gtk::Widget>) {
-    let label = Label::new(Some(title));
-    label.set_halign(Align::Start);
-    label.set_hexpand(true);
-    grid.attach(&label, 0, row, 1, 1);
-    grid.attach(control, 1, row, 1, 1);
-}
-
-fn add_switch_row(
-    grid: &gtk::Grid,
-    row: i32,
-    state: &Rc<RefCell<KeyboardApp>>,
-    title: &str,
-    key: &'static str,
-    active: bool,
-) {
-    let switch = Switch::new();
-    switch.set_active(active);
-    switch.set_halign(Align::End);
-    let st = Rc::clone(state);
-    switch.connect_state_set(move |_, value| {
-        let _ = apply_setting(&st, key, if value { "on" } else { "off" });
-        Propagation::Proceed
-    });
-    add_row(grid, row, title, &switch);
-}
-
-fn add_spin_row(
-    grid: &gtk::Grid,
-    row: i32,
-    state: &Rc<RefCell<KeyboardApp>>,
-    key: &'static str,
-    min: f64,
-    max: f64,
-    value: f64,
-) {
-    let spin = SpinButton::with_range(min, max, 1.0);
-    spin.set_value(value);
-    spin.set_numeric(true);
-    spin.set_halign(Align::End);
-    let st = Rc::clone(state);
-    spin.connect_value_changed(move |spin| {
-        let text = format!("{}", spin.value_as_int());
-        let _ = apply_setting(&st, key, &text);
-    });
-    let strings = state.borrow().strings;
-    let title = match key {
-        "side_margin" => strings.settings_side_margin,
-        "bottom_margin" => strings.settings_bottom_margin,
-        "font_size" => strings.settings_font_size,
-        "key_height" => strings.settings_key_height,
-        "key_spacing" => strings.settings_key_spacing,
-        "corner_radius" => strings.settings_corner_radius,
-        "opacity" => strings.settings_opacity,
-        _ => strings.settings_long_press_delay,
-    };
-    add_row(grid, row, title, &spin);
-}
-
-/// Open the settings window, or present it when it already exists.
+/// Open the settings window (pages, search, preview and marker live in `settings_ui.rs`).
 pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
-    // Rebuild the window each time so its controls show the current config
-    // (it may have changed through `kibo set` or the CLI while it existed).
-    let existing = state.borrow().settings_window.clone();
-    if let Some(window) = existing {
-        window.set_visible(false);
-        state.borrow_mut().settings_window = None;
-    }
-    let (strings, config) = {
-        let st = state.borrow();
-        (st.strings, st.config.clone())
-    };
-    let window = Window::builder()
-        .title(strings.settings_title)
-        .resizable(true)
-        .default_width(420)
-        .default_height(600)
-        .build();
-    window.set_can_focus(true);
-    let root = GtkBox::new(Orientation::Vertical, 12);
-    root.set_margin_top(16);
-    root.set_margin_bottom(16);
-    root.set_margin_start(16);
-    root.set_margin_end(16);
-    let heading = Label::new(Some(strings.settings_title));
-    heading.add_css_class("kibo-title");
-    heading.set_halign(Align::Start);
-    root.append(&heading);
-
-    let grid = gtk::Grid::new();
-    grid.set_row_spacing(10);
-    grid.set_column_spacing(16);
-    let mut row = 0;
-
-    add_spin_row(
-        &grid,
-        row,
-        state,
-        "side_margin",
-        0.0,
-        2000.0,
-        f64::from(config.keyboard.side_margin),
-    );
-    row += 1;
-    add_spin_row(
-        &grid,
-        row,
-        state,
-        "bottom_margin",
-        0.0,
-        2000.0,
-        f64::from(config.keyboard.bottom_margin),
-    );
-    row += 1;
-    add_switch_row(
-        &grid,
-        row,
-        state,
-        strings.settings_always_on_top,
-        "always_on_top",
-        config.keyboard.always_on_top,
-    );
-    row += 1;
-    add_switch_row(
-        &grid,
-        row,
-        state,
-        strings.settings_number_row,
-        "number_row",
-        config.keyboard.number_row,
-    );
-    row += 1;
-    add_switch_row(
-        &grid,
-        row,
-        state,
-        strings.settings_suggestions,
-        "suggestions",
-        config.keyboard.suggestions,
-    );
-    row += 1;
-    add_switch_row(
-        &grid,
-        row,
-        state,
-        strings.settings_learning,
-        "learning",
-        config.keyboard.learning,
-    );
-    row += 1;
-    add_switch_row(
-        &grid,
-        row,
-        state,
-        strings.settings_autocorrect,
-        "autocorrect",
-        config.keyboard.autocorrect,
-    );
-    row += 1;
-    for (title, key, active) in [
-        (
-            strings.settings_double_space,
-            "double_space",
-            config.typing.double_space_period,
-        ),
-        (
-            strings.settings_punctuation_spacing,
-            "punctuation_spacing",
-            config.typing.punctuation_spacing,
-        ),
-        (
-            strings.settings_shortcuts,
-            "shortcuts",
-            config.typing.shortcuts,
-        ),
-        (
-            strings.settings_next_word,
-            "next_word",
-            config.typing.next_word,
-        ),
-        (
-            strings.settings_capitalize,
-            "capitalize",
-            config.typing.capitalize_sentences,
-        ),
-        (
-            strings.settings_middle_correction,
-            "middle_correction",
-            config.typing.middle_correction,
-        ),
-        (
-            strings.settings_nearby_correction,
-            "nearby_correction",
-            config.typing.nearby_correction,
-        ),
-    ] {
-        add_switch_row(&grid, row, state, title, key, active);
-        row += 1;
-    }
-
-    let theme_box = DropDown::from_strings(&[
-        strings.settings_theme_dark,
-        strings.settings_theme_light,
-        strings.settings_theme_system,
-    ]);
-    theme_box.set_selected(match config.keyboard.theme.as_str() {
-        "light" => 1,
-        "system" => 2,
-        _ => 0,
-    });
-    theme_box.set_halign(Align::End);
-    {
-        let st = Rc::clone(state);
-        theme_box.connect_selected_notify(move |combo| {
-            let theme = match combo.selected() {
-                1 => "light",
-                2 => "system",
-                _ => "dark",
-            };
-            let _ = apply_setting(&st, "theme", theme);
-        });
-    }
-    add_row(&grid, row, strings.settings_theme, &theme_box);
-    row += 1;
-    add_spin_row(
-        &grid,
-        row,
-        state,
-        "font_size",
-        f64::from(FONT_SIZE_MIN),
-        f64::from(FONT_SIZE_MAX),
-        f64::from(config.keyboard.font_size),
-    );
-    row += 1;
-    add_spin_row(
-        &grid,
-        row,
-        state,
-        "key_height",
-        f64::from(KEY_HEIGHT_MIN),
-        f64::from(KEY_HEIGHT_MAX),
-        f64::from(config.keyboard.key_height),
-    );
-    row += 1;
-    add_spin_row(
-        &grid,
-        row,
-        state,
-        "key_spacing",
-        f64::from(KEY_SPACING_MIN),
-        f64::from(KEY_SPACING_MAX),
-        f64::from(config.keyboard.key_spacing),
-    );
-    row += 1;
-    add_spin_row(
-        &grid,
-        row,
-        state,
-        "corner_radius",
-        0.0,
-        f64::from(CORNER_RADIUS_MAX),
-        f64::from(config.keyboard.corner_radius),
-    );
-    row += 1;
-    add_spin_row(
-        &grid,
-        row,
-        state,
-        "opacity",
-        f64::from(OPACITY_MIN),
-        100.0,
-        f64::from(config.keyboard.opacity),
-    );
-    row += 1;
-    add_switch_row(
-        &grid,
-        row,
-        state,
-        strings.settings_long_press,
-        "long_press",
-        config.long_press.enabled,
-    );
-    row += 1;
-    add_spin_row(
-        &grid,
-        row,
-        state,
-        "long_press_delay",
-        f64::from(LONG_PRESS_DELAY_MIN_MS),
-        f64::from(LONG_PRESS_DELAY_MAX_MS),
-        f64::from(config.long_press.delay_ms),
-    );
-    let scroll = gtk::ScrolledWindow::builder()
-        .min_content_height(280)
-        .max_content_height(460)
-        .propagate_natural_height(true)
-        .vexpand(true)
-        .child(&grid)
-        .build();
-    root.append(&scroll);
-
-    // Long-press alternate editor: key label + space-separated symbols.
-    let alt_heading = Label::new(Some(strings.settings_alternates));
-    alt_heading.set_halign(Align::Start);
-    root.append(&alt_heading);
-    let alt_box = GtkBox::new(Orientation::Horizontal, 6);
-    let alt_key = gtk::Entry::new();
-    alt_key.set_placeholder_text(Some(strings.alternates_key));
-    alt_key.set_width_chars(3);
-    alt_key.set_max_width_chars(4);
-    let alt_values = gtk::Entry::new();
-    alt_values.set_placeholder_text(Some(strings.alternates_values));
-    alt_values.set_hexpand(true);
-    let alt_apply = Button::with_label(strings.alternates_apply);
-    let alt_reset = Button::with_label(strings.alternates_reset);
-    alt_box.append(&alt_key);
-    alt_box.append(&alt_values);
-    alt_box.append(&alt_apply);
-    alt_box.append(&alt_reset);
-    root.append(&alt_box);
-    {
-        let st = Rc::clone(state);
-        let key_entry = alt_key.clone();
-        let value_entry = alt_values.clone();
-        alt_apply.connect_clicked(move |_| {
-            let key = key_entry.text().to_string();
-            let values = value_entry.text().to_string();
-            apply_alternates(&st, &key, Some(&values));
-        });
-    }
-    {
-        let st = Rc::clone(state);
-        let key_entry = alt_key.clone();
-        alt_reset.connect_clicked(move |_| {
-            let key = key_entry.text().to_string();
-            apply_alternates(&st, &key, None);
-        });
-    }
-
-    let actions = GtkBox::new(Orientation::Horizontal, 6);
-    let reset = Button::with_label(strings.settings_reset);
-    reset.set_halign(Align::Start);
-    {
-        let st = Rc::clone(state);
-        reset.connect_clicked(move |_| reset_settings(&st));
-    }
-    let undo = Button::with_label(strings.settings_undo);
-    undo.set_halign(Align::Start);
-    {
-        let st = Rc::clone(state);
-        undo.connect_clicked(move |_| undo_settings(&st));
-    }
-    let close = Button::with_label(strings.settings_close);
-    close.set_halign(Align::End);
-    close.set_hexpand(true);
-    {
-        let st = Rc::clone(state);
-        close.connect_clicked(move |_| close_settings(&st));
-    }
-    actions.append(&reset);
-    actions.append(&undo);
-    actions.append(&close);
-    root.append(&actions);
-    window.set_child(Some(&root));
-    {
-        let st = Rc::clone(state);
-        window.connect_close_request(move |win| {
-            win.set_visible(false);
-            st.borrow().emit("KIBO settings closed");
-            glib::Propagation::Stop
-        });
-    }
-    state.borrow_mut().settings_window = Some(window.clone());
-    window.present();
-    state.borrow().emit("KIBO settings open");
+    crate::settings_ui::open(state);
 }
 
 /// Apply window-level config changes (visual CSS/opacity, margins, X11 hints
@@ -769,7 +394,7 @@ fn apply_live_window(st: &mut KeyboardApp) {
 }
 
 /// Restore the default config, apply it live and rebuild the settings window.
-fn reset_settings(state: &Rc<RefCell<KeyboardApp>>) {
+pub(crate) fn reset_settings(state: &Rc<RefCell<KeyboardApp>>) {
     let Some(path) = kibo_core::config::config_path() else {
         fail(state, "reset", "no config directory (HOME is not set)");
         return;
@@ -842,12 +467,16 @@ pub(crate) fn undo_settings(state: &Rc<RefCell<KeyboardApp>>) {
         .is_some_and(|window| window.is_visible());
     if window_visible {
         open(state);
+    } else {
+        crate::settings_ui::refresh_status(state);
     }
 }
 
-fn close_settings(state: &Rc<RefCell<KeyboardApp>>) {
-    if let Some(window) = state.borrow().settings_window.clone() {
+pub(crate) fn close_settings(state: &Rc<RefCell<KeyboardApp>>) {
+    let window = state.borrow().settings_window.clone();
+    if let Some(window) = window {
         window.set_visible(false);
+        crate::settings_ui::clear_handles(state);
         state.borrow().emit("KIBO settings closed");
     }
 }

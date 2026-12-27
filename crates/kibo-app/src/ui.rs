@@ -124,6 +124,11 @@ window.kibo-window { background-color: #14323d; }
 .kibo-alt:hover { background: #efb64f; }
 .kibo-alt-hint { font-size: 9px; color: #e0a030; padding: 0 3px; }
 .kibo-mod-active { background: #e0a030; color: #14323d; }
+.kibo-settings-preview {
+    background: #cfe3ea; color: #0e232b; padding: 8px 12px;
+}
+.kibo-settings-marker { color: #7fa3ad; font-size: 12px; }
+.kibo-settings-marker-modified { color: #e0a030; font-weight: bold; }
 "#;
 
 fn install_css() {
