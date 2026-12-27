@@ -320,6 +320,10 @@ fn clipboard_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
             kind: KeyKind::ClipClear,
             label: st.strings.clip_clear.to_string(),
         },
+        KeySpec {
+            kind: KeyKind::ClipManage,
+            label: st.strings.clip_manage.to_string(),
+        },
     ]);
     rows.push(compact_bottom_row(st));
     rows

@@ -252,6 +252,37 @@ impl ClipboardStore {
         Some(item.pinned)
     }
 
+    /// Replace the text of the item with exactly `old` by `new` (digits
+    /// converted). The item keeps its position and pin state unless `new`
+    /// already exists, in which case the old item is dropped. Returns false
+    /// when `old` is missing or `new` is empty/whitespace.
+    pub fn replace_text(&mut self, old: &str, new: &str) -> bool {
+        if new.trim().is_empty() {
+            return false;
+        }
+        let new = crate::digits::latin_digits(new);
+        let Some(index) = self.items.iter().position(|item| item.text == old) else {
+            return false;
+        };
+        if old == new {
+            return false;
+        }
+        let item = self.items.remove(index);
+        if let Some(existing) = self.items.iter_mut().find(|other| other.text == new) {
+            existing.pinned |= item.pinned;
+            return true;
+        }
+        self.items.insert(
+            index.min(self.items.len()),
+            ClipItem {
+                text: new,
+                pinned: item.pinned,
+                added_at: item.added_at,
+            },
+        );
+        true
+    }
+
     /// Delete the item with exactly this text.
     pub fn delete_text(&mut self, text: &str) -> Option<ClipItem> {
         let index = self.items.iter().position(|item| item.text == text)?;
@@ -445,6 +476,22 @@ mod tests {
         assert!(!on_disk.contains("old secret"));
         assert!(on_disk.contains("legacy"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn replace_text_keeps_order_and_pin_and_drops_duplicates() {
+        let mut store = ClipboardStore::default();
+        store.push("أول");
+        store.push("ثاني");
+        assert_eq!(store.toggle_pin_text("أول"), Some(true));
+        assert!(store.replace_text("أول", "معدل ١٢"));
+        assert_eq!(store.items[1].text, "معدل 12");
+        assert!(store.items[1].pinned);
+        assert!(!store.replace_text("مفقود", "x"));
+        assert!(!store.replace_text("ثاني", "   "));
+        assert!(store.replace_text("ثاني", "معدل 12"));
+        assert_eq!(store.items.len(), 1);
+        assert!(store.items[0].pinned);
     }
 
     #[test]

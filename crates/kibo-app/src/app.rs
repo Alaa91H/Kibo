@@ -47,6 +47,8 @@ pub enum KeyKind {
     ClipPause,
     /// Clipboard page toolbar: clear unpinned items (two clicks confirm).
     ClipClear,
+    /// Clipboard page toolbar: open the focusable clipboard manager window.
+    ClipManage,
 }
 
 #[derive(Debug, Clone)]
@@ -89,6 +91,7 @@ pub struct KeyboardApp {
     pub status_label: Label,
     pub grip: gtk::Box,
     pub settings_window: Option<gtk::Window>,
+    pub clipboard_window: Option<gtk::Window>,
     pub style_provider: gtk::CssProvider,
     pub key_widgets: Vec<KeyWidget>,
     pub backend: BackendKind,
@@ -299,6 +302,7 @@ impl KeyboardApp {
             status_label: shell.status_label,
             grip: shell.grip,
             settings_window: None,
+            clipboard_window: None,
             style_provider: shell.style_provider,
             key_widgets: Vec::new(),
             backend: kind,

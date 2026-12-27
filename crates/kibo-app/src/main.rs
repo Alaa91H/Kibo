@@ -4,6 +4,7 @@ mod app;
 mod assist;
 mod clipboard;
 mod clipboard_cli;
+mod clipboard_window;
 mod dictionary_cli;
 mod edit;
 mod i18n;
@@ -94,6 +95,12 @@ enum Command {
         #[command(subcommand)]
         action: clipboard_cli::ClipboardCommand,
     },
+    /// Open the focusable clipboard manager window (or close it with --close)
+    ClipboardWindow {
+        /// Close the clipboard manager window
+        #[arg(long)]
+        close: bool,
+    },
     /// Open the settings window (or close it with --close)
     Settings {
         /// Close the settings window
@@ -134,6 +141,13 @@ fn main() -> ExitCode {
         }),
         Some(Command::Dictionary { action }) => dictionary_cli::run(action),
         Some(Command::Clipboard { action }) => clipboard_cli::run(action),
+        Some(Command::ClipboardWindow { close }) => {
+            if close {
+                launch_extra("clipboard-window", &["close"], cli.test_io)
+            } else {
+                launch_extra("clipboard-window", &[], cli.test_io)
+            }
+        }
         Some(Command::Settings { close }) => {
             if close {
                 launch_extra("settings", &["close"], cli.test_io)
@@ -167,6 +181,7 @@ fn action_arg(action: &str) -> &'static str {
         "toggle" => "toggle",
         "quit" => "quit",
         "settings" => "settings",
+        "clipboard-window" => "clipboard-window",
         "set" => "set",
         _ => "show",
     }
@@ -216,6 +231,31 @@ fn launch_extra(action: &str, extra: &[&str], test_io: bool) -> ExitCode {
                             1
                         }
                     },
+                    Err(reason) => {
+                        println!(
+                            "KIBO unsupported status=unsupported reason=\"{}\"",
+                            app::escape(&reason)
+                        );
+                        2
+                    }
+                };
+                return GlibExitCode::from(u8::try_from(code).unwrap_or(1));
+            }
+            if words.iter().any(|w| w == "clipboard-window") {
+                let close = words.iter().any(|w| w == "close");
+                if close && app.windows().is_empty() {
+                    println!("KIBO clipboard window close skipped=none");
+                    return GlibExitCode::from(0);
+                }
+                let code = match ensure_app(app, &rt, test_io) {
+                    Ok(state) => {
+                        if close {
+                            crate::clipboard_window::close(&state);
+                        } else {
+                            crate::clipboard_window::open(&state);
+                        }
+                        0
+                    }
                     Err(reason) => {
                         println!(
                             "KIBO unsupported status=unsupported reason=\"{}\"",

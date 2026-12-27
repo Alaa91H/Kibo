@@ -129,7 +129,9 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                 KeyKind::Control(_) | KeyKind::Language(_) | KeyKind::LanguageAuto => {
                     button.set_size_request(52, 44)
                 }
-                KeyKind::ClipPause | KeyKind::ClipClear => button.set_size_request(130, 44),
+                KeyKind::ClipPause | KeyKind::ClipClear | KeyKind::ClipManage => {
+                    button.set_size_request(130, 44)
+                }
                 KeyKind::Text(text) if text == " " => button.set_size_request(200, 44),
                 KeyKind::Text(_) => {}
             }
@@ -977,6 +979,7 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
         KeyKind::EditPaste => crate::edit::paste(state),
         KeyKind::ClipPause => click_clip_pause(state),
         KeyKind::ClipClear => click_clip_clear(state),
+        KeyKind::ClipManage => crate::clipboard_window::open(state),
         KeyKind::Text(raw) => {
             // With Ctrl, Alt or Super held, a letter key becomes a chord
             // (Ctrl+C, Ctrl+V, Ctrl+A, Ctrl+X, Ctrl+Y, Ctrl+Z).

@@ -54,6 +54,11 @@ pub struct Strings {
     pub clip_unpin: &'static str,
     pub clip_delete: &'static str,
     pub clip_store_failed: &'static str,
+    pub clip_search_placeholder: &'static str,
+    pub clip_save: &'static str,
+    pub clip_add: &'static str,
+    pub clip_toggle_pin: &'static str,
+    pub clip_manage: &'static str,
     pub translate_tooltip: &'static str,
     pub translate_placeholder: &'static str,
     pub translate_run: &'static str,
@@ -135,6 +140,11 @@ pub fn strings(lang: Lang) -> Strings {
             clip_unpin: "إلغاء التثبيت",
             clip_delete: "حذف",
             clip_store_failed: "تعذر حفظ الحافظة",
+            clip_search_placeholder: "ابحث في الحافظة",
+            clip_save: "حفظ التعديل",
+            clip_add: "إضافة نص مثبّت",
+            clip_toggle_pin: "تثبيت/إلغاء",
+            clip_manage: "إدارة",
             translate_tooltip: "الترجمة عبر خدمة إنترنت مجانية",
             translate_placeholder: "اكتب نصًا للترجمة ثم اضغط ⏎",
             translate_run: "ترجم",
@@ -213,6 +223,11 @@ pub fn strings(lang: Lang) -> Strings {
             clip_unpin: "Unpin",
             clip_delete: "Delete",
             clip_store_failed: "Could not save the clipboard",
+            clip_search_placeholder: "Search clipboard",
+            clip_save: "Save edit",
+            clip_add: "Add pinned",
+            clip_toggle_pin: "Pin/Unpin",
+            clip_manage: "Manage",
             translate_tooltip: "Translate with a free online service",
             translate_placeholder: "Type text to translate, then press ⏎",
             translate_run: "Translate",
@@ -290,6 +305,9 @@ mod tests {
             assert!(!s.clip_clear.is_empty() && !s.clip_clear_confirm.is_empty());
             assert!(!s.clip_pin.is_empty() && !s.clip_unpin.is_empty());
             assert!(!s.clip_delete.is_empty() && !s.clip_store_failed.is_empty());
+            assert!(!s.clip_search_placeholder.is_empty() && !s.clip_save.is_empty());
+            assert!(!s.clip_add.is_empty() && !s.clip_toggle_pin.is_empty());
+            assert!(!s.clip_manage.is_empty());
             assert!(!s.translate_tooltip.is_empty());
             assert!(!s.translate_placeholder.is_empty());
             assert!(!s.translate_run.is_empty());

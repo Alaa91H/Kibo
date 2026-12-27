@@ -743,6 +743,32 @@ click_button alt1
 if wait_log '^KIBO clipboard delete chars=15 entries=5'; then pass "X11 Delete action removed one entry"; else fail "X11 Delete action not logged: $(grep '^KIBO clipboard delete' "$RT/kibo.log" | tail -1)"; fi
 N=$(wait_keys "$N") || fail "no geometry block after Delete"; refresh_origin
 if ! geom find "hint-control-ok" >/dev/null; then pass "X11 deleted entry is gone from the clipboard page"; else fail "X11 deleted entry still shown"; fi
+echo "--- clipboard manager window (Phase 4 UI, X11) ---"
+click_label "Manage"
+if wait_log '^KIBO clipboard window open entries=5'; then pass "X11 Manage button opens the focusable clipboard manager window"; else fail "X11 clipboard manager window did not open: $(grep '^KIBO clipboard window' "$RT/kibo.log" | tail -1)"; fi
+sleep 0.4
+CWIN=$(xdotool search --name 'Clipboard history' 2>/dev/null | head -1)
+if [ -n "$CWIN" ]; then pass "X11 clipboard manager window is visible to the window manager"; else fail "X11 clipboard manager window not found by title"; fi
+xdotool windowactivate --sync "$CWIN" 2>/dev/null || true
+sleep 0.3
+xdotool type --delay 25 "Xclip" 2>/dev/null || true
+if wait_log '^KIBO clipboard window search query_chars=5 matches=1'; then pass "X11 typing in the manager search filters to 1 match (query logged as length only)"; else fail "X11 manager search not logged: $(grep '^KIBO clipboard window search' "$RT/kibo.log" | tail -1)"; fi
+"$KIBO" clipboard-window --close > "$RT/clip_win_close.out" 2>&1 || fail "X11 clipboard-window close failed"
+wait_log '^KIBO clipboard window closed' || fail "X11 clipboard manager window did not close"
+sleep 0.3
+# Hiding the focused manager window lets the window manager give focus back
+# to the field window without raising it above the keyboard.
+for _ in $(seq 1 40); do
+  [ "$(xdotool getwindowfocus 2>/dev/null)" = "$FIELD_XID" ] && [ "$(field_get active)" = "True" ] && break
+  sleep 0.1
+done
+if [ "$(xdotool getwindowfocus 2>/dev/null)" = "$FIELD_XID" ] && [ "$(field_get active)" = "True" ]; then
+  pass "X11 closing the manager window returned focus to the field"
+else
+  fail "X11 closing the manager window did not return focus: xfocus=$(xdotool getwindowfocus) active=$(field_get active)"
+fi
+PAGE_CYCLES=$(field_get focus_cycles)
+sleep 0.2
 click_label "Clear unpinned"
 sleep 0.3
 [ "$(count_log '^KIBO clipboard cleared_unpinned=')" = "0" ] && pass "X11 first Clear unpinned click only asks for confirmation" || fail "X11 first clear click deleted without confirmation"

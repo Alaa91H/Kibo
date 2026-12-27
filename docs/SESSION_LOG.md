@@ -4,6 +4,14 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### Completion plan Phase 4 (continued) — focusable clipboard manager window
+
+- New focusable window (`crates/kibo-app/src/clipboard_window.rs`, `kibo clipboard-window [--close]`, `Manage` button on the clipboard page): search entry, list of pinned items first then newest (up to 200 rows, `📌` mark, 40-character label, size in characters), editor for the selected item, `Save edit`, `Add pinned`, `Pin/Unpin`, `Delete`, `Clear unpinned` (two clicks confirm), `Close`.
+- `ClipboardStore::replace_text` replaces an item's text, keeps its position and pin state, merges duplicates and converts digits; it returns false for a missing item, empty text or unchanged text. One new unit test (127 total: kibo-core 73, kibo-platform 39, kibo-app 15).
+- Every action reloads the store from disk, saves it, logs counts and lengths only, and requests a clipboard page rebuild. The window hides and stays referenced like the settings window, so closing never drops GTK widgets while state is borrowed.
+- Tests: Sway PASS=249 FAIL=0 (window opens with entry count, closes); X11 PASS=205 FAIL=0 (Manage opens the window with 5 entries, the window is found by title, typing `Xclip` in the search entry logs 1 match, and closing the window returns focus to the field automatically without raising it above the keyboard).
+- Still open from ADR-0016: optional encryption.
+
 ### Completion plan Phase 4 (continued) — expiry, large-text labels, measured size test
 
 - Store items now carry `added_at` and the store has `expiry_days`; `kibo clipboard expiry N` sets days (0 off), drops old unpinned items at once, and `load` prunes when expiry is on. Pinned items and items with unknown age stay.

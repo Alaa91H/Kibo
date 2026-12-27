@@ -151,6 +151,6 @@ The personal dictionary is stored separately at `$XDG_DATA_HOME/kibo/dictionary.
 
 - No local translation engine and no model downloads.
 - Network translation requires explicit consent (`translation.network_consent=true` or `--allow-network`).
-- No keystroke log and no translation history on disk. Clipboard history is memory-only today; ADR-0016 (Phase 4) allows a protected local history under `$XDG_DATA_HOME/kibo/` (0600, no content logging, pause switch, optional expiry, optional encryption).
+- No keystroke log and no translation history on disk. Clipboard history is a protected local store under `$XDG_DATA_HOME/kibo/` (0600; ADR-0016) with no content logging, a pause switch, optional expiry and no encryption yet. The focusable clipboard manager window logs counts and lengths only.
 - Network replies are treated as untrusted data and sanitised before display or insertion.
 - The project is licensed GPL-3.0-or-later; third-party dependencies are common permissive or LGPL libraries compatible with that license.

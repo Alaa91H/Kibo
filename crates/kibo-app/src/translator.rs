@@ -295,7 +295,8 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
         | KeyKind::EditTerminal
         | KeyKind::EditPaste
         | KeyKind::ClipPause
-        | KeyKind::ClipClear => {
+        | KeyKind::ClipClear
+        | KeyKind::ClipManage => {
             return false;
         }
         KeyKind::Text(text) => {
