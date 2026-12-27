@@ -13,6 +13,7 @@
 //! * [`usage`]: optional learned counts of accepted suggestions (ADR-0018).
 //! * [`autocorrect`]: optional autocorrect from a curated typo table (ADR-0018).
 //! * [`profanity`]: local stem filter for suggestions and personal words.
+//! * [`settings_history`]: bounded in-memory undo stack for saved settings.
 
 pub mod alternates;
 mod arabic;
@@ -30,6 +31,7 @@ pub mod keys;
 pub mod layout;
 pub mod pages;
 pub mod profanity;
+pub mod settings_history;
 pub mod suggest;
 pub mod translate;
 pub mod typing;

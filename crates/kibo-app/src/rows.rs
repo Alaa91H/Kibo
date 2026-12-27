@@ -37,7 +37,7 @@ fn is_repeatable(kind: &KeyKind) -> bool {
 
 /// Create the key buttons for the current layout, replacing the old rows.
 pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
-    let (rows_box, specs, shift_active, alternates, long_press, delay_ms, key_height) = {
+    let (rows_box, specs, shift_active, alternates, long_press, delay_ms, key_height, key_spacing) = {
         let st = state.borrow();
         (
             st.rows_box.clone(),
@@ -47,8 +47,10 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
             st.config.long_press.enabled,
             st.config.long_press.delay_ms,
             st.config.keyboard.key_height as i32,
+            st.config.keyboard.key_spacing as i32,
         )
     };
+    rows_box.set_spacing(key_spacing);
     while let Some(child) = rows_box.first_child() {
         rows_box.remove(&child);
     }
@@ -69,7 +71,7 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
 
     let mut widgets = Vec::new();
     for (row_index, row) in specs.into_iter().enumerate() {
-        let row_box = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        let row_box = gtk::Box::new(gtk::Orientation::Horizontal, key_spacing);
         row_box.set_halign(gtk::Align::Center);
         for (col_index, spec) in row.into_iter().enumerate() {
             let button = Button::with_label(&spec.label);

@@ -158,6 +158,14 @@ impl Usage {
         true
     }
 
+    /// Remove the learned count of `word`; returns true when it existed.
+    pub fn forget(&mut self, word: &str) -> bool {
+        normalize_word(word)
+            .ok()
+            .and_then(|word| self.counts.remove(&word))
+            .is_some()
+    }
+
     /// Accepted count for `word` after normalization (0 when unseen).
     pub fn count(&self, word: &str) -> u32 {
         normalize_word(word)
@@ -180,6 +188,27 @@ pub fn load_usage() -> Usage {
     usage_path()
         .and_then(|path| Usage::load(&path).ok())
         .unwrap_or_default()
+}
+
+/// Remove one learned word from the usage file at `path`; returns the removed
+/// count (0 when the word is absent). A read or write error leaves the file
+/// unchanged and returns an error.
+pub fn forget_from(path: &Path, word: &str) -> Result<u32> {
+    let mut usage = Usage::load(path)?;
+    let count = usage.count(word);
+    if count == 0 || !usage.forget(word) {
+        return Ok(0);
+    }
+    usage.save(path)?;
+    Ok(count)
+}
+
+/// Forget one learned word in the default usage file; returns the removed
+/// count, or 0 when the word was not learned or the file could not be saved.
+pub fn forget_word(word: &str) -> u32 {
+    usage_path()
+        .and_then(|path| forget_from(&path, word).ok())
+        .unwrap_or(0)
 }
 
 /// Record one accepted suggestion in the usage file and return its new count.
@@ -206,6 +235,28 @@ pub fn record_accepted(word: &str) -> u32 {
 mod tests {
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn forget_removes_usage_count_and_rewrites_file() {
+        let dir = std::env::temp_dir().join(format!("kibo-usage-forget-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("usage.txt");
+        let mut usage = Usage::default();
+        assert!(usage.record("Hello"));
+        assert!(usage.record("world"));
+        usage.save(&path).expect("save");
+        assert!(!usage.forget("missing"));
+        assert!(usage.forget("hello"));
+        assert_eq!(usage.count("hello"), 0);
+        assert_eq!(forget_from(&path, "missing").expect("missing"), 0);
+        assert_eq!(forget_from(&path, "HELLO").expect("forget"), 1);
+        let reloaded = Usage::load(&path).expect("reload");
+        assert_eq!(reloaded.count("hello"), 0);
+        assert_eq!(reloaded.count("world"), 1);
+        assert_eq!(forget_from(&path, "world").expect("forget world"), 1);
+        assert!(Usage::load(&path).expect("empty").is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn record_and_text_roundtrip() {

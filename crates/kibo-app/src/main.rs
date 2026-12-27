@@ -114,11 +114,14 @@ enum Command {
         #[arg(long)]
         close: bool,
     },
-    /// Open the settings window (or close it with --close)
+    /// Open the settings window (or close it with --close, undo with --undo)
     Settings {
         /// Close the settings window
         #[arg(long)]
         close: bool,
+        /// Undo the last saved settings change
+        #[arg(long)]
+        undo: bool,
     },
     /// Change one setting in the running keyboard and save it
     Set {
@@ -163,9 +166,11 @@ fn main() -> ExitCode {
                 launch_extra("clipboard-window", &[], cli.test_io)
             }
         }
-        Some(Command::Settings { close }) => {
+        Some(Command::Settings { close, undo }) => {
             if close {
                 launch_extra("settings", &["close"], cli.test_io)
+            } else if undo {
+                launch_extra("settings", &["undo"], cli.test_io)
             } else {
                 launch_extra("settings", &[], cli.test_io)
             }
@@ -283,6 +288,7 @@ fn launch_extra(action: &str, extra: &[&str], test_io: bool) -> ExitCode {
             }
             if words.iter().any(|w| w == "settings") {
                 let close = words.iter().any(|w| w == "close");
+                let undo = words.iter().any(|w| w == "undo");
                 // Closing a settings window that does not exist must not start
                 // the keyboard window; with a running instance it has windows.
                 if close && app.windows().is_empty() {
@@ -293,6 +299,8 @@ fn launch_extra(action: &str, extra: &[&str], test_io: bool) -> ExitCode {
                     Ok(state) => {
                         if close {
                             crate::settings::close(&state);
+                        } else if undo {
+                            crate::settings::undo_settings(&state);
                         } else {
                             crate::settings::open(&state);
                         }

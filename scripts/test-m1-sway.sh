@@ -1812,6 +1812,121 @@ wait_log '^KIBO clipboard filter=all entries=[0-9][0-9]*' || fail "F filter=all 
 BLOCK=$(awk '/KIBO keys_begin/{b=""} {b=b"\n"$0} END{print b}' "$RT/kibo.log")
 if echo "$BLOCK" | grep -q '🔗 example.com' && echo "$BLOCK" | grep -q 'hello filter'; then pass "F All filter shows both the link and text entries again"; else fail "F All filter missing entries"; fi
 
+
+echo "--- G: long-press forget, key spacing, settings undo ---"
+start_field
+B=$(count_log '^KIBO keys_end')
+click_button clip
+N=$(wait_keys "$B") || fail "G no geometry block after returning to letters page"; sync_origin
+if [ "$(geom page)" = "letters" ]; then pass "G clipboard toolbar button returns to the letters page"; else fail "G page after leaving clipboard: $(geom page)"; fi
+"$KIBO" set suggestions on > /dev/null 2>&1 || fail "G suggestions on failed"
+wait_log '^KIBO settings changed key="suggestions" value="on"' || fail "G suggestions setting log missing"
+"$KIBO" set learning on > /dev/null 2>&1 || fail "G learning on failed"
+wait_log '^KIBO settings changed key="learning" value="on"' || fail "G learning setting log missing"
+
+start_field
+for LAB in h e l; do click_label "$LAB"; sleep 0.12; done
+click_button sugg0
+if wait_field "hello"; then pass "G baseline suggestion accept still types 'hello'"; else fail "G baseline accept failed: got \"$(field_get text)\""; fi
+wait_log '^KIBO usage recorded count=[0-9][0-9]*' || fail "G baseline usage not recorded"
+if grep -q '^hello ' "$USAGE" 2>/dev/null; then pass "G accepting 'hello' records its usage count"; else fail "G usage file has no hello entry: $(cat "$USAGE" 2>/dev/null)"; fi
+click_label "Space"
+sleep 0.2
+
+start_field
+for LAB in h e l; do click_label "$LAB"; sleep 0.12; done
+sleep 0.25
+SX=$(geom button sugg0 | cut -d'|' -f1); SY=$(geom button sugg0 | cut -d'|' -f2)
+"$INJECT" pointer-hold --x $((OX + SX)) --y $((OY + SY)) --ms 750 --screen-width 1280 --screen-height 720 >/dev/null 2>>"$RT/click.err" || fail "G suggestion pointer-hold failed"
+if wait_log '^KIBO suggest forgotten usage=[1-9][0-9]* dictionary=0'; then pass "G long-press suggestion forgets the learned usage count"; else fail "G forget usage log: $(grep '^KIBO suggest forgotten' "$RT/kibo.log" | tail -1)"; fi
+if wait_field "hel"; then pass "G long-press forget does not accept or type the suggestion"; else fail "G field after long-press forget: got \"$(field_get text)\""; fi
+if ! grep -q '^hello ' "$USAGE" 2>/dev/null; then pass "G usage file no longer has the forgotten word"; else fail "G usage file still has hello"; fi
+click_label "Space"
+sleep 0.2
+
+"$KIBO" dictionary add qzxword > /dev/null 2>&1 || fail "G dictionary add failed"
+start_field
+for LAB in q z x; do click_label "$LAB"; sleep 0.12; done
+sleep 0.25
+SX=$(geom button sugg0 | cut -d'|' -f1); SY=$(geom button sugg0 | cut -d'|' -f2)
+"$INJECT" pointer-hold --x $((OX + SX)) --y $((OY + SY)) --ms 750 --screen-width 1280 --screen-height 720 >/dev/null 2>>"$RT/click.err" || fail "G dictionary suggestion pointer-hold failed"
+if wait_log '^KIBO suggest forgotten usage=0 dictionary=1'; then pass "G long-press removes a personal dictionary word"; else fail "G forget dictionary log: $(grep '^KIBO suggest forgotten' "$RT/kibo.log" | tail -1)"; fi
+if ! "$KIBO" dictionary list | grep -q 'qzxword'; then pass "G personal dictionary no longer lists the forgotten word"; else fail "G dictionary still lists qzxword"; fi
+if wait_field "qzx"; then pass "G dictionary long-press does not type the missing letters"; else fail "G field after dictionary forget: got \"$(field_get text)\""; fi
+click_label "Space"
+sleep 0.2
+
+start_field
+for LAB in h e l; do click_label "$LAB"; sleep 0.12; done
+sleep 0.25
+SX=$(geom button sugg0 | cut -d'|' -f1); SY=$(geom button sugg0 | cut -d'|' -f2)
+"$INJECT" pointer-hold --x $((OX + SX)) --y $((OY + SY)) --ms 750 --screen-width 1280 --screen-height 720 >/dev/null 2>>"$RT/click.err" || fail "G unlearned suggestion pointer-hold failed"
+if wait_log '^KIBO suggest forgotten usage=0 dictionary=0'; then pass "G long-press on an unlearned word changes nothing"; else fail "G unlearned forget log missing"; fi
+
+start_field
+W0=$(geom meta | cut -d'|' -f4)
+B=$(count_log '^KIBO keys_end')
+"$KIBO" set key_spacing 12 > /dev/null 2>&1 || fail "G key_spacing set failed"
+wait_log '^KIBO settings changed key="key_spacing" value="12"' || fail "G key_spacing setting log missing"
+N=$(wait_keys "$B") || fail "G no geometry block after key_spacing 12"; sync_origin
+W1=$(geom meta | cut -d'|' -f4)
+if [ "${W1:-0}" -gt "${W0:-0}" ]; then pass "G key_spacing 12 widens the key rows ($W0 -> $W1)"; else fail "G key_spacing width unchanged: $W0 -> $W1"; fi
+click_label "k"
+if wait_field "k"; then pass "G keys still type after key_spacing changes"; else fail "G key after spacing change failed: got \"$(field_get text)\""; fi
+B=$(count_log '^KIBO keys_end')
+"$KIBO" set key_spacing 4 > /dev/null 2>&1 || fail "G key_spacing restore failed"
+wait_log '^KIBO settings changed key="key_spacing" value="4"' || fail "G key_spacing restore log missing"
+N=$(wait_keys "$B") || fail "G no geometry block after key_spacing restore"; sync_origin
+W2=$(geom meta | cut -d'|' -f4)
+if [ "${W2:-0}" = "${W0:-0}" ]; then pass "G restoring key_spacing 4 restores the original width ($W2)"; else fail "G key_spacing restore width: $W0 vs $W2"; fi
+
+B=$(count_log '^KIBO keys_end')
+"$KIBO" set font_size 23 > /dev/null 2>&1 || fail "G font_size set failed"
+wait_log '^KIBO settings changed key="font_size" value="23"' || fail "G font_size setting log missing"
+if grep -q '"font_size": 23' "$RT/config/kibo/config.json"; then pass "G font_size 23 is saved before undo"; else fail "G font_size not saved"; fi
+"$KIBO" settings --undo > "$RT/settings_undo.out" 2>&1 || fail "G settings --undo failed: $(cat "$RT/settings_undo.out")"
+if wait_log '^KIBO settings undo applied=true'; then pass "G kibo settings --undo applies the previous config"; else fail "G settings undo log missing: $(cat "$RT/settings_undo.out")"; fi
+if grep -q '"font_size": 17' "$RT/config/kibo/config.json"; then pass "G settings undo restores font_size 17 in config.json"; else fail "G config after undo: $(cat "$RT/config/kibo/config.json")"; fi
+N=$(wait_keys "$B") || fail "G no geometry block after settings undo"; sync_origin
+if geom find "a" >/dev/null; then pass "G letters page still renders after settings undo"; else fail "G letters missing after undo"; fi
+
+OPEN_BEFORE=$(count_log '^KIBO settings open')
+python3 - "$RT/config/kibo/config.json" <<'PY'
+import json, sys
+path = sys.argv[1]
+with open(path, encoding="utf-8") as handle:
+    data = json.load(handle)
+data["keyboard"]["corner_radius"] = 11
+with open(path, "w", encoding="utf-8") as handle:
+    json.dump(data, handle, indent=2)
+PY
+B=$(count_log '^KIBO keys_end')
+"$KIBO" set font_size 22 > /dev/null 2>&1 || fail "G font_size 22 set failed"
+wait_log '^KIBO settings changed key="font_size" value="22"' || fail "G font_size 22 setting log missing"
+if python3 - "$RT/config/kibo/config.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    data = json.load(handle)
+kb = data["keyboard"]
+raise SystemExit(0 if kb["font_size"] == 22 and kb["corner_radius"] == 11 else 1)
+PY
+then pass "G a manual config edit made while running is merged before undo"; else fail "G manual edit lost before undo: $(cat "$RT/config/kibo/config.json")"; fi
+U=$(count_log '^KIBO settings undo applied=true')
+"$KIBO" settings --undo > "$RT/settings_undo2.out" 2>&1 || fail "G second settings --undo failed: $(cat "$RT/settings_undo2.out")"
+UNDONE=0
+for _ in $(seq 1 40); do [ "$(count_log '^KIBO settings undo applied=true')" -gt "$U" ] && { UNDONE=1; break; }; sleep 0.1; done
+[ "$UNDONE" = "1" ] && pass "G second settings --undo applies the merged previous config" || fail "G second undo not logged"
+if python3 - "$RT/config/kibo/config.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    data = json.load(handle)
+kb = data["keyboard"]
+raise SystemExit(0 if kb["font_size"] == 17 and kb["corner_radius"] == 11 else 1)
+PY
+then pass "G undo keeps the manual corner_radius 11 and restores font_size 17"; else fail "G config after merged undo: $(cat "$RT/config/kibo/config.json")"; fi
+N=$(wait_keys "$B") || fail "G no geometry block after second settings undo"; sync_origin
+if [ "$(count_log '^KIBO settings open')" = "$OPEN_BEFORE" ]; then pass "G undo with the settings window closed does not open it"; else fail "G settings undo opened a closed settings window"; fi
+
 "$KIBO" quit > /dev/null 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "E quit closed the Phase E instance"; KIBO_PID=""; else fail "E instance still running"; fi

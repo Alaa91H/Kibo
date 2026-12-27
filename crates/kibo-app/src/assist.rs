@@ -8,9 +8,9 @@
 //! cancels a tracked word after a pause. Accepted suggestions are counted in
 //! the optional usage file and rank the suggestions; no typed text is stored.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gtk4::glib::{self, ControlFlow};
 use gtk4::prelude::*;
@@ -28,8 +28,56 @@ pub(crate) const MAX_SUGGESTIONS: usize = 3;
 /// timer that cancels a tracked word after a pause.
 pub(crate) fn wire(state: &Rc<RefCell<KeyboardApp>>) {
     for (index, button) in state.borrow().suggest_buttons.iter().enumerate() {
-        let st = Rc::clone(state);
-        button.connect_clicked(move |_| accept(&st, index));
+        // Short click accepts the suggestion. Holding it forgets the word
+        // (learned usage count and personal dictionary entry, KBoard K2).
+        let press = gtk4::GestureClick::new();
+        press.set_button(1);
+        press.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        let fired = Rc::new(Cell::new(false));
+        let pending: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
+        {
+            let fired = Rc::clone(&fired);
+            let pending = Rc::clone(&pending);
+            let st = Rc::clone(state);
+            press.connect_pressed(move |_, _, _, _| {
+                fired.set(false);
+                if let Some(id) = pending.borrow_mut().take() {
+                    id.remove();
+                }
+                let delay = {
+                    let app = st.borrow();
+                    app.config.long_press.enabled.then(|| {
+                        Duration::from_millis(u64::from(app.config.long_press.delay_ms.max(300)))
+                    })
+                };
+                let Some(delay) = delay else {
+                    return;
+                };
+                let st_later = Rc::clone(&st);
+                let fired_later = Rc::clone(&fired);
+                let pending_later = Rc::clone(&pending);
+                let timeout = glib::timeout_add_local_once(delay, move || {
+                    *pending_later.borrow_mut() = None;
+                    fired_later.set(true);
+                    forget(&st_later, index);
+                });
+                *pending.borrow_mut() = Some(timeout);
+            });
+        }
+        {
+            let fired = Rc::clone(&fired);
+            let pending = Rc::clone(&pending);
+            let st = Rc::clone(state);
+            press.connect_released(move |_, _, _, _| {
+                if let Some(id) = pending.borrow_mut().take() {
+                    id.remove();
+                }
+                if !fired.replace(false) {
+                    accept(&st, index);
+                }
+            });
+        }
+        button.add_controller(press);
     }
     let st = Rc::clone(state);
     glib::timeout_add_seconds_local(1, move || {
@@ -119,6 +167,47 @@ pub(crate) fn refresh(st: &mut KeyboardApp) {
         button.set_sensitive(!label.is_empty());
     }
     st.suggestions = suggestions;
+}
+
+/// Long-press forget: remove the word's learned usage count and personal
+/// dictionary entry, then refresh the bar. Typing never happens.
+pub(crate) fn forget(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
+    let (word, learning) = {
+        let st = state.borrow();
+        if st.translator_open
+            || st.emoji_query_active
+            || st.page != Page::Letters
+            || !st.config.keyboard.suggestions
+        {
+            return;
+        }
+        let Some(word) = st.suggestions.get(index) else {
+            return;
+        };
+        (clean_word(word), st.config.keyboard.learning)
+    };
+    // With learning off Kibo promises neither to read nor to write usage.txt.
+    let usage = if learning {
+        kibo_core::usage::forget_word(&word)
+    } else {
+        0
+    };
+    let dictionary = kibo_core::dictionary::forget_word(&word);
+    let mut st = state.borrow_mut();
+    // No word content in the log: only the counts of removed records.
+    st.emit(&format!(
+        "KIBO suggest forgotten usage={} dictionary={}",
+        usage,
+        u8::from(dictionary)
+    ));
+    if usage > 0 || dictionary {
+        let message = format!("{} {word}", st.strings.suggest_forgotten);
+        st.set_status(&message);
+    } else {
+        let message = st.strings.suggest_not_learned.to_string();
+        st.set_status(&message);
+    }
+    refresh(&mut st);
 }
 
 /// Accept suggestion `index`: type the letters that are still missing.

@@ -12,6 +12,7 @@ use gtk4::{Application, ApplicationWindow, Button, Label};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use kibo_core::config::Config;
 use kibo_core::layout::{KeyboardLayout, LayoutId};
+use kibo_core::settings_history::SettingsHistory;
 use kibo_core::suggest::WordTracker;
 use kibo_platform::clipboard::{self, ClipboardBackend, ClipboardEvent};
 use kibo_platform::inject::{BackendKind, ControlKey, InjectDone, InjectHandle, Modifier};
@@ -179,6 +180,8 @@ pub struct KeyboardApp {
     /// Pending undo of the last autocorrect: one immediate Backspace restores
     /// the typed word and removes the separator that triggered the fix.
     pub autocorrect_undo: Option<AutocorrectUndo>,
+    /// Previous configs for settings undo (newest last, capped at 20).
+    pub settings_undo: SettingsHistory,
     pub test_io: bool,
     pub tray_rx: Receiver<TrayCommand>,
 }
@@ -396,6 +399,7 @@ impl KeyboardApp {
             prev_word: String::new(),
             suggestions: Vec::new(),
             autocorrect_undo: None,
+            settings_undo: SettingsHistory::new(),
             test_io,
             tray_rx,
         }));

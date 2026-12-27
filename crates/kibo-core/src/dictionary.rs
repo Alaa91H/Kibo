@@ -234,6 +234,25 @@ impl Dictionary {
     }
 }
 
+/// Remove one word from the dictionary file at `path`; returns true when it
+/// existed and the file was saved.
+pub fn forget_from(path: &Path, input: &str) -> Result<bool> {
+    let mut dict = Dictionary::load(path)?;
+    let (_, removed) = dict.remove(input)?;
+    if removed {
+        dict.save(path)?;
+    }
+    Ok(removed)
+}
+
+/// Forget one word in the default personal dictionary; returns true when it
+/// was removed and saved.
+pub fn forget_word(input: &str) -> bool {
+    dictionary_path()
+        .and_then(|path| forget_from(&path, input).ok())
+        .unwrap_or(false)
+}
+
 /// Load the personal dictionary words for suggestions; a missing or unreadable
 /// file yields no words.
 pub fn load_words() -> Vec<String> {
@@ -343,6 +362,12 @@ mod tests {
             let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, 0o600);
         }
+        assert!(!forget_from(&path, "missing").unwrap());
+        assert!(forget_from(&path, "KIBOLOGY").unwrap());
+        let after = Dictionary::load(&path).unwrap();
+        assert_eq!(after.words(), ["مرحبا"]);
+        assert!(forget_from(&path, "مرحبا").unwrap());
+        assert!(Dictionary::load(&path).unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

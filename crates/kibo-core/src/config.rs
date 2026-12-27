@@ -83,6 +83,11 @@ pub const KEY_HEIGHT_DEFAULT: u32 = 44;
 pub const CORNER_RADIUS_MAX: u32 = 24;
 /// Default key corner radius in pixels.
 pub const CORNER_RADIUS_DEFAULT: u32 = 8;
+/// Lowest and highest accepted spacing between keys in pixels.
+pub const KEY_SPACING_MIN: u32 = 0;
+pub const KEY_SPACING_MAX: u32 = 16;
+/// Default spacing between keys in pixels.
+pub const KEY_SPACING_DEFAULT: u32 = 4;
 
 /// Keyboard window settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,6 +119,8 @@ pub struct KeyboardConfig {
     pub font_size: u32,
     /// Key height in pixels (32 to 64); changes the keyboard height.
     pub key_height: u32,
+    /// Spacing between keys in pixels (0 to 16).
+    pub key_spacing: u32,
     /// Key corner radius in pixels (0 to 24).
     pub corner_radius: u32,
     /// Window opacity in percent (40 to 100).
@@ -167,6 +174,7 @@ impl Default for KeyboardConfig {
             theme: "dark".into(),
             font_size: 17,
             key_height: KEY_HEIGHT_DEFAULT,
+            key_spacing: KEY_SPACING_DEFAULT,
             corner_radius: CORNER_RADIUS_DEFAULT,
             opacity: 100,
             alternates: crate::alternates::AlternateMap::new(),
@@ -322,6 +330,14 @@ impl Config {
                         config.keyboard.key_height = value;
                     }
                     _ => warnings.push("keyboard.key_height".to_string()),
+                }
+            }
+            if keyboard.contains_key("key_spacing") {
+                match field::<u32>(keyboard, "key_spacing") {
+                    Some(value) if (KEY_SPACING_MIN..=KEY_SPACING_MAX).contains(&value) => {
+                        config.keyboard.key_spacing = value;
+                    }
+                    _ => warnings.push("keyboard.key_spacing".to_string()),
                 }
             }
             if keyboard.contains_key("corner_radius") {
@@ -557,6 +573,11 @@ impl Config {
         if !(KEY_HEIGHT_MIN..=KEY_HEIGHT_MAX).contains(&self.keyboard.key_height) {
             anyhow::bail!(
                 "keyboard.key_height must be between {KEY_HEIGHT_MIN} and {KEY_HEIGHT_MAX}"
+            );
+        }
+        if !(KEY_SPACING_MIN..=KEY_SPACING_MAX).contains(&self.keyboard.key_spacing) {
+            anyhow::bail!(
+                "keyboard.key_spacing must be between {KEY_SPACING_MIN} and {KEY_SPACING_MAX}"
             );
         }
         if self.keyboard.corner_radius > CORNER_RADIUS_MAX {
@@ -951,5 +972,25 @@ mod tests {
         bad.keyboard.corner_radius = 25;
         assert!(bad.to_json().is_ok());
         assert!(bad.validate().is_err());
+    }
+
+    #[test]
+    fn key_spacing_is_validated_and_defaults_to_four() {
+        assert_eq!(Config::default().keyboard.key_spacing, 4);
+        let (parsed, warnings) =
+            Config::from_json_report(r#"{"keyboard":{"key_spacing":12}}"#).expect("valid");
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(parsed.keyboard.key_spacing, 12);
+        let (parsed, warnings) =
+            Config::from_json_report(r#"{"keyboard":{"key_spacing":40,"side_margin":8}}"#)
+                .expect("lenient");
+        assert_eq!(parsed.keyboard.key_spacing, 4);
+        assert_eq!(parsed.keyboard.side_margin, 8);
+        assert_eq!(warnings, vec!["keyboard.key_spacing".to_string()]);
+        let mut bad = Config::default();
+        bad.keyboard.key_spacing = 17;
+        assert!(bad.validate().is_err());
+        let auto = Config::from_json(r#"{"keyboard":{"number_row":true}}"#).expect("default");
+        assert_eq!(auto.keyboard.key_spacing, 4);
     }
 }

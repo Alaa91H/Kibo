@@ -4,6 +4,15 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### KBoard port K2/K3/K7 follow-up (long-press forget, key spacing, settings undo)
+
+- K2: long-press suggestion buttons (Capture-phase `GestureClick`, delay `max(delay_ms, 300)` when `long_press.enabled`) forget one learned usage record and/or the personal dictionary entry without accepting the suggestion; core `Usage::{forget, forget_from, forget_word}` and `dictionary::{forget_from, forget_word}` with unit tests; status `Forgotten:` / `Not a learned word`; count-only log `KIBO suggest forgotten usage=N dictionary=0|1`; the usage-file path is skipped entirely when `keyboard.learning` is off.
+- K3: `keyboard.key_spacing` (0–16, default 4) in config/validation/`kibo set`, applied in `rows::rebuild_rows` to row gaps and between rows, with a settings spin row.
+- K7: core `kibo_core::settings_history::SettingsHistory` (cap 20, in memory, LIFO, duplicate/no-op skip) owns the undo stack; saved changes push the merged pre-write config (manual edits survive undo), Reset pushes the on-disk config; shared `apply_live_window` helper; `Undo` button in the settings window and `kibo settings --undo`; undo reopens the settings window only when it was visible; logs `KIBO settings undo applied=true|false`.
+- Tests: 187 unit tests (kibo-core 128, kibo-platform 39, kibo-app 20); Sway PASS=376 FAIL=0 (new Phase G: learned usage forget, personal dictionary forget, unlearned no-op, no leaked typing, key_spacing width 792→888→792 and typing, `kibo settings --undo` restoring font_size 17, manual config edit merged and kept by undo, hidden settings window not reopened); X11 PASS=209 FAIL=0.
+- Review fixes: long-press forget skips `usage.txt` when learning is off; undo snapshots use the merged pre-write config so manual edits survive; no-op changes add no undo step; undo no longer opens a closed settings window; undo history moved to a tested core type; test fixes separated tracker words with Space and used the top-ranked `hello`; app log excludes suggestion word content.
+- Not done: remaining K2 Arabic n-grams/frequency lists, Hunspell and punctuation spacing; K3 JSON layouts/bubble/ripple/split/phone/RTL UI; K7 settings pages/live preview/search/modified marker; settings-window Undo/Reset/spacing controls not clicked in headless tests; K4 gestures, K8 add-ons, K9 rest.
+
 ### KBoard port K5/K6/K7 UI batch
 
 - K5 in-window emoji browser (`crates/kibo-app/src/emoji_ui.rs`): emoji page control row (`Top`, `Cat`, `★`, `🕘`, `ツ`, `🔍`, `Skin`, `Fav`), 32-item paging, curated Top grid, categories, favorites/recent from `emoji-user.json`, kaomoji tab, in-keyboard search (letters page query mode; text/control keys captured; only query length logged), six skin tones persisted per emoji, favorite-mode toggle without typing; `KeyKind::Emoji(EmojiAction)` in rows/specs and translator fallthrough.

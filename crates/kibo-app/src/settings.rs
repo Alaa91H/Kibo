@@ -16,7 +16,8 @@ use gtk4::{
 use gtk4_layer_shell::LayerShell;
 use kibo_core::config::{
     CORNER_RADIUS_MAX, FONT_SIZE_MAX, FONT_SIZE_MIN, KEY_HEIGHT_MAX, KEY_HEIGHT_MIN,
-    LONG_PRESS_DELAY_MAX_MS, LONG_PRESS_DELAY_MIN_MS, OPACITY_MIN,
+    KEY_SPACING_MAX, KEY_SPACING_MIN, LONG_PRESS_DELAY_MAX_MS, LONG_PRESS_DELAY_MIN_MS,
+    OPACITY_MIN,
 };
 use kibo_platform::inject::BackendKind;
 
@@ -124,6 +125,9 @@ pub(crate) fn apply_setting(
         "nearby_correction" => parse_bool(value)
             .map(SettingValue::Flag)
             .ok_or("invalid nearby_correction"),
+        "key_spacing" => parse_u32(value, KEY_SPACING_MIN, KEY_SPACING_MAX)
+            .map(SettingValue::Number)
+            .ok_or("invalid key_spacing"),
         "corner_radius" => parse_u32(value, 0, CORNER_RADIUS_MAX)
             .map(SettingValue::Number)
             .ok_or("invalid corner_radius"),
@@ -158,17 +162,20 @@ pub(crate) fn apply_setting(
     // KBoard port Phase K0: re-read config.json before saving so manual edits
     // made while Kibo runs are merged instead of overwritten by stale state.
     let fresh = match kibo_core::config::config_path() {
-        Some(path) => kibo_core::config::Config::read_from(&path)
-            .and_then(|mut fresh| {
-                apply_to_config(&mut fresh, key, parsed);
-                fresh.save_to(&path)?;
-                Ok(fresh)
-            })
-            .map_err(|err| format!("{err:#}")),
+        Some(path) => {
+            (|| -> Result<(kibo_core::config::Config, kibo_core::config::Config), String> {
+                let before = kibo_core::config::Config::read_from(&path)
+                    .map_err(|err| format!("{err:#}"))?;
+                let mut after = before.clone();
+                apply_to_config(&mut after, key, parsed);
+                after.save_to(&path).map_err(|err| format!("{err:#}"))?;
+                Ok((before, after))
+            })()
+        }
         None => Err("no config directory (HOME is not set)".to_string()),
     };
-    let fresh = match fresh {
-        Ok(fresh) => fresh,
+    let (before, fresh) = match fresh {
+        Ok(pair) => pair,
         Err(err) => {
             eprintln!("kibo: cannot save settings: {err}");
             let mut st = state.borrow_mut();
@@ -184,13 +191,19 @@ pub(crate) fn apply_setting(
     let (relayout, learning_changed) = {
         let mut st = state.borrow_mut();
         st.autocorrect_undo = None;
-        let old = &st.config;
+        let old = st.config.clone();
         let relayout = old.keyboard.number_row != fresh.keyboard.number_row
             || old.keyboard.key_height != fresh.keyboard.key_height
+            || old.keyboard.key_spacing != fresh.keyboard.key_spacing
             || old.keyboard.alternates != fresh.keyboard.alternates
             || old.keyboard.suggestions != fresh.keyboard.suggestions
             || old.long_press != fresh.long_press;
         let learning_changed = old.keyboard.learning != fresh.keyboard.learning;
+        // Record the merged pre-write config so Undo keeps manual file edits
+        // and a no-op change adds no dead undo step.
+        if before != fresh {
+            st.settings_undo.push(before);
+        }
         st.config = fresh;
         (relayout, learning_changed)
     };
@@ -263,6 +276,7 @@ fn apply_to_config(config: &mut kibo_core::config::Config, key: &str, parsed: Se
         SettingValue::Text(v) => kb.theme = v,
         SettingValue::Number(v) if key == "font_size" => kb.font_size = v,
         SettingValue::Number(v) if key == "key_height" => kb.key_height = v,
+        SettingValue::Number(v) if key == "key_spacing" => kb.key_spacing = v,
         SettingValue::Number(v) if key == "corner_radius" => kb.corner_radius = v,
         SettingValue::Number(v) => kb.opacity = u8::try_from(v).unwrap_or(100),
         SettingValue::LongPressEnabled(v) => config.long_press.enabled = v,
@@ -390,6 +404,7 @@ fn add_spin_row(
         "bottom_margin" => strings.settings_bottom_margin,
         "font_size" => strings.settings_font_size,
         "key_height" => strings.settings_key_height,
+        "key_spacing" => strings.settings_key_spacing,
         "corner_radius" => strings.settings_corner_radius,
         "opacity" => strings.settings_opacity,
         _ => strings.settings_long_press_delay,
@@ -581,6 +596,16 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         &grid,
         row,
         state,
+        "key_spacing",
+        f64::from(KEY_SPACING_MIN),
+        f64::from(KEY_SPACING_MAX),
+        f64::from(config.keyboard.key_spacing),
+    );
+    row += 1;
+    add_spin_row(
+        &grid,
+        row,
+        state,
         "corner_radius",
         0.0,
         f64::from(CORNER_RADIUS_MAX),
@@ -669,6 +694,12 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         let st = Rc::clone(state);
         reset.connect_clicked(move |_| reset_settings(&st));
     }
+    let undo = Button::with_label(strings.settings_undo);
+    undo.set_halign(Align::Start);
+    {
+        let st = Rc::clone(state);
+        undo.connect_clicked(move |_| undo_settings(&st));
+    }
     let close = Button::with_label(strings.settings_close);
     close.set_halign(Align::End);
     close.set_hexpand(true);
@@ -677,6 +708,7 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         close.connect_clicked(move |_| close_settings(&st));
     }
     actions.append(&reset);
+    actions.append(&undo);
     actions.append(&close);
     root.append(&actions);
     window.set_child(Some(&root));
@@ -693,12 +725,46 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     state.borrow().emit("KIBO settings open");
 }
 
+/// Apply window-level config changes (visual CSS/opacity, margins, X11 hints
+/// and position) for reset and undo.
+fn apply_live_window(st: &mut KeyboardApp) {
+    apply_visual(st);
+    let margins = (
+        st.config.keyboard.side_margin,
+        st.config.keyboard.bottom_margin,
+    );
+    if st.backend == BackendKind::WaylandVkbd {
+        st.window
+            .set_margin(gtk4_layer_shell::Edge::Left, margins.0);
+        st.window
+            .set_margin(gtk4_layer_shell::Edge::Bottom, margins.1);
+        st.wayland_side = margins.0;
+        st.wayland_bottom = margins.1;
+    }
+    if st.backend == BackendKind::X11Xtest
+        && let Some(xid) = st.xid
+    {
+        if let Err(err) = x11::apply_x11_hints(xid, st.config.keyboard.always_on_top, false) {
+            eprintln!("kibo: X11 hints update failed: {err:#}");
+        }
+        if st.x11_placed {
+            let (x, _) = st.x11_pos;
+            let (_, y) = x11_position(st.window.width(), st.window.height(), margins.1);
+            if x11::place_x11(xid, x, y).is_ok() {
+                st.x11_pos = (x, y);
+            }
+        }
+    }
+}
+
 /// Restore the default config, apply it live and rebuild the settings window.
 fn reset_settings(state: &Rc<RefCell<KeyboardApp>>) {
     let Some(path) = kibo_core::config::config_path() else {
         fail(state, "reset", "no config directory (HOME is not set)");
         return;
     };
+    let previous = kibo_core::config::Config::read_from(&path)
+        .unwrap_or_else(|_| state.borrow().config.clone());
     let fresh = kibo_core::config::Config::default();
     if let Err(err) = fresh.save_to(&path) {
         let message = format!("{err:#}");
@@ -712,40 +778,60 @@ fn reset_settings(state: &Rc<RefCell<KeyboardApp>>) {
     }
     {
         let mut st = state.borrow_mut();
+        if previous != fresh {
+            st.settings_undo.push(previous);
+        }
         st.autocorrect_undo = None;
         st.config = fresh;
-        apply_visual(&st);
-        let margins = (
-            st.config.keyboard.side_margin,
-            st.config.keyboard.bottom_margin,
-        );
-        if st.backend == BackendKind::WaylandVkbd {
-            st.window
-                .set_margin(gtk4_layer_shell::Edge::Left, margins.0);
-            st.window
-                .set_margin(gtk4_layer_shell::Edge::Bottom, margins.1);
-            st.wayland_side = margins.0;
-            st.wayland_bottom = margins.1;
-        }
-        if st.backend == BackendKind::X11Xtest
-            && let Some(xid) = st.xid
-        {
-            if let Err(err) = x11::apply_x11_hints(xid, st.config.keyboard.always_on_top, false) {
-                eprintln!("kibo: X11 hints update failed: {err:#}");
-            }
-            if st.x11_placed {
-                let (x, _) = st.x11_pos;
-                let (_, y) = x11_position(st.window.width(), st.window.height(), margins.1);
-                if x11::place_x11(xid, x, y).is_ok() {
-                    st.x11_pos = (x, y);
-                }
-            }
-        }
+        apply_live_window(&mut st);
         st.emit("KIBO settings reset");
     }
     rows::rebuild_rows(state);
     assist::refresh(&mut state.borrow_mut());
     open(state);
+}
+
+/// Undo the last saved settings change (`Undo` button and `kibo settings --undo`).
+pub(crate) fn undo_settings(state: &Rc<RefCell<KeyboardApp>>) {
+    let previous = {
+        let mut st = state.borrow_mut();
+        st.settings_undo.pop()
+    };
+    let Some(previous) = previous else {
+        state.borrow().emit("KIBO settings undo applied=false");
+        return;
+    };
+    let Some(path) = kibo_core::config::config_path() else {
+        state
+            .borrow()
+            .emit("KIBO settings save_failed error=\"no config directory (HOME is not set)\"");
+        state.borrow_mut().settings_undo.push(previous);
+        return;
+    };
+    if let Err(err) = previous.save_to(&path) {
+        let message = escape(&format!("{err:#}"));
+        let mut st = state.borrow_mut();
+        st.settings_undo.push(previous);
+        st.emit(&format!("KIBO settings save_failed error=\"{message}\""));
+        return;
+    }
+    {
+        let mut st = state.borrow_mut();
+        st.autocorrect_undo = None;
+        st.config = previous;
+        apply_live_window(&mut st);
+        st.emit("KIBO settings undo applied=true");
+    }
+    rows::rebuild_rows(state);
+    assist::refresh(&mut state.borrow_mut());
+    let window_visible = state
+        .borrow()
+        .settings_window
+        .as_ref()
+        .is_some_and(|window| window.is_visible());
+    if window_visible {
+        open(state);
+    }
 }
 
 fn close_settings(state: &Rc<RefCell<KeyboardApp>>) {
