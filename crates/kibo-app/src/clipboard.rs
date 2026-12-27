@@ -44,6 +44,14 @@ fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
                     &text,
                     CLIPBOARD_HISTORY_LIMIT,
                 );
+                // A new copy while a converted paste is pending cancels the
+                // pending restore, so the timer never overwrites newer text.
+                if s.clipboard_restore_pending
+                    .as_deref()
+                    .is_some_and(|pending| pending != text)
+                {
+                    s.clipboard_restore_pending = None;
+                }
                 // Remember the raw text of the newest item (in memory only) so
                 // Paste can convert forbidden digits and restore the clipboard.
                 if s.clipboard_items

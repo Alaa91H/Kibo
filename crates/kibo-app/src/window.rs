@@ -293,7 +293,7 @@ fn handle_test_command(state: &Rc<RefCell<KeyboardApp>>, app: &Application, line
                 let mut parts = rest.splitn(2, ' ');
                 let key = parts.next().unwrap_or("");
                 let value = parts.next().unwrap_or("");
-                crate::settings::apply_setting(state, key, value);
+                let _ = crate::settings::apply_setting(state, key, value);
             } else {
                 println!("KIBO unknown_command=\"{}\"", escape(other));
             }

@@ -122,6 +122,9 @@ pub struct KeyboardApp {
     /// Raw text of the newest clipboard item before digit conversion (kept in
     /// memory only, for the paste conversion and clipboard restore).
     pub clipboard_raw: Option<String>,
+    /// Converted text placed on the clipboard by edit-panel Paste; the restore
+    /// timer only restores when this is still pending (a newer copy cancels it).
+    pub clipboard_restore_pending: Option<String>,
     pub clipboard_status: Option<String>,
     pub clipboard_rx: Receiver<ClipboardEvent>,
     pub translator_open: bool,
@@ -322,6 +325,7 @@ impl KeyboardApp {
             tray_active,
             clipboard_items: Vec::new(),
             clipboard_raw: None,
+            clipboard_restore_pending: None,
             clipboard_status: None,
             clipboard_rx,
             translator_open: false,

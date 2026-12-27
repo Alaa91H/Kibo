@@ -76,7 +76,11 @@ fn fail(state: &Rc<RefCell<KeyboardApp>>, key: &str, message: &str) {
 ///
 /// This is the single path used by the settings window controls and by the
 /// `--test-io` `set <key> <value>` command.
-pub(crate) fn apply_setting(state: &Rc<RefCell<KeyboardApp>>, key: &str, value: &str) {
+pub(crate) fn apply_setting(
+    state: &Rc<RefCell<KeyboardApp>>,
+    key: &str,
+    value: &str,
+) -> Result<(), String> {
     let parsed: Result<SettingValue, &'static str> = match key {
         "side_margin" => parse_i32(value)
             .filter(|v| *v >= 0)
@@ -117,7 +121,7 @@ pub(crate) fn apply_setting(state: &Rc<RefCell<KeyboardApp>>, key: &str, value: 
         Ok(value) => value,
         Err(message) => {
             fail(state, key, message);
-            return;
+            return Err(message.to_string());
         }
     };
     let saved = {
@@ -146,6 +150,7 @@ pub(crate) fn apply_setting(state: &Rc<RefCell<KeyboardApp>>, key: &str, value: 
             "KIBO settings save_failed error=\"{}\"",
             escape(&err)
         ));
+        return Err(err);
     }
     {
         let mut st = state.borrow_mut();
@@ -193,6 +198,7 @@ pub(crate) fn apply_setting(state: &Rc<RefCell<KeyboardApp>>, key: &str, value: 
     ) {
         rows::rebuild_rows(state);
     }
+    Ok(())
 }
 
 /// Save a long-press alternate edit (or reset one key / all keys when
@@ -266,7 +272,7 @@ fn add_switch_row(
     switch.set_halign(Align::End);
     let st = Rc::clone(state);
     switch.connect_state_set(move |_, value| {
-        apply_setting(&st, key, if value { "on" } else { "off" });
+        let _ = apply_setting(&st, key, if value { "on" } else { "off" });
         Propagation::Proceed
     });
     add_row(grid, row, title, &switch);
@@ -288,7 +294,7 @@ fn add_spin_row(
     let st = Rc::clone(state);
     spin.connect_value_changed(move |spin| {
         let text = format!("{}", spin.value_as_int());
-        apply_setting(&st, key, &text);
+        let _ = apply_setting(&st, key, &text);
     });
     let strings = state.borrow().strings;
     let title = match key {
@@ -303,10 +309,12 @@ fn add_spin_row(
 
 /// Open the settings window, or present it when it already exists.
 pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
-    if let Some(window) = state.borrow().settings_window.clone() {
-        window.present();
-        state.borrow().emit("KIBO settings open");
-        return;
+    // Rebuild the window each time so its controls show the current config
+    // (it may have changed through `kibo set` or the CLI while it existed).
+    let existing = state.borrow().settings_window.clone();
+    if let Some(window) = existing {
+        window.set_visible(false);
+        state.borrow_mut().settings_window = None;
     }
     let (strings, config) = {
         let st = state.borrow();
@@ -393,7 +401,7 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
             } else {
                 "dark"
             };
-            apply_setting(&st, "theme", theme);
+            let _ = apply_setting(&st, "theme", theme);
         });
     }
     add_row(&grid, row, strings.settings_theme, &theme_box);

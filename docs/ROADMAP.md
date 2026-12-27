@@ -117,8 +117,8 @@ Toolbar button opens a focusable panel with: arrows, selection mode, select all,
 |---|---|---|
 | 0 | Three known bugs, digits rule, config warning, cancellation | Complete (2026-12-26) |
 | 1 | Focusable settings window, number row | Complete (2026-12-27) |
-| 2 | Long-press alternates, more keys, modifiers, repeat | Complete (2026-12-27) |
-| 3 | Text-editing panel | Complete (2026-12-27) |
+| 2 | Long-press alternates, more keys, modifiers, repeat | Complete (2026-12-27); mouse long-press verified, touch long-press not verified; Arabic default alternates unit-tested |
+| 3 | Text-editing panel | Complete (2026-12-27); implemented as a page inside the keyboard window (no focus-stealing panel), like the translation panel |
 | 4 | Persistent clipboard history | Planned (next) |
 | 5 | Hunspell dictionaries, frequency ranking, autocorrect, hints | Planned |
 | 6 | Emoji 18.0, kaomoji, search, skins, ZWJ | Planned |

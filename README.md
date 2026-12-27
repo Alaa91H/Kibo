@@ -36,10 +36,10 @@ Current release: **0.2.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 - **Digits** — Kibo types and displays only the Latin digits `0`–`9`. Arabic-Indic (٠–٩) and Extended Arabic-Indic/Persian digits are converted before text is stored, shown or typed: keys, suggestions, the translation panel, translation results, the dictionary and clipboard history (on save and on paste). There is no toggle.
 - **Pages** — `123` numbers and symbols (fixed Latin digit row `1234567890`), an emoji picker (32 emoji), and clipboard history (last 8 text entries, in memory only).
 - **Control keys** — Tab, Left, Right, Delete, Up, Down, Home, End, PageUp and PageDown, plus Ctrl, Alt, Super and Esc on the letters page.
-- **Long-press alternates and repeat** — holding a key that has alternates opens a bubble without taking focus (for example `. → ، ؟ !`, `ا → أ إ آ`); a small hint marks the first alternate. Space, Backspace, Delete and the arrow keys repeat while held. Configure `long_press.enabled`, `long_press.delay_ms` (150–1500) and custom `alternates` in the config or with `kibo set`.
+- **Long-press alternates and repeat** — holding a key that has alternates opens a bubble without taking focus (for example `. → ، ؟ !`, `ا → أ إ آ`); a small hint marks the first alternate. Space, Backspace, Delete and the arrow keys repeat while held. Configure `long_press.enabled`, `long_press.delay_ms` (150–1500) and custom `alternates` in the settings window or in the config.
 - **Modifiers and Caps Lock** — Ctrl, Alt, Super and Shift latch for one key; a double press locks the modifier; a double Shift is Caps Lock. Hiding or closing the keyboard clears every modifier.
 - **Function page** — the `Fn` toolbar button opens F1–F12.
-- **Settings window** — the `⚙` toolbar button (or `kibo settings`) opens a separate focusable window for language, appearance (theme, font size, opacity), keyboard (number row, margins, always-on-top, suggestions), long-press and translation. Changes apply at once and save to `config.json`.
+- **Settings window** — the `⚙` toolbar button (or `kibo settings`) opens a separate focusable window for appearance (theme, font size, opacity), keyboard (number row, margins, always-on-top, suggestions), long-press and alternate symbols. Changes apply at once and save to `config.json`; the window is rebuilt on each open so it shows the current config.
 - **Text-editing panel** — the `✏` toolbar button opens a page with word jumps (`Ctrl+Left/Right`), arrows, Home/End, Select (arrows send Shift+arrows), All, Copy, Cut, Paste, Undo, Redo, Backspace, Delete, Up, Down and a Terminal mode that uses `Ctrl+Shift+C/X/V`. Paste converts forbidden digits before `Ctrl+V`, restores the previous clipboard text, and logs `KIBO edit paste mods=... digits_converted=0|1 chars=N`.
 - **Translation (online only)** — MyMemory (default) or a LibreTranslate server URL you configure. Network use requires explicit consent. No local translation engine and no model downloads.
 - **Translation panel** — toolbar button opens an in-window panel with editable text, target-language and source-language pickers, direction swap, Translate and Close buttons. The result is typed into the focused application.
@@ -99,7 +99,7 @@ This installs `kibo` to `$PREFIX/bin` (default `~/.local/bin`), the desktop entr
 | `kibo translate ...` | Translate text through the configured online provider |
 | `kibo dictionary list\|add WORD\|remove WORD\|import FILE\|export FILE\|reset\|path` | Manage the local personal dictionary used by word suggestions |
 | `kibo settings [--close]` | Open the settings window in the running instance, or close it |
-| `kibo set <key> <value>` | Change one setting (for example `kibo set number_row on`, `kibo set font_size 18`) and save it |
+| `kibo set <key> <value>` | Change one setting (for example `kibo set number_row on`, `kibo set font_size 18`) and save it; an unknown key or invalid value prints an error on stderr and exits with status 1 |
 | `kibo --version` | Print the version (release builds take it from the git tag) |
 
 ### Pages
@@ -199,7 +199,7 @@ printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network
 - `always_on_top` — applies on X11 (`_NET_WM_STATE_ABOVE`); on Wayland the window always sits in the `top` layer.
 - `layout_override` — XKB layout name used instead of the system layout (for example `"ara"`).
 - `number_row` — show the fixed Latin number row `1234567890` (default `true`).
-- `theme` (`system`, `dark`, `light`), `font_size` (10–28), `opacity` (30–100) — appearance; applied at once.
+- `theme` (`dark` or `light`), `font_size` (10–28), `opacity` (30–100) — appearance; applied at once.
 - `alternates` — custom long-press alternate lists per key label (for example `{"a": ["à", "á"]}`); digits move to the top row when `number_row` is off.
 - `long_press.enabled` (default `true`) and `long_press.delay_ms` (150–1500, default 400) — long-press bubble.
 - `suggestions` — show the word-suggestion bar (default `true`).

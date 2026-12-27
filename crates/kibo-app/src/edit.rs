@@ -83,12 +83,25 @@ pub(crate) fn paste(state: &Rc<RefCell<KeyboardApp>>) {
     if needs_convert {
         match set_clipboard_text(backend, &converted) {
             Ok(()) => {
+                state.borrow_mut().clipboard_restore_pending = Some(converted.clone());
                 let restore_state = Rc::clone(state);
                 let restore_text = original.clone();
+                let expected = converted.clone();
                 glib::timeout_add_local_once(Duration::from_millis(900), move || {
-                    let backend = restore_state.borrow().backend;
-                    if let Err(err) = set_clipboard_text(backend, &restore_text) {
-                        eprintln!("kibo: clipboard restore failed: {err}");
+                    let still_pending = {
+                        let mut st = restore_state.borrow_mut();
+                        if st.clipboard_restore_pending.as_deref() == Some(expected.as_str()) {
+                            st.clipboard_restore_pending = None;
+                            true
+                        } else {
+                            false
+                        }
+                    };
+                    if still_pending {
+                        let backend = restore_state.borrow().backend;
+                        if let Err(err) = set_clipboard_text(backend, &restore_text) {
+                            eprintln!("kibo: clipboard restore failed: {err}");
+                        }
                     }
                 });
             }

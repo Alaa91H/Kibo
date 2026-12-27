@@ -202,10 +202,13 @@ fn launch_extra(action: &str, extra: &[&str], test_io: bool) -> ExitCode {
                 let key = words.get(pos + 1).cloned().unwrap_or_default();
                 let value = words.get(pos + 2).cloned().unwrap_or_default();
                 let code = match ensure_app(app, &rt, test_io) {
-                    Ok(state) => {
-                        crate::settings::apply_setting(&state, &key, &value);
-                        0
-                    }
+                    Ok(state) => match crate::settings::apply_setting(&state, &key, &value) {
+                        Ok(()) => 0,
+                        Err(message) => {
+                            eprintln!("kibo: set failed: {message}");
+                            1
+                        }
+                    },
                     Err(reason) => {
                         println!(
                             "KIBO unsupported status=unsupported reason=\"{}\"",
@@ -218,6 +221,12 @@ fn launch_extra(action: &str, extra: &[&str], test_io: bool) -> ExitCode {
             }
             if words.iter().any(|w| w == "settings") {
                 let close = words.iter().any(|w| w == "close");
+                // Closing a settings window that does not exist must not start
+                // the keyboard window; with a running instance it has windows.
+                if close && app.windows().is_empty() {
+                    println!("KIBO settings close skipped=none");
+                    return GlibExitCode::from(0);
+                }
                 let code = match ensure_app(app, &rt, test_io) {
                     Ok(state) => {
                         if close {
