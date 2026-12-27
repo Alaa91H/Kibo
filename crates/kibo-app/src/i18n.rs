@@ -81,6 +81,7 @@ pub struct Strings {
     pub settings_always_on_top: &'static str,
     pub settings_number_row: &'static str,
     pub settings_suggestions: &'static str,
+    pub settings_learning: &'static str,
     pub settings_theme: &'static str,
     pub settings_theme_dark: &'static str,
     pub settings_theme_light: &'static str,
@@ -168,6 +169,7 @@ pub fn strings(lang: Lang) -> Strings {
             settings_always_on_top: "البقاء في الأعلى",
             settings_number_row: "صف الأرقام",
             settings_suggestions: "اقتراحات الكلمات",
+            settings_learning: "تعلّم الكلمات المقبولة",
             settings_theme: "المظهر",
             settings_theme_dark: "داكن",
             settings_theme_light: "فاتح",
@@ -252,6 +254,7 @@ pub fn strings(lang: Lang) -> Strings {
             settings_always_on_top: "Stay on top",
             settings_number_row: "Number row",
             settings_suggestions: "Word suggestions",
+            settings_learning: "Learn accepted words",
             settings_theme: "Theme",
             settings_theme_dark: "Dark",
             settings_theme_light: "Light",
@@ -332,6 +335,7 @@ mod tests {
             assert!(!s.settings_always_on_top.is_empty());
             assert!(!s.settings_number_row.is_empty());
             assert!(!s.settings_suggestions.is_empty());
+            assert!(!s.settings_learning.is_empty());
             assert!(!s.settings_theme.is_empty());
             assert!(!s.settings_theme_dark.is_empty());
             assert!(!s.settings_theme_light.is_empty());
@@ -408,6 +412,7 @@ mod tests {
                 s.settings_always_on_top,
                 s.settings_number_row,
                 s.settings_suggestions,
+                s.settings_learning,
                 s.settings_theme,
                 s.settings_theme_dark,
                 s.settings_theme_light,

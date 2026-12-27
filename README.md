@@ -123,12 +123,13 @@ A fourth row on the letters page only: `⇥` (Tab), `←` (Left), `→` (Right),
 
 A three-slot bar above the keys is always present inside the window (empty slots are insensitive) so the window height never changes. Suggestions come from local word lists (305 English, 280 Arabic words) in `data/en_words.txt` and `data/ar_words.txt`, with no network access, no keystroke log and no reading of the target application. Kibo reads the files at run time from `$KIBO_DATA_DIR` when set, else a `data` folder next to the app, else `<prefix>/share/kibo/data`; a file is used only when it is a regular file of at most 1 MiB with 1–5000 valid words of 2–40 letters, and otherwise the copy built into the app is used. `scripts/install.sh` installs the files.
 
-- Prefix length is at least 2 characters; up to 3 suggestions are shown. Personal words that are not built in come first, then built-in words, each group shortest first, then alphabetically (frequency ranking is not built yet).
+- Prefix length is at least 2 characters; up to 3 suggestions are shown. Personal words that are not built in come first, then built-in words; inside each group words with a higher accepted-usage count come first, then shortest, then alphabetically (frequency ranking from word lists is not built yet).
+- **Learned usage**: each word you accept from the bar adds one count for that word in `$XDG_DATA_HOME/kibo/usage.txt` (default `~/.local/share/kibo/usage.txt`, owner-only 0600, at most 5000 words). Only the accepted word and its count are stored, never typed text or keystrokes. Turn learning off with the "Learn accepted words" switch in settings or `keyboard.learning: false`; Kibo then neither reads nor writes this file.
 - Latin text is matched case-insensitively; Arabic matching folds hamza forms (`أ إ آ ٱ` → `ا`, `ؤ` → `و`, `ئ` → `ي`), folds alef maqsura into yeh (`ى` → `ي`) and teh marbuta into heh (`ة` → `ه`), and ignores harakat and tatweel while keeping the original spelling for display and insertion.
 - Examples: `hel` → `help`, `hello`, `helpful`; `th` → `the`; `مرح` → `مرحبا`; `ان` → `أنا`; `علي` → `على`; `مدرسه` → `مدرسة`.
 - Accepting a suggestion types only the missing letters through the normal injection path (no clipboard and no Enter). The suffix follows the typed case: `Hel` + `hello` → `Hello`, `HEL` + `hello` → `HELLO`, mixed case `hEL` gives `hELlo`. When the typed letters differ from the suggestion only in Arabic spelling (hamza forms, `ى`/`ي` or `ة`/`ه`), accepting erases the typed word and types the suggestion (`ان` + `أنا` → `أنا`, `علي` + `على` → `على`).
 - The tracked word comes from Kibo key presses only; it ends on space, punctuation, emoji, control keys, page changes, layout changes, opening or closing the translation panel, and after 5 seconds without typing. Backspace over an Arabic diacritic removes only the mark.
-- Set `keyboard.suggestions` to `false` in the configuration to disable the bar.
+- Set `keyboard.suggestions` to `false` in the configuration to disable the bar, and `keyboard.learning` to `false` to stop learning accepted words (both have switches in the settings window; `kibo set suggestions off` and `kibo set learning off` also work).
 
 ### Personal dictionary
 
@@ -148,7 +149,7 @@ kibo dictionary path
 - Personal words are merged with the built-in lists from `data/` under the same matching and duplicate rules (prefix of at least 2 characters, up to 3 suggestions, with the same Arabic folds); personal words that are not built in rank before built-in words, and each group is shortest first, then alphabetically.
 - The file is re-read on each suggestion refresh, so changes made with the CLI apply without restarting the app. Only explicit commands change the dictionary; Kibo never learns from typed text.
 
-Autocorrect, grammar checking and spell checking are not implemented yet.
+Autocorrect, grammar checking and spell checking are not implemented yet. The usage file is only read for ranking; Kibo has no command to view or clear it yet.
 
 ### Translation
 
@@ -185,7 +186,8 @@ printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network
     "bottom_margin": 24,
     "always_on_top": true,
     "layout_override": null,
-    "suggestions": true
+    "suggestions": true,
+    "learning": true
   },
   "translation": {
     "provider": "mymemory",

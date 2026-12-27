@@ -4,6 +4,14 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### Completion plan Phase 5 (partial) — learned usage ranking with optional learning
+
+- New `kibo_core::usage`: `$XDG_DATA_HOME/kibo/usage.txt` stores only accepted suggestion words and counts as `word count` lines (never typed text, keystrokes or sentences), saved atomically with 0600, at most 5000 words, counts capped at 100000, words validated with `dictionary::normalize_word`. `load_usage` and `record_accepted` are used by the app.
+- `suggestions_ranked(prefix, max, extra, usage)` and `WordTracker::suggestions_ranked` order personal words that are not built in first, then built-in words, and inside each group by usage count, then shortest, then alphabetical; `suggestions_with` keeps the old order with empty usage.
+- `KeyboardConfig::learning` (default true) is parsed in `Config::from_json_report` (warning `keyboard.learning` on a bad value), exposed as `kibo set learning on|off`, and added to the settings window as the "Learn accepted words" switch (`settings_learning` in Arabic and English). When off, the app neither loads nor writes usage counts; accepted words are recorded only after a successful insertion, and the log line carries only the new count (`KIBO usage recorded count=N`).
+- Tests: 5 new kibo-core unit tests (usage roundtrip, bad lines/caps, record caps, owner-only save, usage ranking) -> 139 total (kibo-core 85, kibo-platform 39, kibo-app 15). Sway adds usage file/count/mode checks, the learned reordering (`hel` now ranks `hello` first and uses slot 0 in the later capitalized check) and the `learning` toggle check (PASS=261). X11 PASS=209.
+- Still open from Phase 5: Hunspell dictionaries, frequency lists and frequency ranking, autocorrect off by default with Backspace undo, cancel on active-window change, profanity filter, tashkeel help, grammar hints, coverage and latency measurements; no CLI to view or clear the usage file yet.
+
 ### Completion plan Phase 5 (partial) — word lists in `data/` files (ADR-0018)
 
 - Moved the built-in lists out of `suggest.rs` into `data/en_words.txt` (305 words) and `data/ar_words.txt` (280 words), one word per line with `#` comments allowed and a GPL-3.0-or-later header (project-owned lists, derived from the existing ADR-0009 lists).

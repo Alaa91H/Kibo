@@ -1,6 +1,7 @@
 //! Unit tests for `kibo_core::suggest`.
 
 use super::*;
+use crate::usage::Usage;
 
 #[test]
 fn english_completions_prefer_shortest_then_alphabetical() {
@@ -236,6 +237,40 @@ fn personal_words_rank_before_builtin_words() {
         suggestions_with("hel", 3, &["hello".to_string()]),
         vec!["help", "hello", "helpful"]
     );
+}
+
+#[test]
+fn usage_ranks_words_before_length() {
+    let mut usage = Usage::default();
+    assert!(usage.record("hello"));
+    assert!(usage.record("hello"));
+    assert_eq!(
+        suggestions_ranked("hel", 3, &[], &usage),
+        vec!["hello", "help", "helpful"]
+    );
+    assert_eq!(
+        suggestions_with("hel", 3, &[]),
+        vec!["help", "hello", "helpful"]
+    );
+    // Personal words that are not built in stay first; usage orders them.
+    let extra = vec!["helicopter".to_string(), "helping".to_string()];
+    assert_eq!(
+        suggestions_ranked("hel", 3, &extra, &usage),
+        vec!["helping", "helicopter", "hello"]
+    );
+    assert!(usage.record("helicopter"));
+    assert_eq!(
+        suggestions_ranked("hel", 3, &extra, &usage),
+        vec!["helicopter", "helping", "hello"]
+    );
+    // Arabic counts match the suggestion spelling after normalization.
+    let mut arabic = Usage::default();
+    assert!(arabic.record("أَنَا"));
+    assert_eq!(arabic.count("أنا"), 1);
+    assert_eq!(suggestions_ranked("ان", 3, &[], &arabic)[0], "أنا");
+    let mut tracker = WordTracker::new();
+    tracker.on_text("hel");
+    assert_eq!(tracker.suggestions_ranked(3, &[], &usage)[0], "hello");
 }
 
 #[test]

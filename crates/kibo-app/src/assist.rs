@@ -5,7 +5,8 @@
 //! through the normal injection path (or replaces the typed word when the
 //! Arabic spelling differs), so it is plain text in the focused app (no
 //! clipboard, no Enter, nothing before the user clicks a suggestion). A timer
-//! cancels a tracked word after a pause.
+//! cancels a tracked word after a pause. Accepted suggestions are counted in
+//! the optional usage file and rank the suggestions; no typed text is stored.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -56,9 +57,16 @@ pub(crate) fn refresh(st: &mut KeyboardApp) {
     let suggestions: Vec<String> =
         if st.config.keyboard.suggestions && !st.translator_open && st.page == Page::Letters {
             // Re-read the personal dictionary so `kibo dictionary` changes apply
-            // to the next keystroke without restarting the app.
+            // to the next keystroke without restarting the app. Learned usage
+            // counts are read only while learning is enabled.
             let personal = kibo_core::dictionary::load_words();
-            st.tracker.suggestions_with(MAX_SUGGESTIONS, &personal)
+            let usage = if st.config.keyboard.learning {
+                kibo_core::usage::load_usage()
+            } else {
+                kibo_core::usage::Usage::default()
+            };
+            st.tracker
+                .suggestions_ranked(MAX_SUGGESTIONS, &personal, &usage)
         } else {
             Vec::new()
         };

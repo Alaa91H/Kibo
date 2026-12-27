@@ -59,6 +59,10 @@ pub struct KeyboardConfig {
     pub layout_override: Option<String>,
     /// Show local word-completion suggestions above the keys (WA-01).
     pub suggestions: bool,
+    /// Learn counts of accepted suggestions to rank them (ADR-0018); no
+    /// typed text or keystrokes are stored, and turning this off stops both
+    /// reading and writing the usage file.
+    pub learning: bool,
     /// Show the fixed number row `1 2 3 4 5 6 7 8 9 0` above the letter rows.
     pub number_row: bool,
     /// Window theme: `dark` (default) or `light`.
@@ -110,6 +114,7 @@ impl Default for KeyboardConfig {
             always_on_top: true,
             layout_override: None,
             suggestions: true,
+            learning: true,
             number_row: false,
             theme: "dark".into(),
             font_size: 17,
@@ -227,6 +232,12 @@ impl Config {
                 match field::<bool>(keyboard, "suggestions") {
                     Some(value) => config.keyboard.suggestions = value,
                     None => warnings.push("keyboard.suggestions".to_string()),
+                }
+            }
+            if keyboard.contains_key("learning") {
+                match field::<bool>(keyboard, "learning") {
+                    Some(value) => config.keyboard.learning = value,
+                    None => warnings.push("keyboard.learning".to_string()),
                 }
             }
             if keyboard.contains_key("number_row") {
@@ -483,8 +494,11 @@ mod tests {
         assert_eq!(config.keyboard.bottom_margin, 24);
         assert!(config.keyboard.always_on_top);
         assert!(config.keyboard.suggestions);
-        let off = Config::from_json(r#"{"keyboard":{"suggestions":false}}"#).expect("decode");
+        assert!(config.keyboard.learning);
+        let off = Config::from_json(r#"{"keyboard":{"suggestions":false,"learning":false}}"#)
+            .expect("decode");
         assert!(!off.keyboard.suggestions);
+        assert!(!off.keyboard.learning);
     }
 
     #[test]
@@ -579,7 +593,7 @@ mod tests {
         let (_, warnings) = Config::from_json_report(clean).expect("valid config");
         assert!(warnings.is_empty(), "{warnings:?}");
 
-        let json = r#"{"keyboard":{"side_margin":"big","bottom_margin":-1,"always_on_top":"yes","layout_override":"../ar","suggestions":1},"translation":{"provider":"google","libretranslate_url":"ftp://x","source":"xx","target":"arabic","network_consent":"yes"}}"#;
+        let json = r#"{"keyboard":{"side_margin":"big","bottom_margin":-1,"always_on_top":"yes","layout_override":"../ar","suggestions":1,"learning":"yes"},"translation":{"provider":"google","libretranslate_url":"ftp://x","source":"xx","target":"arabic","network_consent":"yes"}}"#;
         let (config, warnings) = Config::from_json_report(json).expect("lenient parse");
         assert_eq!(
             warnings,
@@ -589,6 +603,7 @@ mod tests {
                 "keyboard.always_on_top",
                 "keyboard.layout_override",
                 "keyboard.suggestions",
+                "keyboard.learning",
                 "translation.provider",
                 "translation.libretranslate_url",
                 "translation.source",

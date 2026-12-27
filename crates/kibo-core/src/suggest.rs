@@ -10,6 +10,7 @@
 use std::time::{Duration, Instant};
 
 use crate::translate::{is_arabic_letter, is_latin_letter};
+use crate::usage::Usage;
 use crate::worddata::{arabic_words, english_words};
 
 /// Longest word kept in the current-word buffer.
@@ -49,10 +50,13 @@ fn normalize_arabic(text: &str) -> String {
         .collect()
 }
 
-fn short_then_alpha(a: &String, b: &String) -> std::cmp::Ordering {
-    a.chars()
-        .count()
-        .cmp(&b.chars().count())
+/// Order words inside one group: most used first, then shortest, then
+/// alphabetical. Without usage counts this is the shortest-first order.
+fn rank_words(a: &String, b: &String, usage: &Usage) -> std::cmp::Ordering {
+    usage
+        .count(b)
+        .cmp(&usage.count(a))
+        .then_with(|| a.chars().count().cmp(&b.chars().count()))
         .then_with(|| a.cmp(b))
 }
 
@@ -77,8 +81,20 @@ pub fn suggestions_for(prefix: &str, max: usize) -> Vec<String> {
 /// Like [`suggestions_for`], but also considers personal dictionary words
 /// (`extra`, normalized by `kibo_core::dictionary`) under the same matching
 /// and ordering rules. Duplicates between the built-in lists and the personal
-/// dictionary are returned once.
+/// dictionary are returned once. Usage counts are not applied.
 pub fn suggestions_with(prefix: &str, max: usize, extra: &[String]) -> Vec<String> {
+    suggestions_ranked(prefix, max, extra, &Usage::default())
+}
+
+/// Like [`suggestions_with`], and ranks each group (personal words that are
+/// not built in first, then built-in words) by accepted usage count first,
+/// then shortest completion, then alphabetical.
+pub fn suggestions_ranked(
+    prefix: &str,
+    max: usize,
+    extra: &[String],
+    usage: &Usage,
+) -> Vec<String> {
     let prefix = prefix.trim();
     if max == 0 {
         return Vec::new();
@@ -118,14 +134,14 @@ pub fn suggestions_with(prefix: &str, max: usize, extra: &[String]) -> Vec<Strin
         .filter(|word| eligible(word))
         .cloned()
         .collect();
-    builtin.sort_by(short_then_alpha);
+    builtin.sort_by(|a, b| rank_words(a, b, usage));
     // Personal words that are not built in come before built-in words.
     let mut personal: Vec<String> = extra
         .iter()
         .filter(|word| eligible(word) && !builtin.contains(word))
         .cloned()
         .collect();
-    personal.sort_by(short_then_alpha);
+    personal.sort_by(|a, b| rank_words(a, b, usage));
     personal.dedup();
     let mut out = personal;
     out.extend(builtin);
@@ -307,6 +323,11 @@ impl WordTracker {
     /// dictionary words.
     pub fn suggestions_with(&self, max: usize, extra: &[String]) -> Vec<String> {
         suggestions_with(&self.word, max, extra)
+    }
+
+    /// Up to `max` suggestions ranked with learned usage counts.
+    pub fn suggestions_ranked(&self, max: usize, extra: &[String], usage: &Usage) -> Vec<String> {
+        suggestions_ranked(&self.word, max, extra, usage)
     }
 }
 

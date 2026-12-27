@@ -778,10 +778,16 @@ fn finish_injection(st: &mut KeyboardApp, tag: InjectionTag, result: Result<(), 
             }
         },
         InjectionTag::Suggestion { completed, chars } => match result {
-            Ok(()) => st.emit(&format!(
-                "KIBO suggest accept word=\"{}\" chars={chars} inserted=true",
-                escape(&completed)
-            )),
+            Ok(()) => {
+                if st.config.keyboard.learning {
+                    let count = kibo_core::usage::record_accepted(&completed);
+                    st.emit(&format!("KIBO usage recorded count={count}"));
+                }
+                st.emit(&format!(
+                    "KIBO suggest accept word=\"{}\" chars={chars} inserted=true",
+                    escape(&completed)
+                ));
+            }
             Err(err) => {
                 st.emit(&format!(
                     "KIBO suggest accept word=\"{}\" inserted=false error=\"{}\"",

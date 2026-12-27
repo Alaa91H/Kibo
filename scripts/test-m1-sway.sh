@@ -485,14 +485,21 @@ for LAB in h e l l; do click_label "$LAB"; sleep 0.12; done
 click_button sugg0
 if wait_field "${TXT3}hello"; then pass "A accepting suggestion 0 completed 'hell' -> 'hello' in the app"; else fail "A suggestion accept failed: got \"$(field_get text)\" expected \"${TXT3}hello\""; fi
 wait_log '^KIBO suggest accept word="hello" chars=1 inserted=true' && pass "A suggestion acceptance is logged (word=hello, 1 char inserted)" || fail "A no suggest accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
-# Second slot: prefix 'hel' gives help, hello, helpful (shortest first); slot 1 is 'hello'.
+USAGE="$XDG_DATA_HOME/kibo/usage.txt"
+wait_log '^KIBO usage recorded count=1' && pass "A accepted word usage is logged as a count only" || fail "A no usage recorded log: $(grep '^KIBO usage' "$RT/kibo.log" | tail -2)"
+for _ in $(seq 1 30); do grep -q '^hello 1$' "$USAGE" 2>/dev/null && break; sleep 0.1; done
+if grep -q '^hello 1$' "$USAGE" 2>/dev/null; then pass "A accepting 'hello' recorded one usage count (hello 1)"; else fail "A usage file missing 'hello 1': $(cat "$USAGE" 2>&1)"; fi
+[ "$(stat -c %a "$USAGE" 2>/dev/null)" = "600" ] && pass "A usage file is owner-only (0600)" || fail "A usage file mode: $(stat -c %a "$USAGE" 2>&1)"
+# Learned usage: the accepted word 'hello' now ranks first for 'hel' (ahead of shorter 'help').
 click_label "."
 sleep 0.15
 TXT4=$(field_get text)
 for LAB in h e l; do click_label "$LAB"; sleep 0.12; done
-click_button sugg1
-if wait_field "${TXT4}hello"; then pass "A accepting suggestion slot 1 completed 'hel' -> 'hello'"; else fail "A slot-1 suggestion failed: got \"$(field_get text)\" expected \"${TXT4}hello\""; fi
-wait_log '^KIBO suggest accept word="hello" chars=2 inserted=true' && pass "A slot-1 accept is logged (word=hello, 2 chars inserted)" || fail "A no slot-1 suggest accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
+click_button sugg0
+if wait_field "${TXT4}hello"; then pass "A learned 'hello' ranks first for 'hel' and slot 0 completed it"; else fail "A learned ranking failed: got \"$(field_get text)\" expected \"${TXT4}hello\""; fi
+wait_log '^KIBO suggest accept word="hello" chars=2 inserted=true' && pass "A second accept is logged (word=hello, 2 chars inserted)" || fail "A no second accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
+for _ in $(seq 1 30); do grep -q '^hello 2$' "$USAGE" 2>/dev/null && break; sleep 0.1; done
+if grep -q '^hello 2$' "$USAGE" 2>/dev/null; then pass "A second accept raised the usage count (hello 2)"; else fail "A usage count not raised: $(cat "$USAGE" 2>&1)"; fi
 # Backspace refreshes the tracked word: 'hello' -> 'hell' -> slot 0 'hello'.
 click_label "⌫"
 sleep 0.2
@@ -522,8 +529,8 @@ N=$(wait_keys "$N") || fail "A no geometry block after Shift (suggestion case te
 click_label "H"
 N=$(wait_keys "$N") || fail "A no geometry block after shifted H"
 for LAB in e l; do click_label "$LAB"; sleep 0.12; done
-click_button sugg1
-if wait_field "${TXT5}Hello"; then pass "A capitalized prefix 'Hel' + slot 1 (hello) completed to 'Hello'"; else fail "A capitalized suggestion failed: got \"$(field_get text)\" expected \"${TXT5}Hello\""; fi
+click_button sugg0
+if wait_field "${TXT5}Hello"; then pass "A capitalized prefix 'Hel' + slot 0 (learned hello) completed to 'Hello'"; else fail "A capitalized suggestion failed: got \"$(field_get text)\" expected \"${TXT5}Hello\""; fi
 wait_log '^KIBO suggest accept word="Hello" chars=2 inserted=true' && pass "A capitalized accept logged (word=Hello, 2 chars inserted)" || fail "A no capitalized accept log"
 # Personal dictionary word added by the CLI before startup: 'kib' -> 'kiboword'.
 click_label "."
@@ -1071,6 +1078,11 @@ assert lp["enabled"] is False and lp["delay_ms"]==300, lp
 assert tr["provider"]=="libretranslate" and tr["network_consent"] is True, tr
 PY
 then pass "D appearance and feature settings apply at once and save without losing the translation config"; else fail "D saved config unexpected: $(cat "$RT/config/kibo/config.json")"; fi
+"$KIBO" set learning off >/dev/null 2>&1
+wait_log '^KIBO settings changed key="learning" value="off"' || fail "D learning setting not logged"
+LEARN_SAVED=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["keyboard"]["learning"])' "$RT/config/kibo/config.json" 2>/dev/null)
+[ "$LEARN_SAVED" = "False" ] && pass "D learning=false is saved in config.json" || fail "D learning setting not saved: $LEARN_SAVED"
+"$KIBO" set learning on >/dev/null 2>&1
 "$KIBO" set font_size 99 >/dev/null 2>&1
 if wait_log '^KIBO settings error key="font_size"'; then pass "D an invalid setting value is rejected with an error"; else fail "D invalid value had no error"; fi
 FS_SAVED=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["keyboard"]["font_size"])' "$RT/config/kibo/config.json")
