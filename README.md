@@ -43,7 +43,7 @@ Current release: **0.2.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 - **Text-editing panel** — the `✏` toolbar button opens a page with word jumps (`Ctrl+Left/Right`), arrows, Home/End, Select (arrows send Shift+arrows), All, Copy, Cut, Paste, Undo, Redo, Backspace, Delete, Up, Down and a Terminal mode that uses `Ctrl+Shift+C/X/V`. Paste converts forbidden digits before `Ctrl+V`, restores the previous clipboard text, and logs `KIBO edit paste mods=... digits_converted=0|1 chars=N`.
 - **Translation (online only)** — MyMemory (default) or a LibreTranslate server URL you configure. Network use requires explicit consent. No local translation engine and no model downloads.
 - **Translation panel** — toolbar button opens an in-window panel with editable text, target-language and source-language pickers, direction swap, Translate and Close buttons. The result is typed into the focused application.
-- **Word suggestions** — a fixed three-slot bar above the keys shows up to three completions for the word typed on Kibo, from built-in English (305 words) and Arabic (280 words) lists plus your personal dictionary. Shortest completions come first, and Arabic matching ignores hamza spelling, so `th` offers `the` and `ان` offers `أنا`. Accepting a suggestion types only the missing letters, or replaces the typed prefix when the Arabic spelling differs.
+- **Word suggestions** — a fixed three-slot bar above the keys shows up to three completions for the word typed on Kibo, from built-in English (305 words) and Arabic (280 words) lists plus your personal dictionary. Personal words that are not built in come first, then built-in words shortest first, and Arabic matching ignores hamza spelling and folds `ى`/`ي` and `ة`/`ه`, so `th` offers `the`, `ان` offers `أنا` and `علي` offers `على`. Accepting a suggestion types only the missing letters, or replaces the typed word when the Arabic spelling differs.
 - **Personal dictionary** — `kibo dictionary` adds, removes, imports, exports and resets your own words in a local file that feeds the suggestion bar.
 - **CLI** — `kibo doctor [--json]` reports platform capabilities as `supported`, `partial` or `unsupported` with a reason for each feature.
 - **Bilingual UI** — Arabic and English interface strings.
@@ -123,11 +123,11 @@ A fourth row on the letters page only: `⇥` (Tab), `←` (Left), `→` (Right),
 
 A three-slot bar above the keys is always present inside the window (empty slots are insensitive) so the window height never changes. Suggestions come from a small built-in local word list (305 English, 280 Arabic words), with no network access, no keystroke log and no reading of the target application.
 
-- Prefix length is at least 2 characters; up to 3 suggestions are shown, shortest first, then alphabetically.
-- Latin text is matched case-insensitively; Arabic matching folds hamza forms (`أ إ آ ٱ` → `ا`, `ؤ` → `و`, `ئ` → `ي`) and ignores harakat and tatweel while keeping the original spelling for display and insertion.
-- Examples: `hel` → `help`, `hello`, `helpful`; `th` → `the`; `مرح` → `مرحبا`; `ان` → `أنا`.
-- Accepting a suggestion types only the missing letters through the normal injection path (no clipboard and no Enter). The suffix follows the typed case: `Hel` + `hello` → `Hello`, `HEL` + `hello` → `HELLO`, mixed case `hEL` gives `hELlo`. When the typed prefix differs from the suggestion only in Arabic hamza spelling, accepting erases the typed prefix and types the suggestion (`ان` + `أنا` → `أنا`).
-- The tracked word comes from Kibo key presses only; it ends on space, punctuation, emoji, control keys, page changes, layout changes and opening or closing the translation panel. Backspace over an Arabic diacritic removes only the mark.
+- Prefix length is at least 2 characters; up to 3 suggestions are shown. Personal words that are not built in come first, then built-in words, each group shortest first, then alphabetically (frequency ranking is not built yet).
+- Latin text is matched case-insensitively; Arabic matching folds hamza forms (`أ إ آ ٱ` → `ا`, `ؤ` → `و`, `ئ` → `ي`), folds alef maqsura into yeh (`ى` → `ي`) and teh marbuta into heh (`ة` → `ه`), and ignores harakat and tatweel while keeping the original spelling for display and insertion.
+- Examples: `hel` → `help`, `hello`, `helpful`; `th` → `the`; `مرح` → `مرحبا`; `ان` → `أنا`; `علي` → `على`; `مدرسه` → `مدرسة`.
+- Accepting a suggestion types only the missing letters through the normal injection path (no clipboard and no Enter). The suffix follows the typed case: `Hel` + `hello` → `Hello`, `HEL` + `hello` → `HELLO`, mixed case `hEL` gives `hELlo`. When the typed letters differ from the suggestion only in Arabic spelling (hamza forms, `ى`/`ي` or `ة`/`ه`), accepting erases the typed word and types the suggestion (`ان` + `أنا` → `أنا`, `علي` + `على` → `على`).
+- The tracked word comes from Kibo key presses only; it ends on space, punctuation, emoji, control keys, page changes, layout changes, opening or closing the translation panel, and after 5 seconds without typing. Backspace over an Arabic diacritic removes only the mark.
 - Set `keyboard.suggestions` to `false` in the configuration to disable the bar.
 
 ### Personal dictionary
@@ -145,7 +145,7 @@ kibo dictionary path
 ```
 
 - Words may use ASCII Latin or Arabic letters only and must be 2–40 characters, which keeps every stored word reachable by the suggestion prefix rules. Latin words are stored lowercase; Arabic diacritics and tatweel are removed; imports validate every line before changing anything.
-- Personal words are merged with the built-in lists under the same matching, ordering and duplicate rules (prefix of at least 2 characters, up to 3 suggestions, shortest first, then alphabetically, with the same Arabic hamza folding).
+- Personal words are merged with the built-in lists under the same matching and duplicate rules (prefix of at least 2 characters, up to 3 suggestions, with the same Arabic folds); personal words that are not built in rank before built-in words, and each group is shortest first, then alphabetically.
 - The file is re-read on each suggestion refresh, so changes made with the CLI apply without restarting the app. Only explicit commands change the dictionary; Kibo never learns from typed text.
 
 Autocorrect, grammar checking and spell checking are not implemented yet.

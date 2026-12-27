@@ -4,6 +4,14 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### Completion plan Phase 5 (partial) — Arabic spelling folds, personal-word rank, stale-word timeout
+
+- Arabic suggestion matching now also folds alef maqsura into yeh (`علي` matches `على`) and teh marbuta into heh (`مدرسه` matches `مدرسة`). A same-length Arabic word with the correct final letter is offered as a correction; accepting it erases the typed word and types the correct spelling. Equal-length hamza variants are not offered as corrections, so `ان` still suggests `أنا` first.
+- Personal dictionary words that are not built in now rank before built-in words; duplicates keep their built-in position. Built-in order is unchanged (shortest, then alphabetical).
+- `WordTracker` records the time of the last change and `expire(now)` clears the word after `WORD_TIMEOUT` (5 s). The app checks once per second, logs `KIBO suggest cleared reason=timeout` and refreshes the bar; each typed key or accepted suggestion restarts the timer.
+- Tests: 3 new kibo-core unit tests (130 total: kibo-core 76, kibo-platform 39, kibo-app 15); Sway PASS=254 FAIL=0 (adds `علي` → `على`, stale-word timeout, inactive slot after timeout and post-timeout focus checks); X11 PASS=209 FAIL=0 re-checked.
+- Still open from Phase 5: Hunspell dictionaries and frequency lists (license review first), frequency/usage ranking, autocorrect off by default with Backspace undo, cancel on active-window change, profanity filter, tashkeel help and non-blocking grammar hints.
+
 ### Completion plan Phase 4 (continued) — focusable clipboard manager window
 
 - New focusable window (`crates/kibo-app/src/clipboard_window.rs`, `kibo clipboard-window [--close]`, `Manage` button on the clipboard page): search entry, list of pinned items first then newest (up to 200 rows, `📌` mark, 40-character label, size in characters), editor for the selected item, `Save edit`, `Add pinned`, `Pin/Unpin`, `Delete`, `Clear unpinned` (two clicks confirm), `Close`.

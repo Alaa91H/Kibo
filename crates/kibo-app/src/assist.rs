@@ -7,7 +7,9 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Instant;
 
+use gtk4::glib::{self, ControlFlow};
 use gtk4::prelude::*;
 use kibo_core::digits::latin_digits;
 use kibo_core::suggest::{completion_suffix, requires_replacement};
@@ -19,12 +21,22 @@ use crate::rows;
 /// Number of slots in the suggestion bar (fixed positions).
 pub(crate) const MAX_SUGGESTIONS: usize = 3;
 
-/// Connect the suggestion buttons to their accept action.
+/// Connect the suggestion buttons to their accept action, and start the
+/// timer that cancels a tracked word after a pause.
 pub(crate) fn wire(state: &Rc<RefCell<KeyboardApp>>) {
     for (index, button) in state.borrow().suggest_buttons.iter().enumerate() {
         let st = Rc::clone(state);
         button.connect_clicked(move |_| accept(&st, index));
     }
+    let st = Rc::clone(state);
+    glib::timeout_add_seconds_local(1, move || {
+        let mut app = st.borrow_mut();
+        if app.tracker.expire(Instant::now()) {
+            app.emit("KIBO suggest cleared reason=timeout");
+            refresh(&mut app);
+        }
+        ControlFlow::Continue
+    });
 }
 
 /// Fixed digits rule (ADR-0015): suggestions are never shown or typed with

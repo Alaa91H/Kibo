@@ -32,7 +32,7 @@ kibo (clap CLI)
 | `pages` | Static numbers/symbols table (3×10) and 32 emoji in 4×8 |
 | `history` | Clipboard history helpers: last 8 entries, newest first, no duplicates, Arabic digits converted to Latin on save; button summary text |
 | `translate` | 16 languages with Arabic and English names, local Arabic/Latin script detection, `clean_input`, `clean_output`, `split_chunks` (byte limit without splitting characters), `TranslationProvider` trait, `TranslateError`, `swap_direction` |
-| `suggest` | Built-in word lists (305 English, 280 Arabic), `suggestions_for(prefix, max)`, `suggestions_with(prefix, max, extra)`, `completion_suffix(typed, suggestion)`, `requires_replacement(typed, suggestion)`, shortest-first ordering with Arabic hamza folding, `WordTracker` (with `replace_with`) |
+| `suggest` | Built-in word lists (305 English, 280 Arabic), `suggestions_for(prefix, max)`, `suggestions_with(prefix, max, extra)`, `completion_suffix(typed, suggestion)`, `requires_replacement(typed, suggestion)`, personal words first then shortest-first ordering, Arabic folding (hamza forms, `ى`/`ي`, `ة`/`ه`) with same-length corrections, `WordTracker` (with `replace_with` and the 5 s `expire` timeout) |
 | `dictionary` | Personal dictionary (WA-08): `normalize_word` (digit conversion before validation), `dictionary_path` (`$XDG_DATA_HOME/kibo/dictionary.txt`), `Dictionary` load/save (atomic, 0600)/add/remove/import/clear, `load_words` |
 
 ### kibo-platform (Linux integration)

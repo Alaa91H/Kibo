@@ -5,6 +5,8 @@
 //! the user is typing with Kibo. It is not a spell checker and not a grammar
 //! checker.
 
+use std::time::{Duration, Instant};
+
 use crate::translate::{is_arabic_letter, is_latin_letter};
 
 /// English completion words (lowercase ASCII; sorted, unique).
@@ -95,6 +97,8 @@ pub const AR_WORDS: &[&str] = &[
 pub const MAX_WORD_CHARS: usize = 40;
 /// Shortest prefix that can produce suggestions.
 pub const MIN_PREFIX_CHARS: usize = 2;
+/// A tracked word is cancelled when no key changes it for this long.
+pub const WORD_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Arabic diacritics (harakat), Quranic marks and tatweel are part of the
 /// word visually but are not letters for matching: they are ignored.
@@ -109,28 +113,53 @@ fn is_word_char(ch: char) -> bool {
     is_arabic_letter(ch) || is_latin_letter(ch) || ch.is_ascii_digit() || ch == '\'' || ch == '-'
 }
 
-/// Normalize Arabic letters for matching: drop harakat and tatweel and fold
-/// hamza forms so `ان` matches `أنا`, `إلى` matches `الى`, and so on. The
-/// original spelling is still used for display and insertion.
+/// Normalize Arabic letters for matching: drop harakat and tatweel, fold
+/// hamza forms so `ان` matches `أنا`, `إلى` matches `الى`, fold alef maqsura
+/// into yeh (`علي` matches `على`) and teh marbuta into heh (`مدرسه` matches
+/// `مدرسة`). The original spelling is still used for display and insertion.
 fn normalize_arabic(text: &str) -> String {
     text.chars()
         .filter(|ch| !is_arabic_mark(*ch))
         .map(|ch| match ch {
             'أ' | 'إ' | 'آ' | 'ٱ' => 'ا',
             'ؤ' => 'و',
-            'ئ' => 'ي',
+            'ئ' | 'ى' => 'ي',
+            'ة' => 'ه',
             _ => ch,
         })
         .collect()
 }
 
-/// Completions for `prefix`, best first: shortest completion first, then
-/// alphabetical.
+fn short_then_alpha(a: &String, b: &String) -> std::cmp::Ordering {
+    a.chars()
+        .count()
+        .cmp(&b.chars().count())
+        .then_with(|| a.cmp(b))
+}
+
+/// True when `word` and `typed` have the same letters except that `word`
+/// spells a final alef maqsura or teh marbuta correctly (`على` vs `علي`).
+fn fixes_final_letter(word: &str, typed: &str) -> bool {
+    let word_chars: Vec<char> = word.chars().filter(|ch| !is_arabic_mark(*ch)).collect();
+    let typed_chars: Vec<char> = typed.chars().filter(|ch| !is_arabic_mark(*ch)).collect();
+    word_chars.len() == typed_chars.len()
+        && word_chars
+            .iter()
+            .zip(&typed_chars)
+            .any(|(a, b)| matches!((*a, *b), ('ى', 'ي') | ('ة', 'ه')))
+}
+
+/// Completions for `prefix`, best first: personal dictionary words that are
+/// not built in come first, then the built-in words; each group is ordered
+/// shortest completion first, then alphabetical.
 ///
 /// Latin prefixes are matched case-insensitively and suggestions are returned
-/// in lowercase; Arabic prefixes are matched while ignoring harakat, tatweel
-/// and hamza forms. Words made of other scripts, a prefix shorter than
-/// [`MIN_PREFIX_CHARS`], or a prefix equal to a word yield no suggestions.
+/// in lowercase; Arabic prefixes are matched while ignoring harakat, tatweel,
+/// hamza forms, alef maqsura and teh marbuta. A full-length Arabic word with
+/// another spelling that folds to the typed letters is offered as a correction
+/// (`علي` → `على`, `مدرسه` → `مدرسة`). Words made of other scripts, a prefix
+/// shorter than [`MIN_PREFIX_CHARS`], or a prefix equal to a word with the
+/// same spelling yield no suggestions.
 pub fn suggestions_for(prefix: &str, max: usize) -> Vec<String> {
     suggestions_with(prefix, max, &[])
 }
@@ -162,33 +191,46 @@ pub fn suggestions_with(prefix: &str, max: usize, extra: &[String]) -> Vec<Strin
             word.starts_with(&wanted)
         }
     };
-    let mut out: Vec<String> = words
+    let eligible = |word: &str| {
+        let len = word.chars().count();
+        if len > count {
+            return matches(word);
+        }
+        // Same length: only an Arabic word with a different spelling that
+        // folds to the typed letters is a useful replacement suggestion.
+        arabic
+            && len == count
+            && len >= 3
+            && normalize_arabic(word) == wanted
+            && fixes_final_letter(word, prefix)
+    };
+    let mut builtin: Vec<String> = words
         .iter()
-        .filter(|word| matches(word) && word.chars().count() > count)
+        .filter(|word| eligible(word))
         .map(|word| (*word).to_string())
         .collect();
-    for word in extra {
-        if word.chars().count() > count && matches(word) {
-            out.push(word.clone());
-        }
-    }
-    out.sort_by(|a, b| {
-        a.chars()
-            .count()
-            .cmp(&b.chars().count())
-            .then_with(|| a.cmp(b))
-    });
-    out.dedup();
+    builtin.sort_by(short_then_alpha);
+    // Personal words that are not built in come before built-in words.
+    let mut personal: Vec<String> = extra
+        .iter()
+        .filter(|word| eligible(word) && !builtin.contains(word))
+        .cloned()
+        .collect();
+    personal.sort_by(short_then_alpha);
+    personal.dedup();
+    let mut out = personal;
+    out.extend(builtin);
     out.truncate(max);
     out
 }
 
-/// True when `typed` matches `suggestion` only after normalizing Arabic hamza
-/// forms, so accepting must erase the typed prefix and type the whole word
-/// (`ان` + `أنا` → `أنا`). Plain case differences stay append-only.
+/// True when `typed` matches `suggestion` only after normalizing Arabic
+/// letters (hamza forms, alef maqsura, teh marbuta), so accepting must erase
+/// the typed prefix and type the whole word (`ان` + `أنا` → `أنا`, `علي` +
+/// `على` → `على`). Plain case differences stay append-only.
 pub fn requires_replacement(typed: &str, suggestion: &str) -> bool {
     let typed_len = typed.chars().count();
-    if typed_len == 0 || suggestion.chars().count() <= typed_len {
+    if typed_len == 0 || suggestion.chars().count() < typed_len {
         return false;
     }
     if !typed.chars().any(is_arabic_letter) {
@@ -233,6 +275,8 @@ pub struct WordTracker {
     word: String,
     /// What was actually typed for the current word, including diacritics.
     raw: String,
+    /// When the word last changed; used to cancel stale words after a pause.
+    last_input: Option<Instant>,
 }
 
 impl WordTracker {
@@ -271,6 +315,32 @@ impl WordTracker {
             self.raw.push(ch);
             self.word.push(ch);
         }
+        self.touch();
+    }
+
+    fn touch(&mut self) {
+        self.last_input = if self.word.is_empty() {
+            None
+        } else {
+            Some(Instant::now())
+        };
+    }
+
+    /// Cancel the tracked word when it has not changed for [`WORD_TIMEOUT`].
+    /// Returns true when a word was dropped.
+    pub fn expire(&mut self, now: Instant) -> bool {
+        if self.word.is_empty() {
+            return false;
+        }
+        let Some(last) = self.last_input else {
+            return false;
+        };
+        if now.saturating_duration_since(last) >= WORD_TIMEOUT {
+            self.on_break();
+            true
+        } else {
+            false
+        }
     }
 
     /// Remove the last character (a full Unicode scalar) after Backspace.
@@ -283,12 +353,14 @@ impl WordTracker {
             }
             None => {}
         }
+        self.touch();
     }
 
     /// End the current word (Enter, Tab, arrows, Delete, page switch...).
     pub fn on_break(&mut self) {
         self.word.clear();
         self.raw.clear();
+        self.last_input = None;
     }
 
     /// Accept the completion `suggestion` for the current word.
@@ -304,6 +376,7 @@ impl WordTracker {
         let rest = completion_suffix(&self.word, suggestion);
         self.word.push_str(&rest);
         self.raw.push_str(&rest);
+        self.touch();
         rest
     }
 
@@ -312,6 +385,7 @@ impl WordTracker {
     pub fn replace_with(&mut self, suggestion: &str) {
         self.word = suggestion.to_string();
         self.raw = suggestion.to_string();
+        self.touch();
     }
 
     /// Up to `max` suggestions for the current word.
@@ -528,5 +602,61 @@ mod tests {
         assert_eq!(tracker.word().chars().count(), MAX_WORD_CHARS);
         tracker.on_text("b");
         assert_eq!(tracker.word(), "b");
+    }
+
+    #[test]
+    fn arabic_matching_folds_alef_maqsura_and_teh_marbuta() {
+        let got = suggestions_for("علي", 3);
+        assert_eq!(got.first().map(String::as_str), Some("على"), "{got:?}");
+        assert!(requires_replacement("علي", "على"));
+        let got = suggestions_for("مدرسه", 3);
+        assert_eq!(got.first().map(String::as_str), Some("مدرسة"), "{got:?}");
+        assert!(requires_replacement("مدرسه", "مدرسة"));
+        // The exact spelling of a word is not offered again.
+        assert!(suggestions_for("على", 3).iter().all(|w| w != "على"));
+        assert!(suggestions_for("مدرسة", 3).iter().all(|w| w != "مدرسة"));
+        // The tracker replacement path erases the typed letters and writes
+        // the correct spelling.
+        let mut tracker = WordTracker::new();
+        tracker.on_text("علي");
+        assert!(requires_replacement(tracker.word(), "على"));
+        tracker.replace_with("على");
+        assert_eq!(tracker.word(), "على");
+        assert_eq!(tracker.raw_len(), 3);
+        tracker.on_break();
+    }
+
+    #[test]
+    fn personal_words_rank_before_builtin_words() {
+        let extra = vec!["helicopter".to_string(), "help".to_string()];
+        assert_eq!(
+            suggestions_with("hel", 3, &extra),
+            vec!["helicopter", "help", "hello"]
+        );
+        // A duplicate personal word stays once in its built-in position.
+        assert_eq!(
+            suggestions_with("hel", 3, &["hello".to_string()]),
+            vec!["help", "hello", "helpful"]
+        );
+    }
+
+    #[test]
+    fn tracker_expires_stale_word_after_timeout() {
+        let mut tracker = WordTracker::new();
+        tracker.on_text("hel");
+        let now = Instant::now();
+        assert!(!tracker.expire(now + Duration::from_secs(1)));
+        assert_eq!(tracker.word(), "hel");
+        assert!(tracker.expire(now + WORD_TIMEOUT + Duration::from_secs(1)));
+        assert_eq!(tracker.word(), "");
+        assert!(!tracker.expire(now + WORD_TIMEOUT + Duration::from_secs(2)));
+        // New input restarts the timeout.
+        tracker.on_text("مر");
+        let start = Instant::now();
+        tracker.on_text("ح");
+        assert!(!tracker.expire(start + Duration::from_secs(1)));
+        assert_eq!(tracker.word(), "مرح");
+        assert!(tracker.expire(Instant::now() + WORD_TIMEOUT + Duration::from_secs(1)));
+        assert_eq!(tracker.word(), "");
     }
 }

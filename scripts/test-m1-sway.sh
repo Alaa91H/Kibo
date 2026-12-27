@@ -779,6 +779,34 @@ click_button sugg0
 EXP_HAMZA=$(python3 -c 'import sys; print(sys.argv[1][:-2] + "\u0623\u0646\u0627", end="")' "$TXT_HAMZA")
 if wait_field "$EXP_HAMZA"; then pass "B hamza-insensitive suggestion: 'ان' -> slot 0 'أنا' replaced the typed prefix"; else fail "B hamza suggestion failed: got \"$(field_get text)\" expected \"$EXP_HAMZA\""; fi
 wait_log '^KIBO suggest accept word="أنا" chars=3 inserted=true' && pass "B 'أنا' accept logged (word=أنا, 3 chars replaced)" || fail "B no أنا accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
+# Alef maqsura folding: typed 'علي' suggests 'على' first, and accepting
+# replaces the typed letters with the correct spelling.
+click_label "."
+sleep 0.15
+for LAB in ع ل ي; do click_label "$LAB"; sleep 0.15; done
+TXT_ALI=$(field_get text)
+click_button sugg0
+EXP_ALI=$(python3 -c 'import sys; print(sys.argv[1][:-3] + "\u0639\u0644\u0649", end="")' "$TXT_ALI")
+if wait_field "$EXP_ALI"; then pass "B alef-maqsura suggestion: 'علي' -> slot 0 'على' replaced the typed letters"; else fail "B alef-maqsura suggestion failed: got \"$(field_get text)\" expected \"$EXP_ALI\""; fi
+wait_log '^KIBO suggest accept word="على" chars=3 inserted=true' && pass "B 'على' accept logged (word=على, 3 chars replaced)" || fail "B no على accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -1)"
+# Pause timeout: after a few seconds without input the tracked word expires
+# and the suggestion slots stop injecting.
+click_label "."
+sleep 0.15
+for LAB in م ر ح; do click_label "$LAB"; sleep 0.12; done
+TXT_TM=$(field_get text)
+TM0=$(grep -c '^KIBO suggest cleared reason=timeout' "$RT/kibo.log" || true)
+TM_OK=0
+for _ in $(seq 1 90); do
+  TM1=$(grep -c '^KIBO suggest cleared reason=timeout' "$RT/kibo.log" || true)
+  [ "${TM1:-0}" -gt "$TM0" ] && { TM_OK=1; break; }
+  sleep 0.1
+done
+if [ "$TM_OK" = "1" ]; then pass "B tracked word is cancelled after the timeout"; else fail "B no suggestion timeout log"; fi
+click_button sugg0
+sleep 0.4
+if [ "$(field_get text)" = "$TXT_TM" ]; then pass "B suggestion slot is inactive after the timeout"; else fail "B timeout suggestion fired: got \"$(field_get text)\" expected \"$TXT_TM\""; fi
+if [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "1" ]; then pass "B focus stayed in the app through the suggestion timeout"; else fail "B focus changed after timeout: active=$(field_get active) cycles=$(field_get focus_cycles)"; fi
 echo "--- B: hide cancels long typing in progress (Wayland vkbd) ---"
 TY_C_LEN=$(field_len)
 TY_C_FULL=$((TY_C_LEN + 5000))
