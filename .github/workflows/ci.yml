@@ -104,7 +104,7 @@ jobs:
           install -m 0644 packaging/io.github.alaa91h.Kibo.desktop "dist/${name}/share/applications/"
           install -m 0644 packaging/io.github.alaa91h.Kibo.svg "dist/${name}/share/icons/hicolor/scalable/apps/"
           install -m 0644 data/en_words.txt data/ar_words.txt data/emoji.json data/kaomoji.json "dist/${name}/share/kibo/data/"
-          install -m 0644 data/dictionaries/en.freq data/dictionaries/en.ngram "dist/${name}/share/kibo/data/dictionaries/"
+          install -m 0644 data/dictionaries/en.freq data/dictionaries/en.ngram data/dictionaries/ar.freq data/dictionaries/ar.ngram "dist/${name}/share/kibo/data/dictionaries/"
           tar -C dist -czf "dist/${name}.tar.gz" "${name}"
           (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
           ls -l dist

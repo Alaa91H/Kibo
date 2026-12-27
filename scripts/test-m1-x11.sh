@@ -174,10 +174,13 @@ wait_field() { # expected -> 0 when the field text equals expected
 }
 OW=""; OH=""
 refresh_origin() { # re-read the window top-left; Openbox can move the window when it grows
-  # When the window size or position changed, wait until two reads 70 ms
-  # apart agree so a click never lands while the window manager is still
-  # moving it. Clicks that find the same geometry stay fast (double-click tests).
-  local info ax ay aw ah px py i
+  # Wait until the X window has the size Kibo logged and its position and size
+  # are the same in two reads 100 ms apart. This keeps clicks off a window that
+  # is still being resized or moved; unchanged geometry stays fast.
+  local meta expw exph info ax ay aw ah px py pw ph stable i
+  meta=$(geom meta 2>/dev/null || true)
+  expw=$(echo "$meta" | cut -d'|' -f4)
+  exph=$(echo "$meta" | cut -d'|' -f5)
   info=$(xwininfo -id "$OV_XID" 2>/dev/null)
   ax=$(echo "$info" | awk '/Absolute upper-left X:/ {print $4; exit}')
   ay=$(echo "$info" | awk '/Absolute upper-left Y:/ {print $4; exit}')
@@ -185,12 +188,13 @@ refresh_origin() { # re-read the window top-left; Openbox can move the window wh
   ah=$(echo "$info" | awk '/^  Height:/ {print $2; exit}')
   [ -z "$ax" ] && ax=$OX
   [ -z "$ay" ] && ay=$OY
-  if [ "$ax" = "$OX" ] && [ "$ay" = "$OY" ] && [ "$aw" = "$OW" ] && [ "$ah" = "$OH" ]; then
+  if [ "$ax" = "$OX" ] && [ "$ay" = "$OY" ] && [ "$aw" = "$OW" ] && [ "$ah" = "$OH" ] \
+    && { [ -z "$expw" ] || { [ "$aw" = "$expw" ] && [ "$ah" = "$exph" ]; }; }; then
     return 0
   fi
-  px=""; py=""
-  for i in 1 2 3 4 5 6 7 8; do
-    sleep 0.07
+  px=""; py=""; pw=""; ph=""; stable=0
+  for i in $(seq 1 40); do
+    sleep 0.1
     info=$(xwininfo -id "$OV_XID" 2>/dev/null)
     ax=$(echo "$info" | awk '/Absolute upper-left X:/ {print $4; exit}')
     ay=$(echo "$info" | awk '/Absolute upper-left Y:/ {print $4; exit}')
@@ -198,13 +202,19 @@ refresh_origin() { # re-read the window top-left; Openbox can move the window wh
     ah=$(echo "$info" | awk '/^  Height:/ {print $2; exit}')
     [ -z "$ax" ] && ax=$OX
     [ -z "$ay" ] && ay=$OY
-    if [ "$ax" = "$px" ] && [ "$ay" = "$py" ] && [ "$aw" = "$OW" ] && [ "$ah" = "$OH" ]; then
-      OX=$ax; OY=$ay
-      return 0
+    if [ "$ax" = "$px" ] && [ "$ay" = "$py" ] && [ "$aw" = "$pw" ] && [ "$ah" = "$ph" ] \
+      && { [ -z "$expw" ] || { [ "$aw" = "$expw" ] && [ "$ah" = "$exph" ]; }; }; then
+      stable=$((stable + 1))
+      if [ "$stable" -ge 8 ]; then
+        OX=$ax; OY=$ay; OW=$aw; OH=$ah
+        return 0
+      fi
+    else
+      stable=0
     fi
-    px=$ax; py=$ay; OW=$aw; OH=$ah
+    px=$ax; py=$ay; pw=$aw; ph=$ah
   done
-  OX=$px; OY=$py
+  OX=$px; OY=$py; OW=$pw; OH=$ph
   return 0
 }
 click_key() { # row col
@@ -664,7 +674,17 @@ printf '%s' "$LONG" | xclip -selection clipboard -loops 5 2>>"$RT/xclip.err" || 
 LG=0
 for _ in $(seq 1 80); do grep -q '^KIBO clipboard text chars=300 entries=5' "$RT/kibo.log" && { LG=1; break; }; sleep 0.1; done
 [ "$LG" = "1" ] && pass "long clipboard entry stored (chars=300 entries=5)" || fail "long clipboard entry not reported: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
-N=$(wait_keys "$N") || fail "no geometry block after long clipboard entry"
+LONG_GEOM=0
+for _ in $(seq 1 100); do
+  if [ "$(geom page 2>/dev/null)" = "clipboard" ] \
+    && [ "$(geom find "⌫" 2>/dev/null | cut -d'|' -f1)" = "6" ] \
+    && geom key 0 0 >/dev/null 2>&1; then
+    LONG_GEOM=1; break
+  fi
+  sleep 0.1
+done
+[ "$LONG_GEOM" = "1" ] || fail "no geometry block after long clipboard entry: $(geom meta 2>/dev/null)"
+N=$(count_log '^KIBO keys_end')
 EXP_LONG=$(python3 -c 'import sys; print(sys.argv[1] + sys.argv[2], end="")' "$EXP_P" "$LONG")
 LONG_T0=$(date +%s%N)
 click_key 0 0

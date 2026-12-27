@@ -4,6 +4,14 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### KBoard port K2 follow-up (Arabic frequency list and n-grams)
+
+- Built `data/dictionaries/ar.freq` (top 40k folded Arabic entries from FrequencyWords / OpenSubtitles 2018, CC-BY-SA-4.0, most frequent corpus spelling) and `data/dictionaries/ar.ngram` (Tatoeba Arabic snapshot, CC-BY 2.0 FR, 68,978 sentences, stock character names and clitic forms excluded, 28,397 contexts: 12,523 single-word and 15,874 two-word, up to 8 continuations) with the shipped `scripts/build-ar-data.py`; both files now use the standard `#kboard-freq 1 ar` / `#kboard-ngram 1 ar` headers. Sources, snapshot SHA-256 checksums, licenses, install script and CI tarball updated.
+- `kibo_core::freq`: Arabic frequency loader (`arabic_frequency`, `is_known_arabic`, `preferred_arabic`, `top_arabic`, `is_arabic_word`), Arabic n-gram loader and `next_arabic_words` (trigram, bigram, `<s>`, folded context keys), `warm()` loads all four data files; parser generalized for English/Arabic folding, runtime overrides pick the highest-count spelling and merge duplicate contexts, `is_arabic_word` rejects mark-only text; new unit tests.
+- `kibo_core::typing::nearby_correction`: Arabic candidates now ranked by `ar.freq` with corpus spelling and folded word-list fallback, with the profanity filter on both paths; `assist::refresh` uses `next_arabic_words` when the previous word is Arabic. Typing tests moved to `typing_tests.rs` (keeps `typing.rs` below 500 lines).
+- Tests: 200 unit tests (kibo-core 141, kibo-platform 39, kibo-app 20); Sway PASS=414 FAIL=0 (new Phase J: Arabic next-word prediction `شكرا` → `على`, acceptance log, Arabic nearby correction `السلما.` → `السلام.`, correction log, Backspace undo); X11 PASS=209 FAIL=0. First check run failed Clippy on a redundant closure in `freq.rs`; fixed. The X11 helper now waits for the X window to reach the logged size and a stable position, and the long-clipboard check waits for the five-entry clipboard layout instead of a fixed pixel size.
+- Not done: Hunspell, frequency-ranked prefix completions, cancel on active-window change, tashkeel help, grammar hints, coverage/latency measurements; K3/K4/K5/K6/K8/K9 open gaps unchanged.
+
 ### KBoard port K7 follow-up (settings pages, search, live preview, modified marker)
 
 - Core `kibo_core::settings_view` (noticed in `THIRD_PARTY_NOTICES.md`): `SettingsPage` with stable names, `page_for_key`, `modified_keys`/`is_modified` against `Config::default()`, `matches_query` (all whitespace terms, case-insensitive); three unit tests.

@@ -2066,6 +2066,36 @@ CLOSED=$(count_log '^KIBO settings closed')
 "$KIBO" settings --close > /dev/null 2>&1 || fail "I settings close failed"
 wait_count '^KIBO settings closed' "$CLOSED" && pass "I settings window closes" || fail "I settings close log missing"
 
+echo "--- J: Arabic frequency list and n-gram next-word prediction (K2) ---"
+"$KIBO" quit > /dev/null 2>&1
+for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
+KIBO_PID=""
+python3 - "$RT/config/kibo/config.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p, encoding="utf-8"))
+d.setdefault("keyboard", {})["layout_override"] = "ara"
+d.setdefault("typing", {})["next_word"] = True
+d.setdefault("typing", {})["autocorrect"] = True
+json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY
+start_kibo
+take_bbox "$RT/shot_phase_j.png" "J initial"
+start_field
+for LAB in ش ك ر ا; do click_label "$LAB"; sleep 0.12; done
+click_label "Space"; sleep 0.45
+click_button sugg0; sleep 0.45
+if wait_field "شكرا على"; then pass "J Arabic next-word prediction suggested the corpus continuation 'على' after 'شكرا' and typed it"; else fail "J Arabic next-word prediction failed: got \"$(field_get text)\""; fi
+wait_log '^KIBO suggest accept word="على" chars=3 inserted=true' && pass "J Arabic next-word acceptance is logged" || fail "J no Arabic suggestion accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
+click_label "."; sleep 0.3
+start_field
+for LAB in ا ل س ل م ا; do click_label "$LAB"; sleep 0.12; done
+click_label "."; sleep 0.5
+if wait_field "السلام."; then pass "J Arabic nearby-key autocorrect turns 'السلما.' into 'السلام.' using the frequency list"; else fail "J Arabic nearby autocorrect failed: got \"$(field_get text)\""; fi
+wait_log '^KIBO autocorrect from="السلما" to="السلام" undo=false inserted=true' && pass "J Arabic nearby-key correction is logged" || fail "J no Arabic autocorrect log: $(grep '^KIBO autocorrect' "$RT/kibo.log" | tail -2)"
+click_label "⌫"; sleep 0.35
+if wait_field "السلما"; then pass "J immediate Backspace undoes the Arabic nearby-key autocorrect"; else fail "J Arabic nearby undo failed: got \"$(field_get text)\""; fi
+
 "$KIBO" quit > /dev/null 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "E quit closed the Phase E instance"; KIBO_PID=""; else fail "E instance still running"; fi

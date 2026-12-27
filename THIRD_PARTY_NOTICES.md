@@ -22,7 +22,7 @@ Kibo and KBoard contributors, the KBoard source paths and the commit
 
 | Kibo file | KBoard source | Notes |
 |---|---|---|
-| `crates/kibo-core/src/freq.rs` | `data/dictionaries/` format, `src/predict/` behavior | English frequency and n-gram data ported; engine written in Rust |
+| `crates/kibo-core/src/freq.rs` | `data/dictionaries/` format, `src/predict/` behavior | English frequency and n-gram data ported; Arabic frequency and n-gram data built from the same open sources; engine written in Rust |
 | `crates/kibo-core/src/typing.rs` | shortcut, nearby-key, double-space and sentence-capitalization behavior | Rust implementation, no KBoard code copied |
 | `crates/kibo-core/src/emoji.rs` | `data/emoji/emoji.json`, `data/emoji/kaomoji.json`, `src/emoji/` behavior | Data ported; search/prefs written in Rust |
 | `crates/kibo-app/src/emoji_ui.rs` | `src/emoji/` and emoji picker UI behavior | Rust UI state only, no KBoard code copied |
@@ -38,6 +38,8 @@ Kibo and KBoard contributors, the KBoard source paths and the commit
 | `data/kaomoji.json` | Kaomoji categories and items (200 after Kibo additions) | KBoard `data/emoji/kaomoji.json` (commit `5988781c`, GPL-3.0-only), plus 26 additional kaomoji written for Kibo (174 -> 200) (GPL-3.0-only). |
 | `data/dictionaries/en.freq` | English word frequency list (~94k words) | KBoard `data/dictionaries/en.freq`. Derived from FrequencyWords / OpenSubtitles 2018 by Hermit Dave, CC-BY-SA-4.0. Adapted database, redistributed under CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/). |
 | `data/dictionaries/en.ngram` | English bigram and trigram counts | KBoard `data/dictionaries/en.ngram`. Counts from Tatoeba (https://tatoeba.org), CC-BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/). See `data/dictionaries/SOURCES.md`. |
+| `data/dictionaries/ar.freq` | Arabic word frequency list (top 40k folded entries) | Built for Kibo from FrequencyWords / OpenSubtitles 2018 (`content/2018/ar/ar_full.txt`, Hermit Dave). Adapted database, redistributed under CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/). See `data/dictionaries/SOURCES.md`. |
+| `data/dictionaries/ar.ngram` | Arabic bigram and trigram counts | Built for Kibo with `scripts/build-ar-data.py` from Tatoeba Arabic sentences (`ara_sentences.tsv.bz2`, https://tatoeba.org), Tatoeba contributors, CC-BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/); stock character names are excluded. Snapshot and checksum in `data/dictionaries/SOURCES.md`. |
 
 Source notes copied from the reference: `data/dictionaries/SOURCES.md` and
 `data/EMOJI_SOURCES.md`.

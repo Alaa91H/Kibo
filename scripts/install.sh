@@ -33,7 +33,7 @@ install -Dm644 "$ROOT/packaging/io.github.alaa91h.Kibo.svg" \
 for DATA_FILE in en_words.txt ar_words.txt emoji.json kaomoji.json; do
   install -Dm644 "$ROOT/data/$DATA_FILE" "$PREFIX/share/kibo/data/$DATA_FILE"
 done
-for DICT_FILE in en.freq en.ngram; do
+for DICT_FILE in en.freq en.ngram ar.freq ar.ngram; do
   install -Dm644 "$ROOT/data/dictionaries/$DICT_FILE" "$PREFIX/share/kibo/data/dictionaries/$DICT_FILE"
 done
 if command -v update-desktop-database >/dev/null 2>&1; then

@@ -117,17 +117,31 @@ pub(crate) fn refresh(st: &mut KeyboardApp) {
             kibo_core::usage::Usage::default()
         };
         let ascii_word = |w: &str| !w.is_empty() && w.chars().all(|ch| ch.is_ascii_alphabetic());
+        let arabic_word = |w: &str| kibo_core::freq::is_arabic_word(w);
+        let plain_word = |w: &str| ascii_word(w) || arabic_word(w);
         let mut list = if st.tracker.word().is_empty()
             && !st.tracker.stale()
             && st.config.typing.next_word
-            && ascii_word(&st.last_word)
+            && plain_word(&st.last_word)
         {
+            let arabic = arabic_word(&st.last_word);
+            let same_script = |w: &str| {
+                if arabic {
+                    arabic_word(w)
+                } else {
+                    ascii_word(w)
+                }
+            };
             let mut previous: Vec<&str> = Vec::new();
-            if ascii_word(&st.prev_word) {
+            if same_script(&st.prev_word) {
                 previous.push(st.prev_word.as_str());
             }
             previous.push(st.last_word.as_str());
-            kibo_core::freq::next_english_words(&previous, MAX_SUGGESTIONS)
+            if arabic {
+                kibo_core::freq::next_arabic_words(&previous, MAX_SUGGESTIONS)
+            } else {
+                kibo_core::freq::next_english_words(&previous, MAX_SUGGESTIONS)
+            }
         } else {
             st.tracker
                 .suggestions_ranked(MAX_SUGGESTIONS, &personal, &usage)
