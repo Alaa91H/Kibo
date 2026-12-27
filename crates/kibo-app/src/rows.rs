@@ -138,7 +138,10 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
             } else {
                 Vec::new()
             };
-            if is_clipboard_page && let KeyKind::Text(text) = &spec.kind {
+            if is_clipboard_page
+                && long_press
+                && let KeyKind::Text(text) = &spec.kind
+            {
                 attach_clip_entry(&button, state, text.clone(), delay_ms);
             } else if !alternates_for_key.is_empty() {
                 attach_alternates(
@@ -418,7 +421,8 @@ fn show_clip_bubble(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
     schedule_geometry(state);
 }
 
-/// Toggle the pin state of a clipboard entry and rebuild the page.
+/// Toggle the pin state of a clipboard entry and rebuild the page. A failed
+/// save reverts the change so the page never shows state that is not on disk.
 fn click_clip_pin_text(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
     let (new_state, chars, entries) = {
         let mut st = state.borrow_mut();
@@ -432,23 +436,38 @@ fn click_clip_pin_text(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
             "KIBO clipboard pin pinned={} chars={chars} entries={entries}",
             u8::from(new_state)
         ));
+    } else {
+        state.borrow_mut().clip_store.toggle_pin_text(text);
     }
     request_rebuild(state);
 }
 
-/// Delete one clipboard entry and rebuild the page.
+/// Delete one clipboard entry and rebuild the page. A failed save puts the
+/// item back at its old position.
 fn click_clip_delete(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
-    let (chars, entries) = {
+    let (chars, entries, index, removed) = {
         let mut st = state.borrow_mut();
-        if st.clip_store.delete_text(text).is_none() {
+        let Some(index) = st
+            .clip_store
+            .items
+            .iter()
+            .position(|item| item.text == text)
+        else {
             return;
-        }
-        (text.chars().count(), st.clip_store.len())
+        };
+        let Some(removed) = st.clip_store.delete(index) else {
+            return;
+        };
+        (text.chars().count(), st.clip_store.len(), index, removed)
     };
     if save_clipboard(state) {
         state.borrow().emit(&format!(
             "KIBO clipboard delete chars={chars} entries={entries}"
         ));
+    } else {
+        let mut st = state.borrow_mut();
+        let at = index.min(st.clip_store.items.len());
+        st.clip_store.items.insert(at, removed);
     }
     request_rebuild(state);
 }
@@ -463,6 +482,9 @@ fn click_clip_pause(state: &Rc<RefCell<KeyboardApp>>) {
         state
             .borrow()
             .emit(&format!("KIBO clipboard paused={}", u8::from(paused)));
+    } else {
+        // Keep the page label and the disk store in agreement.
+        state.borrow_mut().clip_store.paused = !paused;
     }
     request_rebuild(state);
 }
@@ -470,6 +492,9 @@ fn click_clip_pause(state: &Rc<RefCell<KeyboardApp>>) {
 fn click_clip_clear(state: &Rc<RefCell<KeyboardApp>>) {
     let armed = {
         let mut st = state.borrow_mut();
+        if !st.clip_store.items.iter().any(|item| !item.pinned) {
+            return;
+        }
         if !st.clip_clear_armed {
             st.clip_clear_armed = true;
             let msg = st.strings.clip_clear_confirm.to_string();
@@ -483,15 +508,18 @@ fn click_clip_clear(state: &Rc<RefCell<KeyboardApp>>) {
     if armed {
         return;
     }
-    let (removed, entries) = {
+    let (before, removed, entries) = {
         let mut st = state.borrow_mut();
+        let before = st.clip_store.clone();
         let removed = st.clip_store.clear_unpinned();
-        (removed, st.clip_store.len())
+        (before, removed, st.clip_store.len())
     };
     if save_clipboard(state) {
         state.borrow().emit(&format!(
             "KIBO clipboard cleared_unpinned={removed} entries={entries}"
         ));
+    } else {
+        state.borrow_mut().clip_store = before;
     }
     request_rebuild(state);
 }
@@ -879,6 +907,13 @@ fn toggle_shift(state: &Rc<RefCell<KeyboardApp>>) {
 }
 
 fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
+    // Any other key click cancels a pending Clear unpinned confirmation.
+    if !matches!(kind, KeyKind::ClipClear) {
+        let mut st = state.borrow_mut();
+        if st.clip_clear_armed {
+            st.clip_clear_armed = false;
+        }
+    }
     // Shift belongs to the key rows even while the translation panel is open,
     // so shifted characters (uppercase, Arabic hamza forms) work in the panel.
     if matches!(kind, KeyKind::Shift) {

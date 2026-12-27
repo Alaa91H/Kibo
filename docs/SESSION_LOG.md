@@ -7,7 +7,8 @@ Short record of completed development sessions. Dates use the project time zone 
 ### Completion plan Phase 4 (continued) — clipboard page controls
 
 - Clipboard page: Pause/Resume button (toggles `paused`, saved), Clear unpinned button (first click asks for confirmation, second deletes unpinned items), holding an entry opens Pin/Unpin and Delete actions; pinned entries show `📌 ` and move first. All actions save the store and log counts only.
-- New `ClipboardStore` helpers `is_pinned`, `toggle_pin_text`, `delete_text` with one new unit test (123 total: kibo-core 69, kibo-platform 39, kibo-app 15). Sway PASS=245 FAIL=0; X11 PASS=201 FAIL=0 (hold-entry bubble, Pin/Unpin/Delete, Pause/Resume, Clear confirmation).
+- New `ClipboardStore` helpers `is_pinned`, `toggle_pin_text`, `delete_text` with one new unit test (123 total: kibo-core 69, kibo-platform 39, kibo-app 15). Sway PASS=246 FAIL=0; X11 PASS=201 FAIL=0 (hold-entry bubble, Pin/Unpin/Delete, Pause/Resume, Clear confirmation).
+- Follow-up after review: a key click, page switch or new copy cancels a pending Clear unpinned confirmation (Sway adds a check); a failed store save reverts Pause/Resume, Pin/Unpin, Delete and Clear; the hold bubble follows the long-press setting; Clear does nothing when no unpinned items exist. Re-checked: unit 123, Sway PASS=246 FAIL=0, X11 PASS=201 FAIL=0.
 - Still open from ADR-0016: in-page text editing and search, optional expiry and encryption.
 
 ### Completion plan Phase 4 (continued) — no read size limit, X11 INCR

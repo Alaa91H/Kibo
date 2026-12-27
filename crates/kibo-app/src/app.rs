@@ -625,6 +625,7 @@ impl KeyboardApp {
             self.shift_latched = false;
         }
         self.mod_once = [false; 3];
+        self.clip_clear_armed = false;
         self.bubble_visible = false;
         self.bubble_key.clear();
         self.bubble_options.clear();

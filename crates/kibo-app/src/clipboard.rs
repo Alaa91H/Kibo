@@ -40,6 +40,8 @@ fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
                 if let Some(path) = kibo_core::clipboard_store::clipboard_path() {
                     s.clip_store = kibo_core::clipboard_store::ClipboardStore::load(&path);
                 }
+                // A new copy cancels any pending Clear unpinned confirmation.
+                s.clip_clear_armed = false;
                 // A new copy while a converted paste is pending cancels the
                 // pending restore, so the timer never overwrites newer text.
                 if s.clipboard_restore_pending

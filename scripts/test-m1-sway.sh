@@ -988,8 +988,13 @@ N=$(wait_keys "$N") || fail "D no geometry block after Resume"; sync_origin
 click_label "Clear unpinned"
 sleep 0.3
 if [ "$(count_log '^KIBO clipboard cleared_unpinned=')" = "0" ]; then pass "D first Clear unpinned click only asks for confirmation"; else fail "D first Clear unpinned click deleted items without confirmation"; fi
+click_label "clip نص"
+sleep 0.6
 click_label "Clear unpinned"
-if wait_log '^KIBO clipboard cleared_unpinned=4 entries=0'; then pass "D second Clear unpinned click deleted all unpinned items"; else fail "D clear did not remove unpinned items: $(grep '^KIBO clipboard cleared' "$RT/kibo.log" | tail -1)"; fi
+sleep 0.3
+if [ "$(count_log '^KIBO clipboard cleared_unpinned=')" = "0" ]; then pass "D another key click cancels a pending Clear unpinned confirmation"; else fail "D stale Clear unpinned confirmation still deleted items"; fi
+click_label "Clear unpinned"
+if wait_log '^KIBO clipboard cleared_unpinned=4 entries=0'; then pass "D second Clear unpinned click (after a fresh confirmation) deleted all unpinned items"; else fail "D clear did not remove unpinned items: $(grep '^KIBO clipboard cleared' "$RT/kibo.log" | tail -1)"; fi
 N=$(wait_keys "$N") || fail "D no geometry block after Clear unpinned"; sync_origin
 CLEARED_UI=0
 for _ in $(seq 1 40); do
