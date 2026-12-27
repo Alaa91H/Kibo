@@ -17,6 +17,7 @@
 pub mod alternates;
 mod arabic;
 pub mod autocorrect;
+mod clipboard_crypto;
 pub mod clipboard_store;
 pub mod config;
 pub mod dictionary;

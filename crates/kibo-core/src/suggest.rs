@@ -180,6 +180,9 @@ pub struct WordTracker {
     raw: String,
     /// When the word last changed; used to cancel stale words after a pause.
     last_input: Option<Instant>,
+    /// Set after a timeout dropped a word: the user may still be typing that
+    /// word, so no new suggestions are made until the nearest separator.
+    stale: bool,
 }
 
 impl WordTracker {
@@ -212,6 +215,11 @@ impl WordTracker {
                 self.on_break();
                 continue;
             }
+            if self.stale {
+                // Mid-word after a timeout: wait for a separator instead of
+                // tracking only the tail of the word (the `somethe` bug).
+                continue;
+            }
             if self.word.chars().count() >= MAX_WORD_CHARS {
                 self.on_break();
             }
@@ -239,7 +247,12 @@ impl WordTracker {
             return false;
         };
         if now.saturating_duration_since(last) >= WORD_TIMEOUT {
-            self.on_break();
+            // Drop the word but stay silent until the next separator, so a
+            // suffix is never built from part of a word.
+            self.word.clear();
+            self.raw.clear();
+            self.last_input = None;
+            self.stale = true;
             true
         } else {
             false
@@ -259,11 +272,13 @@ impl WordTracker {
         self.touch();
     }
 
-    /// End the current word (Enter, Tab, arrows, Delete, page switch...).
+    /// End the current word (Enter, Tab, arrows, Delete, separator, page
+    /// switch...). Also ends the silent period after a timeout.
     pub fn on_break(&mut self) {
         self.word.clear();
         self.raw.clear();
         self.last_input = None;
+        self.stale = false;
     }
 
     /// Accept the completion `suggestion` for the current word.
@@ -273,6 +288,9 @@ impl WordTracker {
     /// with the field: `مَر` + `مرحبا` → raw `مَرحبا`, word `مرحبا`). Returns
     /// the letters to type; empty when there is nothing to add.
     pub fn accept_suggestion(&mut self, suggestion: &str) -> String {
+        if self.stale {
+            return String::new();
+        }
         // `suggestion` comes from the word data (data file or embedded copy,
         // words of at most `MAX_WORD_CHARS`) and is longer than the tracked
         // word, so the word cannot pass the cap and the raw text stays in sync
@@ -287,6 +305,9 @@ impl WordTracker {
     /// Replace the tracked word with `suggestion` when accepting by
     /// replacement (the typed prefix differs in Arabic hamza forms).
     pub fn replace_with(&mut self, suggestion: &str) {
+        if self.stale {
+            return;
+        }
         self.word = suggestion.to_string();
         self.raw = suggestion.to_string();
         self.touch();
@@ -294,17 +315,26 @@ impl WordTracker {
 
     /// Up to `max` suggestions for the current word.
     pub fn suggestions(&self, max: usize) -> Vec<String> {
+        if self.stale {
+            return Vec::new();
+        }
         suggestions_for(&self.word, max)
     }
 
     /// Up to `max` suggestions for the current word, including personal
     /// dictionary words.
     pub fn suggestions_with(&self, max: usize, extra: &[String]) -> Vec<String> {
+        if self.stale {
+            return Vec::new();
+        }
         suggestions_with(&self.word, max, extra)
     }
 
     /// Up to `max` suggestions ranked with learned usage counts.
     pub fn suggestions_ranked(&self, max: usize, extra: &[String], usage: &Usage) -> Vec<String> {
+        if self.stale {
+            return Vec::new();
+        }
         suggestions_ranked(&self.word, max, extra, usage)
     }
 }

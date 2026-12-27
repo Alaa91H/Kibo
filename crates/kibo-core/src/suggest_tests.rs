@@ -283,7 +283,11 @@ fn tracker_expires_stale_word_after_timeout() {
     assert!(tracker.expire(now + WORD_TIMEOUT + Duration::from_secs(1)));
     assert_eq!(tracker.word(), "");
     assert!(!tracker.expire(now + WORD_TIMEOUT + Duration::from_secs(2)));
-    // New input restarts the timeout.
+    // After a timeout, letters stay ignored until a separator (somethe bug).
+    tracker.on_text("مر");
+    assert_eq!(tracker.word(), "");
+    // A separator ends the silence and new input restarts the timeout.
+    tracker.on_text(" ");
     tracker.on_text("مر");
     let start = Instant::now();
     tracker.on_text("ح");
@@ -291,6 +295,34 @@ fn tracker_expires_stale_word_after_timeout() {
     assert_eq!(tracker.word(), "مرح");
     assert!(tracker.expire(Instant::now() + WORD_TIMEOUT + Duration::from_secs(1)));
     assert_eq!(tracker.word(), "");
+}
+
+#[test]
+fn expired_word_stays_silent_until_a_separator() {
+    // `somethe`: a pause in the middle of a word must not let the tail `the`
+    // start its own suggestions or accept a suffix built on part of a word.
+    let mut tracker = WordTracker::new();
+    tracker.on_text("somethe");
+    assert!(tracker.expire(Instant::now() + WORD_TIMEOUT + Duration::from_secs(1)));
+    assert_eq!(tracker.word(), "");
+    tracker.on_text("the");
+    assert_eq!(tracker.word(), "");
+    assert!(tracker.suggestions(3).is_empty());
+    assert!(
+        tracker
+            .suggestions_with(3, &["theme".to_string()])
+            .is_empty()
+    );
+    assert_eq!(tracker.accept_suggestion("theme"), "");
+    // Arabic behaves the same.
+    tracker.on_text("مرح");
+    assert!(tracker.suggestions(3).is_empty());
+    // The nearest separator ends the silent period.
+    tracker.on_text(" ");
+    tracker.on_text("the");
+    assert_eq!(tracker.word(), "the");
+    assert!(!tracker.suggestions(3).is_empty());
+    assert!(!tracker.accept_suggestion("theme").is_empty());
 }
 
 #[test]

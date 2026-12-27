@@ -111,6 +111,9 @@ pub struct KeyboardApp {
     pub page: Page,
     pub shift_latched: bool,
     pub shift_locked: bool,
+    /// Time of the last Shift tap that latched Shift, for the 400 ms
+    /// Caps Lock window (a later second tap cancels Shift instead).
+    pub shift_tap: Option<std::time::Instant>,
     /// Text-editing panel: arrows select text; copy and paste use Ctrl+Shift.
     pub edit_select_mode: bool,
     pub edit_terminal_mode: bool,
@@ -325,6 +328,7 @@ impl KeyboardApp {
             page: Page::Letters,
             shift_latched: false,
             shift_locked: false,
+            shift_tap: None,
             edit_select_mode: false,
             edit_terminal_mode: false,
             mod_once: [false; 3],
@@ -603,6 +607,7 @@ impl KeyboardApp {
     /// Clear the one-shot modifiers after a key or chord was used.
     pub fn clear_oneshot_modifiers(&mut self) {
         self.shift_latched = false;
+        self.shift_tap = None;
         self.mod_once = [false; 3];
     }
 
@@ -610,6 +615,7 @@ impl KeyboardApp {
     pub fn clear_modifiers(&mut self) {
         self.shift_latched = false;
         self.shift_locked = false;
+        self.shift_tap = None;
         self.mod_once = [false; 3];
         self.mod_locked = [false; 3];
     }
@@ -633,13 +639,15 @@ impl KeyboardApp {
         if page == Page::Clipboard
             && let Some(path) = kibo_core::clipboard_store::clipboard_path()
         {
-            self.clip_store = kibo_core::clipboard_store::ClipboardStore::load(&path);
+            // Keep memory-only unpinned items while offline CLI edits apply.
+            self.clip_store.reload_keep_session(&path);
         }
         self.page = page;
         // A page switch ends the word being tracked for suggestions.
         self.break_word();
         if page != Page::Letters {
             self.shift_latched = false;
+            self.shift_tap = None;
         }
         self.mod_once = [false; 3];
         self.clip_clear_armed = false;

@@ -162,14 +162,19 @@ fn letters_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
         },
     );
     rows[home].push(control_key(ControlKey::Backspace, st.strings.backspace));
-    rows.push(vec![
+    // KBoard port Phase K0: Ctrl, Alt and Super move into the space row, and
+    // the old modifier row is merged into the navigation row (Esc + controls),
+    // so the letters page is one row shorter.
+    let mut space_row = vec![
         modifier_key(Modifier::Ctrl, CTRL_LABEL),
         modifier_key(Modifier::Alt, ALT_LABEL),
         modifier_key(Modifier::Super, SUPER_LABEL),
-        control_key(ControlKey::Escape, ESC_LABEL),
-    ]);
-    rows.push(bottom_row(st));
-    rows.push(control_row());
+    ];
+    space_row.extend(bottom_row(st));
+    rows.push(space_row);
+    let mut nav_row = vec![control_key(ControlKey::Escape, ESC_LABEL)];
+    nav_row.extend(control_row());
+    rows.push(nav_row);
     rows
 }
 

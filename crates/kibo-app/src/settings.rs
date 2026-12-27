@@ -15,7 +15,8 @@ use gtk4::{
 };
 use gtk4_layer_shell::LayerShell;
 use kibo_core::config::{
-    FONT_SIZE_MAX, FONT_SIZE_MIN, LONG_PRESS_DELAY_MAX_MS, LONG_PRESS_DELAY_MIN_MS, OPACITY_MIN,
+    FONT_SIZE_MAX, FONT_SIZE_MIN, KEY_HEIGHT_MAX, KEY_HEIGHT_MIN, LONG_PRESS_DELAY_MAX_MS,
+    LONG_PRESS_DELAY_MIN_MS, OPACITY_MIN,
 };
 use kibo_platform::inject::BackendKind;
 
@@ -112,6 +113,9 @@ pub(crate) fn apply_setting(
         "font_size" => parse_u32(value, FONT_SIZE_MIN, FONT_SIZE_MAX)
             .map(SettingValue::Number)
             .ok_or("invalid font_size"),
+        "key_height" => parse_u32(value, KEY_HEIGHT_MIN, KEY_HEIGHT_MAX)
+            .map(SettingValue::Number)
+            .ok_or("invalid key_height"),
         "opacity" => parse_u8(value, OPACITY_MIN, 100)
             .map(|v| SettingValue::Number(u32::from(v)))
             .ok_or("invalid opacity"),
@@ -130,37 +134,45 @@ pub(crate) fn apply_setting(
             return Err(message.to_string());
         }
     };
-    let saved = {
+    // KBoard port Phase K0: re-read config.json before saving so manual edits
+    // made while Kibo runs are merged instead of overwritten by stale state.
+    let fresh = match kibo_core::config::config_path() {
+        Some(path) => kibo_core::config::Config::read_from(&path)
+            .and_then(|mut fresh| {
+                apply_to_config(&mut fresh, key, parsed);
+                fresh.save_to(&path)?;
+                Ok(fresh)
+            })
+            .map_err(|err| format!("{err:#}")),
+        None => Err("no config directory (HOME is not set)".to_string()),
+    };
+    let fresh = match fresh {
+        Ok(fresh) => fresh,
+        Err(err) => {
+            eprintln!("kibo: cannot save settings: {err}");
+            let mut st = state.borrow_mut();
+            let message = format!("{}: {err}", st.strings.settings_save_failed);
+            st.set_status(&message);
+            st.emit(&format!(
+                "KIBO settings save_failed error=\"{}\"",
+                escape(&err)
+            ));
+            return Err(err);
+        }
+    };
+    let (relayout, learning_changed) = {
         let mut st = state.borrow_mut();
         st.autocorrect_undo = None;
-        let kb = &mut st.config.keyboard;
-        match parsed {
-            SettingValue::Margin(v) if key == "side_margin" => kb.side_margin = v,
-            SettingValue::Margin(v) => kb.bottom_margin = v,
-            SettingValue::Flag(v) if key == "always_on_top" => kb.always_on_top = v,
-            SettingValue::Flag(v) if key == "number_row" => kb.number_row = v,
-            SettingValue::Flag(v) if key == "learning" => kb.learning = v,
-            SettingValue::Flag(v) if key == "autocorrect" => kb.autocorrect = v,
-            SettingValue::Flag(v) => kb.suggestions = v,
-            SettingValue::Text(v) => kb.theme = v,
-            SettingValue::Number(v) if key == "font_size" => kb.font_size = v,
-            SettingValue::Number(v) => kb.opacity = u8::try_from(v).unwrap_or(100),
-            SettingValue::LongPressEnabled(v) => st.config.long_press.enabled = v,
-            SettingValue::LongPressDelay(v) => st.config.long_press.delay_ms = v,
-        }
-        st.config.save().err().map(|err| format!("{err:#}"))
+        let old = &st.config;
+        let relayout = old.keyboard.number_row != fresh.keyboard.number_row
+            || old.keyboard.key_height != fresh.keyboard.key_height
+            || old.keyboard.alternates != fresh.keyboard.alternates
+            || old.keyboard.suggestions != fresh.keyboard.suggestions
+            || old.long_press != fresh.long_press;
+        let learning_changed = old.keyboard.learning != fresh.keyboard.learning;
+        st.config = fresh;
+        (relayout, learning_changed)
     };
-    if let Some(err) = saved {
-        eprintln!("kibo: cannot save settings: {err}");
-        let mut st = state.borrow_mut();
-        let message = format!("{}: {err}", st.strings.settings_save_failed);
-        st.set_status(&message);
-        st.emit(&format!(
-            "KIBO settings save_failed error=\"{}\"",
-            escape(&err)
-        ));
-        return Err(err);
-    }
     {
         let mut st = state.borrow_mut();
         apply_visual(&st);
@@ -201,16 +213,33 @@ pub(crate) fn apply_setting(
             escape(value)
         ));
     }
-    if matches!(
-        key,
-        "number_row" | "suggestions" | "long_press" | "long_press_delay"
-    ) {
+    if relayout {
         rows::rebuild_rows(state);
     }
-    if key == "learning" {
+    if learning_changed {
         assist::refresh(&mut state.borrow_mut());
     }
     Ok(())
+}
+
+/// Apply one validated setting to a config loaded from disk.
+fn apply_to_config(config: &mut kibo_core::config::Config, key: &str, parsed: SettingValue) {
+    let kb = &mut config.keyboard;
+    match parsed {
+        SettingValue::Margin(v) if key == "side_margin" => kb.side_margin = v,
+        SettingValue::Margin(v) => kb.bottom_margin = v,
+        SettingValue::Flag(v) if key == "always_on_top" => kb.always_on_top = v,
+        SettingValue::Flag(v) if key == "number_row" => kb.number_row = v,
+        SettingValue::Flag(v) if key == "learning" => kb.learning = v,
+        SettingValue::Flag(v) if key == "autocorrect" => kb.autocorrect = v,
+        SettingValue::Flag(v) => kb.suggestions = v,
+        SettingValue::Text(v) => kb.theme = v,
+        SettingValue::Number(v) if key == "font_size" => kb.font_size = v,
+        SettingValue::Number(v) if key == "key_height" => kb.key_height = v,
+        SettingValue::Number(v) => kb.opacity = u8::try_from(v).unwrap_or(100),
+        SettingValue::LongPressEnabled(v) => config.long_press.enabled = v,
+        SettingValue::LongPressDelay(v) => config.long_press.delay_ms = v,
+    }
 }
 
 /// Save a long-press alternate edit (or reset one key / all keys when
@@ -224,27 +253,44 @@ pub(crate) fn apply_alternates(state: &Rc<RefCell<KeyboardApp>>, key: &str, valu
         st.emit("KIBO alternates error=\"empty key\"");
         return;
     }
-    let saved = {
+    // Re-read the file first so manual edits made while Kibo runs survive.
+    let Some(path) = kibo_core::config::config_path() else {
+        let err = "no config directory (HOME is not set)";
+        eprintln!("kibo: cannot save alternates: {err}");
         let mut st = state.borrow_mut();
-        let custom = &mut st.config.keyboard.alternates;
+        let message = format!("{}: {err}", st.strings.settings_save_failed);
+        st.set_status(&message);
+        return;
+    };
+    let mut fresh = match kibo_core::config::Config::read_from(&path) {
+        Ok(fresh) => fresh,
+        Err(err) => {
+            let err = format!("{err:#}");
+            eprintln!("kibo: cannot save alternates: {err}");
+            let mut st = state.borrow_mut();
+            let message = format!("{}: {err}", st.strings.settings_save_failed);
+            st.set_status(&message);
+            return;
+        }
+    };
+    {
+        let custom = &mut fresh.keyboard.alternates;
         if let Some(text) = values {
             let list: Vec<String> = text.split_whitespace().map(str::to_string).collect();
-            match kibo_core::alternates::set_list(custom, key, &list) {
-                Ok(_) => {}
-                Err(message) => {
-                    st.emit(&format!("KIBO alternates error=\"{}\"", escape(&message)));
-                    st.set_status(&message);
-                    return;
-                }
+            if let Err(message) = kibo_core::alternates::set_list(custom, key, &list) {
+                let mut st = state.borrow_mut();
+                st.emit(&format!("KIBO alternates error=\"{}\"", escape(&message)));
+                st.set_status(&message);
+                return;
             }
         } else if key.is_empty() {
             kibo_core::alternates::reset(custom, None);
         } else {
             kibo_core::alternates::reset(custom, Some(key));
         }
-        st.config.save().err().map(|err| format!("{err:#}"))
-    };
-    if let Some(err) = saved {
+    }
+    if let Err(err) = fresh.save_to(&path) {
+        let err = format!("{err:#}");
         eprintln!("kibo: cannot save alternates: {err}");
         let mut st = state.borrow_mut();
         let message = format!("{}: {err}", st.strings.settings_save_failed);
@@ -252,7 +298,9 @@ pub(crate) fn apply_alternates(state: &Rc<RefCell<KeyboardApp>>, key: &str, valu
         return;
     }
     {
-        let st = state.borrow();
+        let mut st = state.borrow_mut();
+        st.config = fresh;
+        apply_visual(&st);
         let values = values.unwrap_or("default");
         st.emit(&format!(
             "KIBO alternates changed key=\"{}\" values=\"{}\"",
@@ -313,6 +361,7 @@ fn add_spin_row(
         "side_margin" => strings.settings_side_margin,
         "bottom_margin" => strings.settings_bottom_margin,
         "font_size" => strings.settings_font_size,
+        "key_height" => strings.settings_key_height,
         "opacity" => strings.settings_opacity,
         _ => strings.settings_long_press_delay,
     };
@@ -444,6 +493,16 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         f64::from(FONT_SIZE_MIN),
         f64::from(FONT_SIZE_MAX),
         f64::from(config.keyboard.font_size),
+    );
+    row += 1;
+    add_spin_row(
+        &grid,
+        row,
+        state,
+        "key_height",
+        f64::from(KEY_HEIGHT_MIN),
+        f64::from(KEY_HEIGHT_MAX),
+        f64::from(config.keyboard.key_height),
     );
     row += 1;
     add_spin_row(

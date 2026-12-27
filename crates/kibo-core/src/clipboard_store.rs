@@ -1,20 +1,32 @@
-//! Persistent clipboard history (completion plan Phase 4, ADR-0016).
+//! Local clipboard history (completion plan Phase 4, KBoard port Phase K0).
 //!
-//! Stored as JSON at `$XDG_DATA_HOME/kibo/clipboard.json` with owner-only
-//! permissions (0600). There is no item-count or item-length limit in the
-//! store. Pinned items stay until the user unpins or deletes them. Every text
-//! path converts Arabic-Indic digits to Latin digits first (ADR-0015).
+//! Two layers:
+//! - **Pinned items** are always saved to `$XDG_DATA_HOME/kibo/clipboard.json`
+//!   with owner-only permissions (0600). They stay until the user unpins or
+//!   deletes them.
+//! - **Unpinned items** live in memory by default and expire after one hour
+//!   ([`MEMORY_EXPIRY_SECS`]). The user can opt in to keep unpinned items on
+//!   disk with no expiry (`persist_unpinned`, `kibo clipboard persist on`).
+//!   When that option is off, a save writes pinned items only.
+//!
+//! The file is encrypted at rest with ChaCha20-Poly1305 (`ring`). The random
+//! 256-bit key is stored next to it in `clipboard.key` (0600). A plain-text
+//! store from an older Kibo version is read once and rewritten encrypted on
+//! the next change. No network is used. Every text path converts
+//! Arabic-Indic digits to Latin digits first (ADR-0015).
 
 use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::clipboard_crypto::{Envelope, open, seal, write_private};
+
 /// Rows shown on the clipboard page (pinned first, then newest unpinned).
 pub const DISPLAY_LIMIT: usize = 12;
-
+/// Lifetime of unpinned items in memory when persistence is off (one hour).
+pub const MEMORY_EXPIRY_SECS: u64 = 3600;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ClipItem {
     pub text: String,
@@ -39,9 +51,15 @@ pub struct ClipboardStore {
     /// Pause watching: new copies are ignored while true.
     #[serde(default)]
     pub paused: bool,
-    /// Optional expiry in days for unpinned items; 0 turns it off.
+    /// Optional expiry in days for persisted unpinned items; 0 turns it off.
+    /// With `persist_unpinned` off, unpinned items expire after one hour in
+    /// memory instead.
     #[serde(default)]
     pub expiry_days: u32,
+    /// Keep unpinned items on disk without the one-hour memory expiry
+    /// (opt-in, default off: pinned items are always saved).
+    #[serde(default)]
+    pub persist_unpinned: bool,
     #[serde(default)]
     pub items: Vec<ClipItem>,
 }
@@ -60,62 +78,119 @@ pub fn clipboard_path() -> Option<PathBuf> {
     Some(base.join("kibo").join("clipboard.json"))
 }
 
+fn quarantine(path: &Path) -> ClipboardStore {
+    let backup = path.with_extension("json.corrupt");
+    if fs::copy(path, &backup).is_ok() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&backup, fs::Permissions::from_mode(0o600));
+        }
+    }
+    ClipboardStore::default()
+}
+
 impl ClipboardStore {
-    /// Load the store. A missing file gives an empty store; a corrupt file is
-    /// copied to `<name>.corrupt` first so the next save never destroys it.
-    /// Items with unknown age get the current time (their expiry window starts
-    /// now) and expired items are removed from the returned store. When either
-    /// happened the cleaned store is written back so expired text does not
-    /// stay on disk.
+    /// Load the store. A missing file gives an empty store; an unreadable,
+    /// corrupt or undecryptable file is copied to `<name>.corrupt` first so
+    /// the next save never destroys it. A plain JSON store from an older
+    /// version is read and rewritten encrypted. Items with unknown age get
+    /// the current time and expired items are removed; when either happened
+    /// the cleaned store is written back so expired text does not stay on disk.
     pub fn load(path: &Path) -> Self {
         let Ok(text) = fs::read_to_string(path) else {
             return Self::default();
         };
-        match serde_json::from_str::<ClipboardStore>(&text) {
-            Ok(mut store) => {
-                let now = now_secs();
-                let mut dirty = false;
-                for item in &mut store.items {
-                    if item.added_at == 0 {
-                        item.added_at = now;
-                        dirty = true;
-                    }
-                }
-                if store.prune_expired(now) > 0 {
-                    dirty = true;
-                }
-                if dirty {
-                    let _ = store.save(path);
-                }
-                store
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+            return quarantine(path);
+        };
+        let is_envelope = value.get("v").and_then(serde_json::Value::as_u64).is_some()
+            && value.get("data").is_some();
+        let (mut store, mut dirty) = if is_envelope {
+            let Ok(envelope) = serde_json::from_value::<Envelope>(value) else {
+                return quarantine(path);
+            };
+            match open(&envelope, path)
+                .and_then(|plain| serde_json::from_slice::<ClipboardStore>(&plain).context("parse"))
+            {
+                Ok(store) => (store, false),
+                Err(_) => return quarantine(path),
             }
-            Err(_) => {
-                let backup = path.with_extension("json.corrupt");
-                let _ = fs::copy(path, backup);
-                Self::default()
+        } else {
+            match serde_json::from_value::<ClipboardStore>(value) {
+                // Plain-text legacy store: keep it in memory and encrypt on
+                // the next write.
+                Ok(store) => (store, true),
+                Err(_) => return quarantine(path),
+            }
+        };
+        let now = now_secs();
+        for item in &mut store.items {
+            if item.added_at == 0 {
+                item.added_at = now;
+                dirty = true;
+            }
+        }
+        if store.prune_expired(now) > 0 {
+            dirty = true;
+        }
+        if dirty && let Err(err) = store.save(path) {
+            eprintln!("kibo: clipboard store rewrite failed: {err:#}");
+        }
+        store
+    }
+
+    /// The part of the store that belongs on disk: pinned items always, and
+    /// unpinned items only when `persist_unpinned` is on.
+    pub fn disk_items(&self) -> Vec<ClipItem> {
+        self.items
+            .iter()
+            .filter(|item| item.pinned || self.persist_unpinned)
+            .cloned()
+            .collect()
+    }
+
+    /// Number of items a save writes to disk.
+    pub fn disk_len(&self) -> usize {
+        self.disk_items().len()
+    }
+
+    /// Save atomically with owner-only permissions (0600 on Unix). The file is
+    /// encrypted (ChaCha20-Poly1305); the key lives in `clipboard.key` (0600).
+    pub fn save(&self, path: &Path) -> Result<()> {
+        let mut disk = self.clone();
+        if !self.persist_unpinned {
+            disk.items.retain(|item| item.pinned);
+        }
+        let json = serde_json::to_vec(&disk).context("cannot encode clipboard store")?;
+        let sealed = seal(&json, path)?;
+        write_private(path, sealed.as_bytes())
+    }
+
+    /// Keep unpinned session items from `old` that are not on disk. When
+    /// `old` had `persist_unpinned` on, its unpinned items were on disk, so
+    /// the disk copy wins and offline deletes or clears stay deleted.
+    pub fn merge_memory(&mut self, old: &ClipboardStore) {
+        if old.persist_unpinned {
+            return;
+        }
+        for item in old.items.iter().rev() {
+            if item.pinned {
+                continue;
+            }
+            if !self.items.iter().any(|cur| cur.text == item.text) {
+                self.items.insert(0, item.clone());
             }
         }
     }
 
-    /// Save atomically with owner-only permissions (0600 on Unix).
-    pub fn save(&self, path: &Path) -> Result<()> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).context("cannot create data directory")?;
-        }
-        let json = serde_json::to_string_pretty(self).context("cannot encode clipboard store")?;
-        let tmp = path.with_extension("json.tmp");
-        let mut file = fs::File::create(&tmp).context("cannot create clipboard store")?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            file.set_permissions(fs::Permissions::from_mode(0o600))
-                .context("cannot protect clipboard store")?;
-        }
-        file.write_all(json.as_bytes())
-            .context("cannot write clipboard store")?;
-        file.sync_all().context("cannot flush clipboard store")?;
-        fs::rename(&tmp, path).context("cannot replace clipboard store")?;
-        Ok(())
+    /// Re-read the file (offline `kibo clipboard` changes apply at once) while
+    /// keeping memory-only unpinned items, then drop expired items.
+    pub fn reload_keep_session(&mut self, path: &Path) {
+        let mut fresh = Self::load(path);
+        fresh.merge_memory(self);
+        let _ = fresh.prune_expired(now_secs());
+        *self = fresh;
     }
 
     pub fn len(&self) -> usize {
@@ -138,14 +213,20 @@ impl ClipboardStore {
         self.prune_expired(now_secs())
     }
 
-    /// Remove unpinned items older than `expiry_days`; items with unknown age
-    /// (`added_at == 0`, stamped on load) and pinned items stay. Returns how
-    /// many were removed.
+    /// Remove expired unpinned items. Pinned items never expire. When
+    /// `persist_unpinned` is off the in-memory window is one hour
+    /// ([`MEMORY_EXPIRY_SECS`]); when it is on, `expiry_days` applies (0 keeps
+    /// items forever). Items with unknown age (`added_at == 0`, stamped on
+    /// load) stay.
     pub fn prune_expired(&mut self, now: u64) -> usize {
-        if self.expiry_days == 0 {
-            return 0;
-        }
-        let max_age = u64::from(self.expiry_days).saturating_mul(86_400);
+        let max_age = if self.persist_unpinned {
+            if self.expiry_days == 0 {
+                return 0;
+            }
+            u64::from(self.expiry_days).saturating_mul(86_400)
+        } else {
+            MEMORY_EXPIRY_SECS
+        };
         let before = self.items.len();
         self.items.retain(|item| {
             item.pinned || item.added_at == 0 || now.saturating_sub(item.added_at) < max_age
@@ -319,9 +400,13 @@ impl ClipboardStore {
             .collect()
     }
 
-    /// Write a copy of the JSON store to `file`.
+    /// Write a plain-text JSON copy of the store to `file` (for backups).
     pub fn export(&self, file: &Path) -> Result<()> {
-        self.save(file)
+        if let Some(parent) = file.parent() {
+            fs::create_dir_all(parent).context("cannot create export directory")?;
+        }
+        let json = serde_json::to_string_pretty(self).context("cannot encode clipboard store")?;
+        fs::write(file, json).with_context(|| format!("write {}", file.display()))
     }
 
     /// Merge another store file (or a plain text file with one item per line)
@@ -353,212 +438,5 @@ impl ClipboardStore {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn temp_path(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("kibo-clip-test-{}-{}", std::process::id(), name));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("temp dir");
-        dir.join("clipboard.json")
-    }
-
-    #[test]
-    fn push_moves_existing_to_front_and_converts_digits() {
-        let mut store = ClipboardStore::default();
-        assert!(store.push("first ١٢"));
-        assert!(store.push("second"));
-        assert_eq!(store.items[0].text, "second");
-        assert_eq!(store.items[1].text, "first 12");
-        assert!(store.push("first ۱۲"));
-        assert_eq!(store.items[0].text, "first 12");
-        assert!(!store.push("first 12"));
-        assert!(!store.push("   "));
-        assert_eq!(store.len(), 2);
-    }
-
-    #[test]
-    fn pinned_items_survive_push_and_clear_unpinned() {
-        let mut store = ClipboardStore::default();
-        store.push("keep");
-        assert_eq!(store.toggle_pin(0), Some(true));
-        store.push("temp1");
-        store.push("temp2");
-        assert_eq!(store.clear_unpinned(), 2);
-        assert_eq!(store.len(), 1);
-        assert_eq!(store.items[0].text, "keep");
-        assert!(store.items[0].pinned);
-        assert_eq!(store.toggle_pin(0), Some(false));
-        assert_eq!(store.clear_unpinned(), 1);
-        assert!(store.is_empty());
-    }
-
-    #[test]
-    fn manual_pinned_text_and_search_and_visible_order() {
-        let mut store = ClipboardStore::default();
-        store.push("alpha beta");
-        store.push("gamma");
-        assert!(store.add_pinned("manual"));
-        assert_eq!(store.items[0].text, "manual");
-        assert!(store.items[0].pinned);
-        assert_eq!(store.search("ALPHA"), vec![2]);
-        assert_eq!(
-            store.visible_texts(10),
-            vec!["manual", "gamma", "alpha beta"]
-        );
-        assert_eq!(store.visible_texts(1), vec!["manual"]);
-    }
-
-    #[test]
-    fn expiry_removes_old_unpinned_items_but_keeps_pinned_and_unknown_age() {
-        let day = 86_400u64;
-        let now = 100 * day;
-        let mut store = ClipboardStore {
-            expiry_days: 7,
-            items: vec![
-                ClipItem {
-                    text: "old".into(),
-                    pinned: false,
-                    added_at: now - 8 * day,
-                },
-                ClipItem {
-                    text: "new".into(),
-                    pinned: false,
-                    added_at: now - 2 * day,
-                },
-                ClipItem {
-                    text: "pin".into(),
-                    pinned: true,
-                    added_at: now - 99 * day,
-                },
-                ClipItem {
-                    text: "legacy".into(),
-                    pinned: false,
-                    added_at: 0,
-                },
-            ],
-            paused: false,
-        };
-        assert_eq!(store.prune_expired(now), 1);
-        let texts: Vec<&str> = store.items.iter().map(|i| i.text.as_str()).collect();
-        assert_eq!(texts, vec!["new", "pin", "legacy"]);
-        store.expiry_days = 0;
-        assert_eq!(store.prune_expired(now + 1000 * day), 0);
-    }
-
-    #[test]
-    fn load_prunes_expired_items_stamps_legacy_and_rewrites_the_file() {
-        let path = temp_path("loadprune");
-        let dir = path.parent().unwrap_or(&path).to_path_buf();
-        let now = now_secs();
-        let day = 86_400u64;
-        let raw = format!(
-            r#"{{"paused":false,"expiry_days":7,"items":[
-                {{"text":"old secret","pinned":false,"added_at":{old}}},
-                {{"text":"pinned old","pinned":true,"added_at":{older}}},
-                {{"text":"legacy","pinned":false}}
-            ]}}"#,
-            old = now.saturating_sub(10 * day),
-            older = now.saturating_sub(99 * day)
-        );
-        fs::write(&path, raw).expect("write store");
-        let loaded = ClipboardStore::load(&path);
-        let texts: Vec<&str> = loaded.items.iter().map(|i| i.text.as_str()).collect();
-        assert_eq!(texts, vec!["pinned old", "legacy"]);
-        let legacy = loaded
-            .items
-            .iter()
-            .find(|i| i.text == "legacy")
-            .expect("legacy");
-        assert!(legacy.added_at >= now);
-        let on_disk = fs::read_to_string(&path).expect("read store");
-        assert!(!on_disk.contains("old secret"));
-        assert!(on_disk.contains("legacy"));
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn replace_text_keeps_order_and_pin_and_drops_duplicates() {
-        let mut store = ClipboardStore::default();
-        store.push("أول");
-        store.push("ثاني");
-        assert_eq!(store.toggle_pin_text("أول"), Some(true));
-        assert!(store.replace_text("أول", "معدل ١٢"));
-        assert_eq!(store.items[1].text, "معدل 12");
-        assert!(store.items[1].pinned);
-        assert!(!store.replace_text("مفقود", "x"));
-        assert!(!store.replace_text("ثاني", "   "));
-        assert!(store.replace_text("ثاني", "معدل 12"));
-        assert_eq!(store.items.len(), 1);
-        assert!(store.items[0].pinned);
-    }
-
-    #[test]
-    fn lookup_pin_and_delete_by_text() {
-        let mut store = ClipboardStore::default();
-        store.push("أول");
-        store.push("ثاني");
-        assert_eq!(store.toggle_pin_text("أول"), Some(true));
-        assert!(store.is_pinned("أول"));
-        assert!(!store.is_pinned("ثاني"));
-        assert_eq!(store.toggle_pin_text("missing"), None);
-        assert!(store.delete_text("ثاني").is_some());
-        assert_eq!(store.len(), 1);
-        assert!(store.delete_text("ثاني").is_none());
-    }
-
-    #[test]
-    fn corrupt_store_is_quarantined_before_an_empty_load() {
-        let path = temp_path("corrupt");
-        fs::write(&path, "not json").expect("write corrupt");
-        let loaded = ClipboardStore::load(&path);
-        assert!(loaded.is_empty());
-        let backup = path.with_extension("json.corrupt");
-        assert_eq!(fs::read_to_string(&backup).expect("backup"), "not json");
-        let _ = fs::remove_dir_all(path.parent().unwrap_or(&path));
-    }
-
-    #[test]
-    fn save_load_roundtrip_with_owner_only_permissions() {
-        let path = temp_path("roundtrip");
-        let mut store = ClipboardStore::default();
-        store.push("one");
-        store.add_pinned("two");
-        store.paused = true;
-        store.save(&path).expect("save");
-        let loaded = ClipboardStore::load(&path);
-        assert_eq!(loaded, store);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(&path).expect("meta").permissions().mode() & 0o777;
-            assert_eq!(mode, 0o600);
-        }
-        let _ = fs::remove_dir_all(path.parent().unwrap_or(&path));
-    }
-
-    #[test]
-    fn export_import_merge_keeps_pins_and_plain_text_lines() {
-        let path = temp_path("import");
-        let mut store = ClipboardStore::default();
-        store.add_pinned("pinned one");
-        store.push("plain");
-        let file = path.with_extension("export.json");
-        store.export(&file).expect("export");
-        let mut merged = ClipboardStore::default();
-        merged.push("plain");
-        assert!(merged.import(&file).expect("import") >= 1);
-        assert!(
-            merged
-                .items
-                .iter()
-                .any(|item| item.text == "pinned one" && item.pinned)
-        );
-        let lines = path.with_extension("lines.txt");
-        fs::write(&lines, "line a\nline b\n").expect("write lines");
-        merged.import(&lines).expect("import lines");
-        assert_eq!(merged.items[0].text, "line b");
-        let _ = fs::remove_dir_all(path.parent().unwrap_or(&path));
-    }
-}
+#[path = "clipboard_tests.rs"]
+mod tests;

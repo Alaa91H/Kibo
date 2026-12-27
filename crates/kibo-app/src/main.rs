@@ -90,7 +90,7 @@ enum Command {
         #[command(subcommand)]
         action: dictionary_cli::DictionaryCommand,
     },
-    /// Manage the persistent clipboard history
+    /// Manage the clipboard history (pinned items are always saved; `persist on` keeps unpinned items on disk)
     Clipboard {
         #[command(subcommand)]
         action: clipboard_cli::ClipboardCommand,

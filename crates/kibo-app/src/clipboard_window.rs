@@ -23,10 +23,14 @@ use crate::app::{KeyboardApp, escape};
 const MAX_ROWS: usize = 200;
 const LABEL_CHARS: usize = 40;
 
-fn fresh_store() -> ClipboardStore {
-    clipboard_path()
+/// Disk store plus the memory-only unpinned items of the running keyboard.
+fn fresh_store(state: &Rc<RefCell<KeyboardApp>>) -> ClipboardStore {
+    let mut store = clipboard_path()
         .map(|path| ClipboardStore::load(&path))
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let memory = state.borrow().clip_store.clone();
+    store.merge_memory(&memory);
+    store
 }
 
 fn persist(state: &Rc<RefCell<KeyboardApp>>, store: &ClipboardStore) -> bool {
@@ -107,7 +111,7 @@ fn refresh_list(
     while let Some(child) = list.first_child() {
         list.remove(&child);
     }
-    let store = fresh_store();
+    let store = fresh_store(state);
     let unit = state.borrow().strings.clip_chars_unit;
     let query = search.text().to_string();
     let items = matching_items(&store, &query);
@@ -156,7 +160,7 @@ fn save_edit(
         .text(&buffer.start_iter(), &buffer.end_iter(), false)
         .to_string();
     let old = selected_text(selected);
-    let mut store = fresh_store();
+    let mut store = fresh_store(state);
     let changed = match &old {
         Some(old) => store.replace_text(old, &new_text),
         None => store.add_pinned(&new_text),
@@ -185,7 +189,7 @@ fn toggle_pin(state: &Rc<RefCell<KeyboardApp>>, selected: &Rc<RefCell<Option<Str
     let Some(text) = selected_text(selected) else {
         return;
     };
-    let mut store = fresh_store();
+    let mut store = fresh_store(state);
     let Some(pinned) = store.toggle_pin_text(&text) else {
         return;
     };
@@ -204,7 +208,7 @@ fn delete_item(state: &Rc<RefCell<KeyboardApp>>, selected: &Rc<RefCell<Option<St
     let Some(text) = selected_text(selected) else {
         return;
     };
-    let mut store = fresh_store();
+    let mut store = fresh_store(state);
     if store.delete_text(&text).is_none() {
         return;
     }
@@ -220,7 +224,7 @@ fn delete_item(state: &Rc<RefCell<KeyboardApp>>, selected: &Rc<RefCell<Option<St
 }
 
 fn clear_unpinned(state: &Rc<RefCell<KeyboardApp>>) {
-    let mut store = fresh_store();
+    let mut store = fresh_store(state);
     let removed = store.clear_unpinned();
     if commit(state, &store) {
         state.borrow().emit(&format!(
@@ -316,7 +320,7 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         let selected = Rc::clone(&selected);
         list.connect_row_activated(move |_, row| {
             let index = row.index();
-            let store = fresh_store();
+            let store = fresh_store(&st);
             let items = matching_items(&store, &search_ref.text());
             if let Some(item) = items.get(usize::try_from(index).unwrap_or(usize::MAX)) {
                 *selected.borrow_mut() = Some(item.text.clone());
@@ -357,7 +361,7 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
             let text = buffer
                 .text(&buffer.start_iter(), &buffer.end_iter(), false)
                 .to_string();
-            let mut store = fresh_store();
+            let mut store = fresh_store(&st);
             let chars = text.chars().count();
             if store.add_pinned(&text) {
                 if commit(&st, &store) {
@@ -466,7 +470,7 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     search.grab_focus();
     state.borrow().emit(&format!(
         "KIBO clipboard window open entries={}",
-        fresh_store().len()
+        fresh_store(state).len()
     ));
 }
 

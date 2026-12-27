@@ -25,8 +25,37 @@ pub(crate) fn spawn_poller(state: &Rc<RefCell<KeyboardApp>>) {
         for event in events {
             handle_event(&st, event);
         }
+        prune_session(&st);
         ControlFlow::Continue
     });
+}
+
+/// Drop unpinned items older than the in-memory window (one hour) and save.
+fn prune_session(state: &Rc<RefCell<KeyboardApp>>) {
+    let now = kibo_core::clipboard_store::now_secs();
+    let (removed, entries, save_failed, on_page) = {
+        let mut s = state.borrow_mut();
+        let removed = s.clip_store.prune_expired(now);
+        if removed == 0 {
+            return;
+        }
+        let entries = s.clip_store.len();
+        let save_failed = match kibo_core::clipboard_store::clipboard_path() {
+            Some(path) => s.clip_store.save(&path).err().map(|err| format!("{err:#}")),
+            None => Some("no data directory (HOME is not set)".to_string()),
+        };
+        (removed, entries, save_failed, s.page == Page::Clipboard)
+    };
+    if let Some(err) = save_failed {
+        eprintln!("kibo: cannot save clipboard history: {err}");
+        println!("KIBO clipboard save_failed error=\"{}\"", escape(&err));
+    }
+    state.borrow().emit(&format!(
+        "KIBO clipboard expired={removed} entries={entries}"
+    ));
+    if on_page {
+        rows::rebuild_rows(state);
+    }
 }
 
 fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
@@ -38,7 +67,8 @@ fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
                 let mut s = state.borrow_mut();
                 // Reload first so offline `kibo clipboard ...` edits are kept.
                 if let Some(path) = kibo_core::clipboard_store::clipboard_path() {
-                    s.clip_store = kibo_core::clipboard_store::ClipboardStore::load(&path);
+                    // Re-read the file but keep memory-only unpinned items.
+                    s.clip_store.reload_keep_session(&path);
                 }
                 // A new copy cancels any pending Clear unpinned confirmation.
                 s.clip_clear_armed = false;

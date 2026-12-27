@@ -4,6 +4,14 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### KBoard port plan and Phase K0
+
+- Added the KBoard port plan (Phases K0–K9, license gate) to `docs/ROADMAP.md`, created `THIRD_PARTY_NOTICES.md` and `docs/HARDWARE_CHECKLIST.md`, and recorded ADR-0020. No KBoard code or data was cloned, read or copied; porting KBoard code makes the combined project GPL-3.0-only and waits for user approval.
+- Phase K0 implemented from the prompt text only: `somethe` silence fix (`WordTracker.stale` until the next separator), 400 ms double-Shift Caps Lock window with late-tap cancel, clipboard pinned-always-saved / unpinned memory-only one-hour default / opt-in persistence / ChaCha20-Poly1305 encryption with 0600 key and legacy migration, space row with Ctrl/Alt/Super and merged navigation row with Esc, `keyboard.key_height` (32–64, default 44) in config, settings and CLI, and `Config::read_from` so settings/alternates/translation saves keep manual config edits.
+- Tests: 160 unit tests (kibo-core 104, kibo-platform 39, kibo-app 17), Sway PASS=287 FAIL=0, X11 PASS=209 FAIL=0. Fixed two Sway test issues found on the first run: the timeout check now types Arabic letters on the Arabic layout, and opening the clipboard page now uses `reload_keep_session` so memory-only items survive the page switch.
+- Review fixes: clipboard reloads now merge memory items only when the old store had `persist_unpinned=false` (offline deletes and `persist off` stay applied when it was on; 3 regression tests), wrong-size key files are renamed `clipboard.key.bad` and replaced, alternates and translation saves refresh visual CSS/opacity, clipboard crypto moved to `clipboard_crypto.rs` and store tests to `clipboard_tests.rs`, and docs corrected (ADR-0020 added).
+- Not verified: real hardware and touch screens (checklist added); encryption key sits next to the store; persistence has no settings-window switch; license approval pending before Phase K1.
+
 ### Completion plan Phase 5 (partial) — local profanity filter
 
 - New `kibo_core::profanity`: `is_blocked(word)` checks the Latin lowercase and folded Arabic letter runs of a word against a small project-owned stem list (19 English stems and 10 Arabic stems) optionally followed by one listed short suffix (English `s`, `es`, `ed`, `er`, `ers`, `ing`, `in`, `y`, `ty`, `ies`, `ier`, `iest`, `ting`; Arabic `ه`, `ات`, `ين`, `ون`, `ان`, `تين`, `هات`) after the suggestion normalization. `FUCK`, `fucking`, `dickhead`, `bullshitter`, `شرموطة`, `شراميط`, `عرص`, `قَحْبَة`, `قحبات`, `fuckش` and `شرموطa` are filtered while `pissarro`, `class`, `assassin`, `dicker`, `كتاب`, `زبون`, `ديك` and all 585 built-in words pass (covered by a unit test over both data lists).

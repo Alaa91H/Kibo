@@ -37,7 +37,7 @@ fn is_repeatable(kind: &KeyKind) -> bool {
 
 /// Create the key buttons for the current layout, replacing the old rows.
 pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
-    let (rows_box, specs, shift_active, alternates, long_press, delay_ms) = {
+    let (rows_box, specs, shift_active, alternates, long_press, delay_ms, key_height) = {
         let st = state.borrow();
         (
             st.rows_box.clone(),
@@ -46,6 +46,7 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
             crate::specs::alternate_map(&st),
             st.config.long_press.enabled,
             st.config.long_press.delay_ms,
+            st.config.keyboard.key_height as i32,
         )
     };
     while let Some(child) = rows_box.first_child() {
@@ -80,7 +81,7 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                     if shift_active {
                         button.add_css_class("kibo-key-active");
                     }
-                    button.set_size_request(52, 44);
+                    button.set_size_request(52, key_height);
                 }
                 KeyKind::Modifier(modifier) => {
                     let state_code = match modifier {
@@ -94,15 +95,15 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                     } else if state_code == 2 {
                         button.add_css_class("kibo-key-active");
                     }
-                    button.set_size_request(58, 44);
+                    button.set_size_request(58, key_height);
                 }
                 KeyKind::Control(ControlKey::Backspace) | KeyKind::Control(ControlKey::Delete) => {
-                    button.set_size_request(56, 44)
+                    button.set_size_request(56, key_height)
                 }
                 KeyKind::Control(
                     ControlKey::Home | ControlKey::End | ControlKey::PageUp | ControlKey::PageDown,
-                ) => button.set_size_request(62, 44),
-                KeyKind::Control(ControlKey::Enter) => button.set_size_request(64, 44),
+                ) => button.set_size_request(62, key_height),
+                KeyKind::Control(ControlKey::Enter) => button.set_size_request(64, key_height),
                 KeyKind::Control(
                     ControlKey::F1
                     | ControlKey::F2
@@ -116,23 +117,23 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                     | ControlKey::F10
                     | ControlKey::F11
                     | ControlKey::F12,
-                ) => button.set_size_request(62, 44),
+                ) => button.set_size_request(62, key_height),
                 KeyKind::EditSelect | KeyKind::EditTerminal | KeyKind::EditPaste => {
                     let active = (matches!(spec.kind, KeyKind::EditSelect) && edit_select)
                         || (matches!(spec.kind, KeyKind::EditTerminal) && edit_terminal);
                     if active {
                         button.add_css_class("kibo-chip-active");
                     }
-                    button.set_size_request(64, 44);
+                    button.set_size_request(64, key_height);
                 }
-                KeyKind::Chord { .. } => button.set_size_request(58, 44),
+                KeyKind::Chord { .. } => button.set_size_request(58, key_height),
                 KeyKind::Control(_) | KeyKind::Language(_) | KeyKind::LanguageAuto => {
-                    button.set_size_request(52, 44)
+                    button.set_size_request(52, key_height)
                 }
                 KeyKind::ClipPause | KeyKind::ClipClear | KeyKind::ClipManage => {
-                    button.set_size_request(130, 44)
+                    button.set_size_request(130, key_height)
                 }
-                KeyKind::Text(text) if text == " " => button.set_size_request(200, 44),
+                KeyKind::Text(text) if text == " " => button.set_size_request(200, key_height),
                 KeyKind::Text(_) => {}
             }
             let alternates_for_key: Vec<String> = if long_press {
@@ -367,8 +368,7 @@ pub(crate) fn save_clipboard(state: &Rc<RefCell<KeyboardApp>>) -> bool {
 /// `kibo clipboard ...` while the page was open are kept.
 fn reload_clipboard(state: &Rc<RefCell<KeyboardApp>>) {
     if let Some(path) = kibo_core::clipboard_store::clipboard_path() {
-        let fresh = kibo_core::clipboard_store::ClipboardStore::load(&path);
-        state.borrow_mut().clip_store = fresh;
+        state.borrow_mut().clip_store.reload_keep_session(&path);
     }
 }
 
@@ -970,21 +970,66 @@ fn toggle_modifier(state: &Rc<RefCell<KeyboardApp>>, modifier: Modifier) {
     request_rebuild(state);
 }
 
+/// Time window for two Shift taps to become Caps Lock (KBoard port Phase K0).
+const SHIFT_DOUBLE_TAP: Duration = Duration::from_millis(400);
+
+/// What a Shift tap does next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShiftTransition {
+    /// Caps Lock was on: turn every Shift state off.
+    Unlock,
+    /// Second tap within [`SHIFT_DOUBLE_TAP`]: lock Caps Lock.
+    Lock,
+    /// Second tap after the window: cancel the one-shot Shift.
+    Cancel,
+    /// Shift was off: latch one-shot Shift.
+    Latch,
+}
+
+fn shift_transition(locked: bool, latched: bool, elapsed: Option<Duration>) -> ShiftTransition {
+    if locked {
+        ShiftTransition::Unlock
+    } else if latched {
+        if elapsed.is_some_and(|since| since <= SHIFT_DOUBLE_TAP) {
+            ShiftTransition::Lock
+        } else {
+            ShiftTransition::Cancel
+        }
+    } else {
+        ShiftTransition::Latch
+    }
+}
+
 fn toggle_shift(state: &Rc<RefCell<KeyboardApp>>) {
     let (latched, locked) = {
         let mut st = state.borrow_mut();
-        if st.shift_locked {
-            st.shift_locked = false;
-            st.shift_latched = false;
-            (false, false)
-        } else if st.shift_latched {
-            st.shift_latched = false;
-            st.shift_locked = true;
-            (false, true)
-        } else {
-            st.shift_latched = true;
-            st.shift_locked = false;
-            (true, false)
+        let now = Instant::now();
+        let elapsed = st.shift_tap.map(|then| now.saturating_duration_since(then));
+        match shift_transition(st.shift_locked, st.shift_latched, elapsed) {
+            ShiftTransition::Unlock => {
+                st.shift_locked = false;
+                st.shift_latched = false;
+                st.shift_tap = None;
+                (false, false)
+            }
+            ShiftTransition::Lock => {
+                st.shift_latched = false;
+                st.shift_locked = true;
+                st.shift_tap = None;
+                (false, true)
+            }
+            ShiftTransition::Cancel => {
+                st.shift_latched = false;
+                st.shift_locked = false;
+                st.shift_tap = None;
+                (false, false)
+            }
+            ShiftTransition::Latch => {
+                st.shift_latched = true;
+                st.shift_locked = false;
+                st.shift_tap = Some(now);
+                (true, false)
+            }
         }
     };
     let st = state.borrow();
@@ -1356,6 +1401,30 @@ mod tests {
         assert!(is_cancel("cancelled"));
         assert!(!is_cancel("key injection thread is not running"));
         assert!(!is_cancel("cancelled by something else"));
+    }
+
+    #[test]
+    fn shift_second_tap_depends_on_the_400ms_window() {
+        use ShiftTransition::*;
+        assert_eq!(shift_transition(false, false, None), Latch);
+        assert_eq!(
+            shift_transition(false, true, Some(Duration::from_millis(399))),
+            Lock
+        );
+        assert_eq!(
+            shift_transition(false, true, Some(Duration::from_millis(400))),
+            Lock
+        );
+        assert_eq!(
+            shift_transition(false, true, Some(Duration::from_millis(401))),
+            Cancel
+        );
+        assert_eq!(shift_transition(false, true, None), Cancel);
+        assert_eq!(shift_transition(true, false, None), Unlock);
+        assert_eq!(
+            shift_transition(true, true, Some(Duration::from_millis(100))),
+            Unlock
+        );
     }
 
     #[test]

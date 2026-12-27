@@ -1,7 +1,9 @@
-//! `kibo clipboard`: manage the persistent clipboard history (Phase 4).
+//! `kibo clipboard`: manage the clipboard history (Phase 4, KBoard port K0).
 //!
-//! The store lives in `$XDG_DATA_HOME/kibo/clipboard.json` (owner-only, 0600).
-//! A running keyboard reloads the file when the clipboard page opens and on
+//! The store lives in `$XDG_DATA_HOME/kibo/clipboard.json` (owner-only, 0600,
+//! encrypted with `clipboard.key`). Pinned items are always saved; unpinned
+//! items are memory-only by default and `persist on` keeps them on disk. A
+//! running keyboard reloads the file when the clipboard page opens and on
 //! every new copy, so offline changes apply without a restart.
 
 use std::path::PathBuf;
@@ -63,6 +65,11 @@ pub(crate) enum ClipboardCommand {
         /// on or off
         state: String,
     },
+    /// Keep unpinned items on disk (on) or in memory only (off)
+    Persist {
+        /// on or off
+        state: String,
+    },
     /// Print the history file path
     Path,
 }
@@ -109,6 +116,11 @@ fn execute(command: ClipboardCommand) -> Result<()> {
             print_items(&store, &indices);
             if store.paused {
                 println!("(paused)");
+            }
+            if store.persist_unpinned {
+                println!("(unpinned items saved)");
+            } else {
+                println!("(unpinned items stay in memory)");
             }
             if store.expiry_days > 0 {
                 println!("(expiry {} days)", store.expiry_days);
@@ -205,6 +217,21 @@ fn execute(command: ClipboardCommand) -> Result<()> {
             store.paused = paused;
             store.save(&path)?;
             println!("KIBO clipboard paused={paused}");
+            Ok(())
+        }
+        ClipboardCommand::Persist { state } => {
+            let persist = match state.as_str() {
+                "on" | "true" | "1" => true,
+                "off" | "false" | "0" => false,
+                other => bail!("invalid persist state '{other}' (use on or off)"),
+            };
+            store.persist_unpinned = persist;
+            store.save(&path)?;
+            println!(
+                "KIBO clipboard persist_unpinned={} entries={}",
+                u8::from(persist),
+                store.disk_len()
+            );
             Ok(())
         }
     }

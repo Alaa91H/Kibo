@@ -26,6 +26,7 @@ Current release: **0.2.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 | Completion plan Phase 2 | Long-press alternates, modifier keys, Caps Lock, key repeat | Complete |
 | Completion plan Phase 3 | Text-editing panel | Complete |
 | Completion plan Phases 4–9 | Persistent clipboard history, Hunspell dictionaries, emoji data and kaomoji, translation extras, packaging and desktops, voice input | Planned; see [docs/ROADMAP.md](docs/ROADMAP.md) |
+| KBoard port (K0) | Plan K0–K9 in [docs/ROADMAP.md](docs/ROADMAP.md); Phase K0 fixes (somethe silence, 400 ms Shift/Caps Lock, clipboard memory default and encryption, space-row layout and `key_height`, config re-read before save); [docs/HARDWARE_CHECKLIST.md](docs/HARDWARE_CHECKLIST.md) | Phase K0 complete in headless WSL2; K1+ wait for the GPL-3.0-only license decision; no KBoard code read or copied yet (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)) |
 
 ## Features
 
@@ -34,12 +35,12 @@ Current release: **0.2.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 - **Text injection** — `zwp_virtual_keyboard_v1` on Wayland, XTest on X11. Typing runs on a background worker thread, so long text does not freeze the window. `kibo hide` and `kibo quit` stop the running injection and drop queued actions. On X11, characters the active layout produces as a single character are sent directly with their key codes; other characters (other scripts, dead keys, ligatures) fall back to a temporary key-code remap. Arabic presentation forms (lam-alef) are decomposed to logical characters, and harakat are sent with Shift.
 - **Layout switching** — Sway IPC and X11 XKB groups; the language button switches the system layout, and rows rebuild for the new layout.
 - **Digits** — Kibo types and displays only the Latin digits `0`–`9`. Arabic-Indic (٠–٩) and Extended Arabic-Indic/Persian digits are converted before text is stored, shown or typed: keys, suggestions, the translation panel, translation results, the dictionary and clipboard history (on save and on paste). There is no toggle.
-- **Pages** — `123` numbers and symbols (fixed Latin digit row `1234567890`), an emoji picker (32 emoji), and clipboard history (last 8 text entries, in memory only).
-- **Control keys** — Tab, Left, Right, Delete, Up, Down, Home, End, PageUp and PageDown, plus Ctrl, Alt, Super and Esc on the letters page.
+- **Pages** — `123` numbers and symbols (fixed Latin digit row `1234567890`), an emoji picker (32 emoji), and clipboard history (pinned items are always saved; unpinned items stay in memory for one hour by default, see Clipboard).
+- **Control keys** — Tab, Left, Right, Delete, Up, Down, Home, End, PageUp and PageDown share one navigation row with Esc; Ctrl, Alt and Super sit in the space row next to punctuation, space, period and Enter (KBoard port Phase K0).
 - **Long-press alternates and repeat** — holding a key that has alternates opens a bubble without taking focus (for example `. → ، ؟ !`, `ا → أ إ آ`); a small hint marks the first alternate. Space, Backspace, Delete and the arrow keys repeat while held. Configure `long_press.enabled`, `long_press.delay_ms` (150–1500) and custom `alternates` in the settings window or in the config.
-- **Modifiers and Caps Lock** — Ctrl, Alt, Super and Shift latch for one key; a double press locks the modifier; a double Shift is Caps Lock. Hiding or closing the keyboard clears every modifier.
+- **Modifiers and Caps Lock** — Ctrl, Alt, Super and Shift latch for one key; a double press locks the modifier. Two Shift taps within 400 ms lock Caps Lock; a second Shift tap after more than 400 ms cancels Shift instead of locking it. Hiding or closing the keyboard clears every modifier.
 - **Function page** — the `Fn` toolbar button opens F1–F12.
-- **Settings window** — the `⚙` toolbar button (or `kibo settings`) opens a separate focusable window for appearance (theme, font size, opacity), keyboard (number row, margins, always-on-top, suggestions, learn accepted words, autocorrect), long-press and alternate symbols. Changes apply at once and save to `config.json`; the window is rebuilt on each open so it shows the current config.
+- **Settings window** — the `⚙` toolbar button (or `kibo settings`) opens a separate focusable window for appearance (theme, font size, key height, opacity), keyboard (number row, margins, always-on-top, suggestions, learn accepted words, autocorrect), long-press and alternate symbols. Changes apply at once and save to `config.json`; the window is rebuilt on each open so it shows the current config.
 - **Text-editing panel** — the `✏` toolbar button opens a page with word jumps (`Ctrl+Left/Right`), arrows, Home/End, Select (arrows send Shift+arrows), All, Copy, Cut, Paste, Undo, Redo, Backspace, Delete, Up, Down and a Terminal mode that uses `Ctrl+Shift+C/X/V`. Paste converts forbidden digits before `Ctrl+V`, restores the previous clipboard text, and logs `KIBO edit paste mods=... digits_converted=0|1 chars=N`.
 - **Translation (online only)** — MyMemory (default) or a LibreTranslate server URL you configure. Network use requires explicit consent. No local translation engine and no model downloads.
 - **Translation panel** — toolbar button opens an in-window panel with editable text, target-language and source-language pickers, direction swap, Translate and Close buttons. The result is typed into the focused application.
@@ -98,10 +99,10 @@ This installs `kibo` to `$PREFIX/bin` (default `~/.local/bin`), the desktop entr
 | `kibo doctor [--json]` | Report platform capabilities and feature status with reasons |
 | `kibo translate ...` | Translate text through the configured online provider |
 | `kibo dictionary list\|add WORD\|remove WORD\|import FILE\|export FILE\|reset\|path` | Manage the local personal dictionary used by word suggestions |
-| `kibo clipboard list\|add TEXT\|pin N\|unpin N\|delete N\|clear-unpinned\|search QUERY\|export FILE\|import FILE\|expiry N\|pause on\|off\|path` | Manage the persistent clipboard history |
+| `kibo clipboard list\|add TEXT\|pin N\|unpin N\|delete N\|clear-unpinned\|search QUERY\|export FILE\|import FILE\|expiry N\|pause on\|off\|persist on\|off\|path` | Manage the clipboard history: pinned items are always saved, `persist on` also keeps unpinned items on disk |
 | `kibo clipboard-window [--close]` | Open the focusable clipboard manager window in the running instance, or close it |
 | `kibo settings [--close]` | Open the settings window in the running instance, or close it |
-| `kibo set <key> <value>` | Change one setting (for example `kibo set number_row on`, `kibo set font_size 18`) and save it; an unknown key or invalid value prints an error on stderr and exits with status 1 |
+| `kibo set <key> <value>` | Change one setting (for example `kibo set number_row on`, `kibo set font_size 18`, `kibo set key_height 56`) and save it; an unknown key or invalid value prints an error on stderr and exits with status 1 |
 | `kibo --version` | Print the version (release builds take it from the git tag) |
 
 ### Pages
@@ -111,13 +112,13 @@ The toolbar has buttons for `123` (numbers and symbols), `😀` (32 emoji), `�
 - **Text-editing panel** — word jumps, arrows (Shift+arrows in Select mode), Home/End, Select, All, Copy, Cut, Paste, Undo, Redo, Backspace, Delete, Up, Down, space and Enter. Terminal mode sends `Ctrl+Shift+C/X/V`. Paste converts Arabic-Indic digits to Latin digits before `Ctrl+V` by placing the converted text on the clipboard, and restores the previous clipboard text after 900 ms.
 - **Settings** — a separate focusable GTK window; every change is validated, applied immediately and saved to `config.json`.
 
-- **Clipboard** — watched without focus through `wlr-data-control` on Wayland or XFixes on X11. The history is stored at `$XDG_DATA_HOME/kibo/clipboard.json` (owner-only 0600) with no item-count or length limit in the store, newest first, without duplicates; Arabic digits are stored and typed as Latin digits. Pinned items stay until unpinned or deleted, and the clipboard page shows pinned items first (with a 📌 mark), then the newest items (up to 12 rows). The page has Pause/Resume, Clear unpinned (two clicks confirm) and Manage; holding an entry opens Pin/Unpin and Delete. The Manager window (the `Manage` button or `kibo clipboard-window`) is a separate focusable GTK window with a search entry, a list of pinned items first and then newest items, an editor for the selected item, and buttons for Save edit, Add pinned, Pin/Unpin, Delete, Clear unpinned and Close; it lists up to 200 rows, every action reloads and saves the store and refreshes the clipboard page, and `kibo clipboard-window --close` closes it. Offers that carry the KDE password-manager hint (`x-kde-passwordManagerHint`) are skipped and never stored or shown (checked in the Wayland MIME list and the X11 `TARGETS` list). The watchers have no size cap: long text and X11 `INCR` transfers are read whole, and a transfer must finish within a timeout (Wayland 10 s, X11 `INCR` 10 s); `kibo clipboard` lists, pins, deletes, searches, exports, imports, pauses/resumes the history and sets optional expiry in days for unpinned items (`kibo clipboard expiry N`, 0 turns it off; pinned items never expire). Clicking an entry types its text in the background; multi-line text sends Enter between lines and turns tabs into spaces.
+- **Clipboard** — watched without focus through `wlr-data-control` on Wayland or XFixes on X11. Pinned items are always saved to `$XDG_DATA_HOME/kibo/clipboard.json` (owner-only 0600) and stay until unpinned or deleted. Unpinned items stay in memory for one hour by default and expire after that; `kibo clipboard persist on` opts in to keeping unpinned items on disk without that one-hour expiry (`persist off` removes them from disk again). The file is encrypted at rest with ChaCha20-Poly1305; the random key lives next to it in `clipboard.key` (0600). There is no item-count or length limit in the store, newest first, without duplicates; Arabic digits are stored and typed as Latin digits. The clipboard page shows pinned items first (with a 📌 mark), then the newest items (up to 12 rows). The page has Pause/Resume, Clear unpinned (two clicks confirm) and Manage; holding an entry opens Pin/Unpin and Delete. The Manager window (the `Manage` button or `kibo clipboard-window`) is a separate focusable GTK window with a search entry, a list of pinned items first and then newest items, an editor for the selected item, and buttons for Save edit, Add pinned, Pin/Unpin, Delete, Clear unpinned and Close; it lists up to 200 rows, every action reloads and saves the store and refreshes the clipboard page, and `kibo clipboard-window --close` closes it. Offers that carry the KDE password-manager hint (`x-kde-passwordManagerHint`) are skipped and never stored or shown (checked in the Wayland MIME list and the X11 `TARGETS` list). The watchers have no size cap: long text and X11 `INCR` transfers are read whole, and a transfer must finish within a timeout (Wayland 10 s, X11 `INCR` 10 s); `kibo clipboard` lists, pins, deletes, searches, exports, imports, pauses/resumes the history and sets optional expiry in days for unpinned items (`kibo clipboard expiry N`, 0 turns it off; pinned items never expire). Clicking an entry types its text in the background; multi-line text sends Enter between lines and turns tabs into spaces.
 - **Emoji** — a fixed curated list, without search or categories yet.
 - **123** — Western digits and ASCII symbols with `⌫` on the third row, plus space and `⏎`.
 
 ### Control keys
 
-A fourth row on the letters page only: `⇥` (Tab), `←` (Left), `→` (Right), `⌦` (Delete), `↑` (Up), `↓` (Down), `Home`, `End`, `PgUp` (PageUp) and `PgDn` (PageDown). They are sent as real key events through the same path as `⌫` and `⏎` (Wayland keymap `us`, X11 XTest), so they work while focus stays in the application. Key repeat is not implemented yet.
+The navigation row on the letters page only (row 4, or row 5 when the number row is shown): `Esc`, `⇥` (Tab), `←` (Left), `→` (Right), `⌦` (Delete), `↑` (Up), `↓` (Down), `Home`, `End`, `PgUp` (PageUp) and `PgDn` (PageDown). They are sent as real key events through the same path as `⌫` and `⏎` (Wayland keymap `us`, X11 XTest), so they work while focus stays in the application. Key repeat is not implemented yet.
 
 ### Word suggestions
 
@@ -129,7 +130,7 @@ A three-slot bar above the keys is always present inside the window (empty slots
 - Latin text is matched case-insensitively; Arabic matching folds hamza forms (`أ إ آ ٱ` → `ا`, `ؤ` → `و`, `ئ` → `ي`), folds alef maqsura into yeh (`ى` → `ي`) and teh marbuta into heh (`ة` → `ه`), and ignores harakat and tatweel while keeping the original spelling for display and insertion.
 - Examples: `hel` → `help`, `hello`, `helpful`; `th` → `the`; `مرح` → `مرحبا`; `ان` → `أنا`; `علي` → `على`; `مدرسه` → `مدرسة`.
 - Accepting a suggestion types only the missing letters through the normal injection path (no clipboard and no Enter). The suffix follows the typed case: `Hel` + `hello` → `Hello`, `HEL` + `hello` → `HELLO`, mixed case `hEL` gives `hELlo`. When the typed letters differ from the suggestion only in Arabic spelling (hamza forms, `ى`/`ي` or `ة`/`ه`), accepting erases the typed word and types the suggestion (`ان` + `أنا` → `أنا`, `علي` + `على` → `على`).
-- The tracked word comes from Kibo key presses only; it ends on space, punctuation, emoji, control keys, page changes, layout changes, opening or closing the translation panel, and after 5 seconds without typing. Backspace over an Arabic diacritic removes only the mark.
+- The tracked word comes from Kibo key presses only; it ends on space, punctuation, emoji, control keys, page changes, layout changes, opening or closing the translation panel, and after 5 seconds without typing. After that timeout suggestions stay off until the next space or punctuation, so typing the tail of a word (`somethe` → `the`) never starts suggestions or inserts a suffix built from part of a word. Backspace over an Arabic diacritic removes only the mark.
 - Set `keyboard.suggestions` to `false` in the configuration to disable the bar, and `keyboard.learning` to `false` to stop learning accepted words (both have switches in the settings window; `kibo set suggestions off` and `kibo set learning off` also work).
 - **Autocorrect (off by default)** — set `keyboard.autocorrect` to `true` (the "Autocorrect" switch in settings or `kibo set autocorrect on`) to fix a word from a small typo table when you type a space or separator (`. , ! ? ، ؛ : ;`). The table has 16 English and 15 Arabic entries, for example `teh` → `the`, `adn` → `and`, `thier` → `their`, `هاذا` → `هذا`, `مدرسه` → `مدرسة`, `كلمه` → `كلمة`, `انا` → `أنا`. Real words, names and unlisted words (`dog`, `red`, `car`, `علي`, `كاتب`, `حالكم`) stay as typed; Arabic words with diacritics are left alone; Latin case is kept (`Teh` → `The`, `TEH` → `THE`). One immediate Backspace (within 5 seconds) restores the typed word and removes the separator; any other key, hide, page or layout switch, settings change, edit-panel use or translation insertion ends that undo. Typing the same separator again corrects the word again.
 
@@ -190,7 +191,9 @@ printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network
     "layout_override": null,
     "suggestions": true,
     "learning": true,
-    "autocorrect": false
+    "autocorrect": false,
+    "number_row": false,
+    "key_height": 44
   },
   "translation": {
     "provider": "mymemory",
@@ -205,14 +208,14 @@ printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network
 - `side_margin`, `bottom_margin` — initial position (layer-shell margins on Wayland, starting position on X11).
 - `always_on_top` — applies on X11 (`_NET_WM_STATE_ABOVE`); on Wayland the window always sits in the `top` layer.
 - `layout_override` — XKB layout name used instead of the system layout (for example `"ara"`).
-- `number_row` — show the fixed Latin number row `1234567890` (default `true`).
-- `theme` (`dark` or `light`), `font_size` (10–28), `opacity` (30–100) — appearance; applied at once.
+- `number_row` — show the fixed Latin number row `1234567890` (default `false`).
+- `theme` (`dark` or `light`), `font_size` (10–32), `key_height` (32–64, default 44), `opacity` (40–100) — appearance; applied at once. `key_height` changes the height of every key and of the keyboard window.
 - `alternates` — custom long-press alternate lists per key label (for example `{"a": ["à", "á"]}`); digits move to the top row when `number_row` is off.
 - `long_press.enabled` (default `true`) and `long_press.delay_ms` (150–1500, default 400) — long-press bubble.
 - `suggestions` — show the word-suggestion bar (default `true`).
 - `translation` — settings for the CLI and the panel: `provider` (`mymemory`, `libretranslate`, or `null` to disable), `libretranslate_url`, `source` (`auto` or a language code), `target`, and `network_consent` (default `false`).
 
-Loading is lenient per field: an invalid value (for example `"target": "arabic"` or a negative margin) falls back to the default for that field while every valid field is kept; a file that is not valid JSON still reports an error. The keyboard shows a warning in its status line that names the rejected fields and logs `KIBO config warnings=<count> fields=<list>`; `kibo translate` prints the same warnings on stderr. Saving is atomic (temporary file then rename), validates values, keeps unknown top-level fields, and refuses to overwrite a corrupt configuration file.
+Loading is lenient per field: an invalid value (for example `"target": "arabic"` or a negative margin) falls back to the default for that field while every valid field is kept; a file that is not valid JSON still reports an error. Settings changes and language choices in a running Kibo re-read `config.json` before saving, so a manual edit made while Kibo runs survives the next save. The keyboard shows a warning in its status line that names the rejected fields and logs `KIBO config warnings=<count> fields=<list>`; `kibo translate` prints the same warnings on stderr. Saving is atomic (temporary file then rename), validates values, keeps unknown top-level fields, and refuses to overwrite a corrupt configuration file.
 
 ## Testing
 

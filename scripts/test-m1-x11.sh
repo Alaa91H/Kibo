@@ -322,7 +322,7 @@ EXP=$(python3 -c 'print("a"*20,end="")')
 if wait_field "$EXP"; then pass "Backspace removed the last character"; else fail "after backspace expected 20a got \"$(field_get text)\""; fi
 wait_log '^KIBO key control=backspace injected=true' && pass "Backspace sent as key event (control=backspace)" || fail "no backspace control log"
 ACT0=$(field_get activations); [ -n "$ACT0" ] || ACT0=0
-click_key 4 3
+click_key 3 6
 ACT_OK=0
 for _ in $(seq 1 40); do
   ACT=$(field_get activations)
@@ -580,6 +580,7 @@ if wait_field "$EXP_HAMZA"; then pass "X11: hamza-insensitive suggestion 'انَ
 wait_log '^KIBO suggest accept word="أنا" chars=3 inserted=true' && pass "X11: 'أنا' accept logged (word=أنا, 3 chars replaced)" || fail "X11 no أنا accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
 
 echo "--- 123/symbols, emoji and clipboard pages ---"
+"$KIBO" clipboard persist on > "$RT/clip_persist.out" 2>&1 || fail "X11 clipboard persist on failed: $(cat "$RT/clip_persist.out")"
 PAGE_CYCLES=$(field_get focus_cycles)
 click_button clip
 N=$(wait_keys "$N") || fail "no geometry block after clip button"
@@ -765,7 +766,8 @@ xdotool type --delay 25 "Edited 9"; sleep 0.3
 xdotool key ctrl+Tab; sleep 0.25
 xdotool key Return; sleep 0.5
 if wait_log '^KIBO clipboard window action=save changed=1 chars=8 entries=5'; then pass "X11 Save edit replaced the selected clipboard item"; else fail "X11 manager Save edit not logged: $(grep '^KIBO clipboard window action' "$RT/kibo.log" | tail -1)"; fi
-if python3 - "$RT/data/kibo/clipboard.json" <<'PY'
+"$KIBO" clipboard export "$RT/clip_export_x11.json" > /dev/null 2>&1 || fail "X11 clipboard export after manager edit failed"
+if python3 - "$RT/clip_export_x11.json" <<'PY'
 import json,sys
 d=json.load(open(sys.argv[1],encoding="utf-8"))
 texts=[i["text"] for i in d["items"]]
@@ -773,7 +775,7 @@ assert "Edited 9" in texts, texts
 assert "Xclip سلام" not in texts, texts
 assert len(texts)==5, len(texts)
 PY
-then pass "X11 manager Save edit wrote the new text to clipboard.json"; else fail "X11 clipboard.json after manager edit did not match"; fi
+then pass "X11 manager Save edit wrote the new text to the encrypted clipboard store"; else fail "X11 clipboard store after manager edit did not match"; fi
 "$KIBO" clipboard-window --close > "$RT/clip_win_close.out" 2>&1 || fail "X11 clipboard-window close failed"
 wait_log '^KIBO clipboard window closed' || fail "X11 clipboard manager window did not close"
 sleep 0.3
@@ -1087,10 +1089,8 @@ N=$(wait_keys "$N") || fail "X11: no geometry block after Shift+Left chord"
 C=$(count_log '^KIBO key control=end injected=true'); click_label "End"
 wait_count '^KIBO key control=end injected=true' "$C" || fail "X11: End before Caps Lock not logged"
 sleep 0.2
-C=$(count_log '^KIBO key shift latched=1'); click_label "⇧"
-wait_count '^KIBO key shift latched=1' "$C" || fail "X11: first Shift for Caps Lock not logged"
-C=$(count_log '^KIBO key shift locked=1'); click_label "⇧"
-wait_count '^KIBO key shift locked=1' "$C" && pass "X11: double Shift locks Caps Lock" || fail "X11: Caps Lock lock not logged"
+C=$(count_log '^KIBO key shift locked=1'); click_label "⇧"; sleep 0.1; click_label "⇧"
+wait_count '^KIBO key shift locked=1' "$C" && pass "X11: double Shift within 400 ms locks Caps Lock" || fail "X11: Caps Lock lock not logged"
 for _ in $(seq 1 60); do [ "$(meta_shift 2>/dev/null)" = "1" ] && geom find "H" > /dev/null 2>&1 && break; sleep 0.1; done
 N=$(count_log '^KIBO keys_begin')
 [ "$(meta_shift)" = "1" ] && pass "X11: Caps Lock keeps the shifted labels" || fail "X11: Caps Lock meta: $(geom meta)"
@@ -1128,9 +1128,7 @@ for _ in $(seq 1 20); do [ "$(field_len)" = "$LEN_R" ] && break; sleep 0.1; done
 [ "$(field_len)" = "$LEN_R" ] || fail "X11: could not clear repeated spaces: len=$(field_len)"
 C=$(count_log '^KIBO key modifier name=ctrl state=once'); click_label "Ctrl"
 wait_count '^KIBO key modifier name=ctrl state=once' "$C" || fail "X11: Ctrl latch before hide not logged"
-C=$(count_log '^KIBO key shift latched=1'); click_label "⇧"
-wait_count '^KIBO key shift latched=1' "$C" || fail "X11: Shift latch before hide not logged"
-C=$(count_log '^KIBO key shift locked=1'); click_label "⇧"
+C=$(count_log '^KIBO key shift locked=1'); click_label "⇧"; sleep 0.1; click_label "⇧"
 wait_count '^KIBO key shift locked=1' "$C" || fail "X11: Caps Lock before hide not logged"
 "$KIBO" hide > "$RT/hide-p2.out" 2>&1
 sleep 0.4

@@ -146,8 +146,21 @@ pub(crate) fn wire(state: &Rc<RefCell<KeyboardApp>>) {
 
 /// Save the current config; a failed save keeps the value in memory only and
 /// is reported as `saved=false` (no fake success).
-fn persist_config(st: &KeyboardApp) -> bool {
-    match st.config.save() {
+fn persist_config(st: &mut KeyboardApp) -> bool {
+    // Re-read config.json first so manual edits made while Kibo runs survive;
+    // only the translation values changed in the panel are written back.
+    let Some(path) = kibo_core::config::config_path() else {
+        eprintln!("kibo: saving config failed: no config directory (HOME is not set)");
+        return false;
+    };
+    let result = kibo_core::config::Config::read_from(&path).and_then(|mut fresh| {
+        fresh.translation = st.config.translation.clone();
+        fresh.save_to(&path)?;
+        st.config = fresh;
+        crate::settings::apply_visual(st);
+        Ok(())
+    });
+    match result {
         Ok(()) => true,
         Err(err) => {
             eprintln!("kibo: saving config failed: {err:#}");
@@ -213,7 +226,7 @@ fn pick_language(state: &Rc<RefCell<KeyboardApp>>, source: bool, code: Option<&'
         } else {
             st.config.translation.target = resolved.to_string();
         }
-        let saved = persist_config(&st);
+        let saved = persist_config(&mut st);
         st.set_page(Page::Letters);
         st.set_status("");
         refresh(&mut st);
@@ -250,7 +263,7 @@ pub(crate) fn swap(state: &Rc<RefCell<KeyboardApp>>) {
     cancel_on_edit(&mut st);
     st.config.translation.source = plan.source;
     st.config.translation.target = plan.target;
-    let saved = persist_config(&st);
+    let saved = persist_config(&mut st);
     st.translator_text.clear();
     st.set_status("");
     refresh(&mut st);

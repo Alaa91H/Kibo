@@ -39,7 +39,8 @@ pub(crate) struct Shell {
 /// CSS applied on top of the base style for the chosen theme and font size.
 pub(crate) fn dynamic_css(config: &KeyboardConfig) -> String {
     let font = config.font_size;
-    let mut css = format!(".kibo-key {{ font-size: {font}px; }}\n");
+    let height = config.key_height;
+    let mut css = format!(".kibo-key {{ font-size: {font}px; min-height: {height}px; }}\n");
     if config.theme == "light" {
         css.push_str(
             "window.kibo-window { background-color: #eef3f5; }\n\

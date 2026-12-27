@@ -125,3 +125,44 @@ Toolbar button opens a focusable panel with: arrows, selection mode, select all,
 | 7 | Translation extras and layout watcher | Planned |
 | 8 | Packaging, portal/libei, Hyprland, real hardware | Planned |
 | 9 | Offline voice input | Planned |
+
+## KBoard port plan (added 2026-12-27)
+
+Source: the KBoard port prompt (`kibo-kboard-port-prompt.md`, 2026-12-27). Goal: port the features, behavior and design of [KBoard](https://github.com/DevL0rd/KBoard) (reference commit `5988781c8ad207cbcb4b1868e92897cb771ff18c`, read-only clone outside the repository at `../KBoard-ref`) into Kibo as native Rust, and exceed it in Arabic support, environments and translation.
+
+### License gate (must pass before any code is ported)
+
+- KBoard is GPL-3.0-only; Kibo is GPL-3.0-or-later. Porting KBoard code is a derivative work, so the combined project becomes GPL-3.0-only. The user must approve this in writing before any KBoard line, data file or asset is read or reused.
+- If the user refuses, features are built only from KBoard's README behavior descriptions and KBoard code is not read.
+- Every ported file carries an SPDX header, the original copyright holders, its source path and commit; `THIRD_PARTY_NOTICES.md` tracks data licenses (`en.freq` CC-BY-SA-4.0, `en.ngram` CC-BY 2.0 FR, Unicode data, KBoard's notice file). The KBoard name and logo are not used.
+- Status: **waiting for user approval**. Phase K0 below uses prompt descriptions only and no KBoard code.
+
+### KBoard port rules
+
+- One phase at a time: finish a phase, run its checks, commit, report (feature | in KBoard | in Kibo | where tested; what is unverified; open issues), then wait for approval before the next phase.
+- Kibo limits stay: no root, `uinput`, udev or system extensions; no focus stealing; no network without explicit consent; no keystroke log; fixed Latin digits `0123456789` on every ported surface, including number and phone pages; no existing Kibo feature is removed.
+- For every feature: read the reference code and tests, port the tests first, write the logic in `kibo-core` without GTK, then the UI, then the Arabic counterpart.
+
+### KBoard port phases
+
+| Phase | Scope | Status |
+|---|---|---|
+| K0 — Fixes | 1) `somethe` bug: after the 5 s timeout the tracker restarts mid-word; stop suggestions until the nearest separator and never insert a suffix built from part of a word. 2) Shift: Caps Lock only by two taps within about 400 ms; a late second tap cancels Shift. 3) Clipboard: unpinned history in memory by default with a one-hour expiry; unlimited persistence on disk is opt-in; pinned items are always saved; add encryption. 4) Height: Ctrl, Alt and Super in the space row; merge the navigation rows; add a keyboard height option. 5) Settings: a manual edit of `config.json` while Kibo runs is erased by the first save; re-read the file before saving. 6) Run Sway and X11 suites and add a checklist for a real device and touch screen. | Complete (2026-12-27); unit 160, Sway PASS=287, X11 PASS=209; hardware checklist added, hardware run pending |
+| K1 — Input-method spike | Try `zwp_input_method_v1` with KWin (as in the reference `src/platform/`) and `zwp_input_method_v2` with Sway and Hyprland; check whether GTK4 can show an input-panel surface on KWin; if not, present alternatives and costs before changing the UI library; X11 stays on XTest; document what does not work there. Gain: automatic show on field click, no learning in password fields, correction based on real surrounding text. | Planned (license gate first) |
+| K2 — Typing engine | Three suggestions with the middle one the proposed correction; automatic correction aware of nearby keys with Backspace undo; next-word prediction; learning words and forgetting them by long press; capitalization at sentence start; double space becomes a period; spacing around punctuation; text shortcuts. Arabic: Hunspell dictionary, frequency lists and n-grams (FrequencyWords, Tatoeba after license check) with hamza/yeh/teh-marbuta folds. | Planned |
+| K3 — Layouts and design | JSON layouts re-read on change, with Arabic layouts; key styles, key bubble, ripple, long-press ring, alternates window, correction flash; system-following colors, corner radius, spacing and font size controls, split keyboard for wide screens, symbol/number/phone pages, swipe down to hide; full right-to-left Arabic UI with layout key order kept; compare screenshots with the reference in every report. | Planned |
+| K4 — Gestures | Swipe typing with a glowing trail in Arabic and English; cursor movement on the space bar; swipe from Backspace to select and delete words; every gesture can be disabled. | Planned |
+| K5 — Emoji | Categories, Arabic and English search, saved skin tones, recent and favorites, a Kaomoji tab, emoji suggestions while typing, hiding glyphs the font does not support. | Planned |
+| K6 — Clipboard | Thumbnails, link cards, OTP highlighting, quick-paste strip, swipe to delete, filters, pause bar; keep the manager window, search, edit and export. | Planned |
+| K7 — Settings | Pages with live preview, search, modified marker, reset to default, undo, export and import. | Planned |
+| K8 — Add-ons | Key sounds (CC0) and vibration, gamepad; offline voice with `whisper.cpp` (Whisper models for Arabic; Parakeet is European-only); GIFs off by default with network consent and a KLIPY key. | Planned |
+| K9 — The rest | Remaining `ROADMAP.md` work: translation extras, `.deb` and AppImage, per-application rules, GNOME support. | Planned |
+
+### When Kibo is better than KBoard (acceptance)
+
+- Every feature in KBoard's README exists in Kibo, or the reason it is absent is written down.
+- Every writing feature works in Arabic.
+- Kibo works on KDE, Sway and X11, with translation.
+- Key response is under 16 ms and suggestions under 20 ms.
+- Coverage is at least 98 % English and 95 % Arabic on an independent test text.
+- Tested on real hardware; simulation alone does not count.

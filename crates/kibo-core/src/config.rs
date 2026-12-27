@@ -43,6 +43,10 @@ pub const FONT_SIZE_MIN: u32 = 10;
 pub const FONT_SIZE_MAX: u32 = 32;
 /// Lowest and highest accepted window opacity in percent.
 pub const OPACITY_MIN: u8 = 40;
+/// Lowest and highest accepted key height in pixels (KBoard port Phase K0).
+pub const KEY_HEIGHT_MIN: u32 = 32;
+pub const KEY_HEIGHT_MAX: u32 = 64;
+pub const KEY_HEIGHT_DEFAULT: u32 = 44;
 
 /// Keyboard window settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +76,8 @@ pub struct KeyboardConfig {
     pub theme: String,
     /// Key label font size in pixels (10 to 32).
     pub font_size: u32,
+    /// Key height in pixels (32 to 64); changes the keyboard height.
+    pub key_height: u32,
     /// Window opacity in percent (40 to 100).
     pub opacity: u8,
     /// User overrides of long-press alternate symbols per key label
@@ -122,6 +128,7 @@ impl Default for KeyboardConfig {
             number_row: false,
             theme: "dark".into(),
             font_size: 17,
+            key_height: KEY_HEIGHT_DEFAULT,
             opacity: 100,
             alternates: crate::alternates::AlternateMap::new(),
         }
@@ -270,6 +277,14 @@ impl Config {
                     _ => warnings.push("keyboard.font_size".to_string()),
                 }
             }
+            if keyboard.contains_key("key_height") {
+                match field::<u32>(keyboard, "key_height") {
+                    Some(value) if (KEY_HEIGHT_MIN..=KEY_HEIGHT_MAX).contains(&value) => {
+                        config.keyboard.key_height = value;
+                    }
+                    _ => warnings.push("keyboard.key_height".to_string()),
+                }
+            }
             if keyboard.contains_key("opacity") {
                 match field::<u8>(keyboard, "opacity") {
                     Some(value) if (OPACITY_MIN..=100).contains(&value) => {
@@ -415,6 +430,21 @@ impl Config {
         Ok(())
     }
 
+    /// Read and validate the config file at `path`. A missing file gives the
+    /// defaults; manual edits made while Kibo runs are read again before a
+    /// save so the next save does not overwrite them (KBoard port Phase K0).
+    pub fn read_from(path: &std::path::Path) -> Result<Self> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => {
+                let (config, _warnings) = Self::from_json_report(&text)
+                    .with_context(|| format!("invalid config {}", path.display()))?;
+                Ok(config)
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(err) => Err(err).with_context(|| format!("read {}", path.display())),
+        }
+    }
+
     /// Load from disk; a missing or invalid file yields the defaults. Rejected
     /// single values are reported on stderr; the GUI shows them in the status
     /// line and test-io log instead ([`Config::load_report`]).
@@ -453,6 +483,11 @@ impl Config {
         }
         if !(FONT_SIZE_MIN..=FONT_SIZE_MAX).contains(&self.keyboard.font_size) {
             anyhow::bail!("keyboard.font_size must be between {FONT_SIZE_MIN} and {FONT_SIZE_MAX}");
+        }
+        if !(KEY_HEIGHT_MIN..=KEY_HEIGHT_MAX).contains(&self.keyboard.key_height) {
+            anyhow::bail!(
+                "keyboard.key_height must be between {KEY_HEIGHT_MIN} and {KEY_HEIGHT_MAX}"
+            );
         }
         if !(OPACITY_MIN..=100).contains(&self.keyboard.opacity) {
             anyhow::bail!("keyboard.opacity must be between {OPACITY_MIN} and 100");
@@ -690,11 +725,46 @@ mod tests {
     }
 
     #[test]
+    fn read_from_keeps_manual_edits_for_the_next_save() {
+        let path = temp_config_path("manual");
+        std::fs::write(&path, r#"{"keyboard":{"theme":"light","font_size":22}}"#)
+            .expect("seed manual edit");
+        // The running app re-reads the file, changes one value and saves.
+        let mut fresh = Config::read_from(&path).expect("read manual edit");
+        assert_eq!(fresh.keyboard.theme, "light");
+        assert_eq!(fresh.keyboard.font_size, 22);
+        fresh.keyboard.opacity = 80;
+        fresh.save_to(&path).expect("save merged config");
+        let saved = Config::read_from(&path).expect("reload");
+        assert_eq!(saved.keyboard.theme, "light");
+        assert_eq!(saved.keyboard.font_size, 22);
+        assert_eq!(saved.keyboard.opacity, 80);
+        // A missing file reads as defaults; invalid JSON is an error.
+        let missing = temp_config_path("manual-missing");
+        assert_eq!(
+            Config::read_from(&missing).expect("defaults"),
+            Config::default()
+        );
+        std::fs::write(&path, "{not json").expect("seed corrupt");
+        assert!(Config::read_from(&path).is_err());
+        assert_eq!(
+            Config::from_json(r#"{"keyboard":{"key_height":20}}"#)
+                .expect("lenient")
+                .keyboard
+                .key_height,
+            44
+        );
+        let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+        let _ = std::fs::remove_dir_all(missing.parent().expect("dir"));
+    }
+
+    #[test]
     fn phase1_settings_defaults_and_lenient_values() {
         let config = Config::default();
         assert!(!config.keyboard.number_row);
         assert_eq!(config.keyboard.theme, "dark");
         assert_eq!(config.keyboard.font_size, 17);
+        assert_eq!(config.keyboard.key_height, 44);
         assert_eq!(config.keyboard.opacity, 100);
         assert!(config.long_press.enabled);
         assert_eq!(config.long_press.delay_ms, 400);

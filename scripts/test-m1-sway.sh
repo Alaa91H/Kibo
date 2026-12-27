@@ -318,12 +318,19 @@ if [ "$M_LAYOUT" = "us" ] && [ "$M_NAME" = "English (US)" ] && [ "$M_SHIFT" = "0
 else
   fail "A initial meta unexpected: $META"
 fi
-K00=$(geom key 0 0); K11=$(geom key 1 1); ROW2_LAST=$(geom key 2 12); R33=$(geom key 4 3)
-echo "us keys: row0col0=$K00 row1col1=$K11 row2col12=$ROW2_LAST row4col3=$R33"
+K00=$(geom key 0 0); K11=$(geom key 1 1); ROW2_LAST=$(geom key 2 12); R33=$(geom key 3 6)
+echo "us keys: row0col0=$K00 row1col1=$K11 row2col12=$ROW2_LAST row3col6=$R33"
 [ "$(echo "$K00" | cut -d'|' -f1)" = "q" ] && pass "A us row0 col0 = q" || fail "A us row0 col0 label: $K00"
 [ "$(echo "$K11" | cut -d'|' -f1)" = "s" ] && pass "A us row1 col1 = s" || fail "A us row1 col1 label: $K11"
 [ "$(echo "$ROW2_LAST" | cut -d'|' -f1)" = "⌫" ] && pass "A home row ends with Backspace (row2 col12)" || fail "A row2 col12 label: $ROW2_LAST"
-[ "$(echo "$R33" | cut -d'|' -f1)" = "⏎" ] && pass "A bottom row ends with Enter (row4 col3)" || fail "A row4 col3 label: $R33"
+[ "$(echo "$R33" | cut -d'|' -f1)" = "⏎" ] && pass "A space row ends with Enter (row3 col6)" || fail "A row3 col6 label: $R33"
+# KBoard port K0: Ctrl, Alt and Super share the space row; Esc joins the nav row.
+ROW3=""
+for C in 0 1 2 3 4 5 6; do ROW3="$ROW3$(geom key 3 "$C" 2>/dev/null | cut -d'|' -f1)|"; done
+[ "$ROW3" = "Ctrl|Alt|Super|,|Space|.|⏎|" ] && pass "A space row holds Ctrl, Alt and Super with punctuation, space and Enter" || fail "A space row labels: $ROW3"
+ROW4=""
+for C in 0 1 2 3 4 5 6 7 8 9 10; do ROW4="$ROW4$(geom key 4 "$C" 2>/dev/null | cut -d'|' -f1)|"; done
+[ "$ROW4" = "Esc|⇥|←|→|⌦|↑|↓|Home|End|PgUp|PgDn|" ] && pass "A navigation row merges Esc with Tab, arrows, Delete, Home/End and PageUp/PageDown" || fail "A nav row labels: $ROW4"
 
 take_bbox "$RT/shot_initial.png" initial
 if [ "$OX" -lt 0 ]; then fail "A keyboard window not found in screenshot"; exit 1; fi
@@ -365,7 +372,7 @@ EXP=$(python3 -c 'print("sss",end="")')
 if wait_field "$EXP"; then pass "A Backspace removed the last character"; else fail "A after backspace expected \"$EXP\" got \"$(field_get text)\""; fi
 wait_log '^KIBO key control=backspace injected=true' && pass "A Backspace sent as key event (control=backspace)" || fail "A no backspace control log"
 ACT0=$(field_get activations); [ -n "$ACT0" ] || ACT0=0
-click_key 4 3
+click_key 3 6
 ACT_OK=0
 for _ in $(seq 1 40); do
   ACT=$(field_get activations)
@@ -847,6 +854,16 @@ click_button sugg0
 sleep 0.4
 if [ "$(field_get text)" = "$TXT_TM" ]; then pass "B suggestion slot is inactive after the timeout"; else fail "B timeout suggestion fired: got \"$(field_get text)\" expected \"$TXT_TM\""; fi
 if [ "$(field_get active)" = "True" ] && [ "$(field_get focus_cycles)" = "1" ]; then pass "B focus stayed in the app through the suggestion timeout"; else fail "B focus changed after timeout: active=$(field_get active) cycles=$(field_get focus_cycles)"; fi
+echo "--- B: somethe: no suggestions from a word tail after a timeout ---"
+for LAB in ع ل ي; do click_label "$LAB"; sleep 0.12; done
+TXT_ST=$(field_get text)
+click_button sugg0; sleep 0.4
+if [ "$(field_get text)" = "$TXT_ST" ]; then pass "B after a timeout the word tail gets no suggestion until a space (somethe bug)"; else fail "B somethe tail suggestion fired: got \"$(field_get text)\" expected \"$TXT_ST\""; fi
+click_label "Space"; sleep 0.5
+for LAB in ع ل ي; do click_label "$LAB"; sleep 0.12; done
+TXT_ST2=$(field_get text)
+click_button sugg0; sleep 0.5
+if [ "$(field_get text)" != "$TXT_ST2" ]; then pass "B a space ends the timeout silence and suggestions work again"; else fail "B no suggestions after a space: \"$(field_get text)\""; fi
 echo "--- B: hide cancels long typing in progress (Wayland vkbd) ---"
 TY_C_LEN=$(field_len)
 TY_C_FULL=$((TY_C_LEN + 5000))
@@ -1067,6 +1084,10 @@ printf 'clip نص' | wl-copy 2>>"$RT/wl-copy.err" || fail "D wl-copy failed: $(t
 CLIP_OK=0
 for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=7 entries=1' "$RT/kibo.log" && { CLIP_OK=1; break; }; sleep 0.1; done
 [ "$CLIP_OK" = "1" ] && pass "D clipboard watcher reported 'clip نص' without focus (chars=7 entries=1)" || fail "D no clipboard text log: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
+if [ -f "$RT/data/kibo/clipboard.json" ] && ! grep -q "clip نص" "$RT/data/kibo/clipboard.json"; then pass "D clipboard store is encrypted at rest (copied text not in clipboard.json)"; else fail "D clipboard store missing or plaintext"; fi
+KEYMODE=$(stat -c '%a' "$RT/data/kibo/clipboard.key" 2>/dev/null)
+[ "$KEYMODE" = "600" ] && pass "D clipboard encryption key file is owner-only (0600)" || fail "D clipboard key mode: ${KEYMODE:-missing}"
+if ! "$KIBO" clipboard list | grep -q 'clip'; then pass "D an unpinned copy stays in memory by default (not in kibo clipboard list)"; else fail "D unpinned copy was persisted by default: $("$KIBO" clipboard list)"; fi
 N=$(wait_keys "$N") || fail "D no geometry block after clipboard text arrived"; sync_origin
 CL=$(geom find "clip نص") || fail "D clipboard entry not in geometry: $(geom key 0 0)"
 click_key "$(echo "$CL" | cut -d'|' -f1)" "$(echo "$CL" | cut -d'|' -f2)"
@@ -1194,6 +1215,17 @@ for _ in $(seq 1 60); do geom find "7" > /dev/null 2>&1 || break; sleep 0.1; don
 N=$(count_log '^KIBO keys_begin')
 sync_origin
 if geom find "7" > /dev/null 2>&1; then fail "D number row still present after disabling"; else pass "D disabling the number row removes the digit keys"; fi
+# KBoard port K0: key_height option changes the keyboard height.
+H0=$(geom meta | cut -d'|' -f5)
+"$KIBO" set key_height 60 >/dev/null 2>&1
+wait_log '^KIBO settings changed key="key_height" value="60"' || fail "D key_height setting not logged"
+H1=0
+for _ in $(seq 1 60); do H1=$(geom meta 2>/dev/null | cut -d'|' -f5); [ "${H1:-0}" -gt "$H0" ] && break; sleep 0.1; done
+if [ "${H1:-0}" -gt "$H0" ]; then pass "D key_height raises the keyboard height ($H0 -> $H1)"; else fail "D key_height height: $H0 -> $H1"; fi
+"$KIBO" set key_height 44 >/dev/null 2>&1
+wait_log '^KIBO settings changed key="key_height" value="44"' || fail "D key_height restore not logged"
+for _ in $(seq 1 60); do H2=$(geom meta 2>/dev/null | cut -d'|' -f5); [ "${H2:-0}" = "$H0" ] && break; sleep 0.1; done
+N=$(count_log '^KIBO keys_begin'); sync_origin
 "$KIBO" set side_margin 30 >/dev/null 2>&1
 "$KIBO" set bottom_margin 40 >/dev/null 2>&1
 wait_log '^KIBO settings changed key="bottom_margin" value="40"' || fail "D bottom margin setting not logged"
@@ -1203,6 +1235,22 @@ click_label "q"
 if wait_field "${FIELD_TXT_P1}q"; then pass "D new side and bottom margins moved the window and clicks still land"; else fail "D click after margin change failed: got $(field_get text)"; fi
 click_label "⌫"
 wait_field "$FIELD_TXT_P1" || fail "D field not restored after the margin-change click"
+# KBoard port K0: a manual edit of config.json while Kibo runs survives the next save.
+python3 - "$RT/config/kibo/config.json" <<'PY'
+import json,sys
+p=sys.argv[1]
+c=json.load(open(p,encoding="utf-8"))
+c["keyboard"]["font_size"]=21
+json.dump(c,open(p,"w",encoding="utf-8"),indent=2)
+PY
+"$KIBO" set opacity 90 >/dev/null 2>&1
+wait_log '^KIBO settings changed key="opacity" value="90"' || fail "D opacity 90 not logged"
+if python3 - "$RT/config/kibo/config.json" <<'PY'
+import json,sys
+kb=json.load(open(sys.argv[1],encoding="utf-8"))["keyboard"]
+assert kb["font_size"]==21 and kb["opacity"]==90, kb
+PY
+then pass "D a manual edit of config.json while Kibo runs survives the next save"; else fail "D manual config edit was erased: $(cat "$RT/config/kibo/config.json")"; fi
 "$KIBO" set side_margin 24 >/dev/null 2>&1
 "$KIBO" set bottom_margin 24 >/dev/null 2>&1
 "$KIBO" set theme dark >/dev/null 2>&1
@@ -1271,11 +1319,9 @@ sync_origin
 C=$(count_log '^KIBO key control=end injected=true'); click_label "End"
 wait_count '^KIBO key control=end injected=true' "$C" || fail "D End before Caps Lock not logged"
 sleep 0.2
-# Double Shift = Caps Lock
-C=$(count_log '^KIBO key shift latched=1'); click_label "⇧"
-wait_count '^KIBO key shift latched=1' "$C" || fail "D first Shift for Caps Lock not logged"
-C=$(count_log '^KIBO key shift locked=1'); click_label "⇧"
-wait_count '^KIBO key shift locked=1' "$C" && pass "D double Shift locks Caps Lock" || fail "D Caps Lock lock not logged"
+# Double Shift within 400 ms = Caps Lock (KBoard port K0)
+C=$(count_log '^KIBO key shift locked=1'); click_label "⇧"; sleep 0.1; click_label "⇧"
+wait_count '^KIBO key shift locked=1' "$C" && pass "D double Shift within 400 ms locks Caps Lock" || fail "D Caps Lock lock not logged"
 for _ in $(seq 1 60); do [ "$(meta_shift 2>/dev/null)" = "1" ] && geom find "H" > /dev/null 2>&1 && break; sleep 0.1; done
 N=$(count_log '^KIBO keys_begin')
 sync_origin
@@ -1290,6 +1336,12 @@ for _ in $(seq 1 60); do [ "$(meta_shift 2>/dev/null)" = "0" ] && break; sleep 0
 N=$(count_log '^KIBO keys_begin')
 sync_origin
 [ "$(meta_shift)" = "0" ] && pass "D Shift labels return after clearing Caps Lock" || fail "D Shift meta after clear: $(geom meta)"
+# A late second Shift tap (after 400 ms) cancels Shift instead of locking Caps Lock.
+C=$(count_log '^KIBO key shift locked=1'); click_label "⇧"; sleep 0.55; click_label "⇧"
+sleep 0.4
+N=$(wait_keys "$N") || fail "D no geometry block after a late second Shift tap"
+sync_origin
+if [ "$(meta_shift)" = "0" ] && [ "$(count_log '^KIBO key shift locked=1')" = "$C" ]; then pass "D a late second Shift tap cancels Shift (no Caps Lock)"; else fail "D late Shift tap: meta=$(geom meta) locked=$(count_log '^KIBO key shift locked=1') base=$C"; fi
 click_label "⌫"
 for _ in $(seq 1 40); do [ "$(field_len)" = "$LEN_P2" ] && break; sleep 0.1; done
 # Long-press bubble on '.'
@@ -1311,7 +1363,7 @@ click_label "⌫"
 wait_field "$TEXT_P2" || fail "D field not restored after the alternate"
 # Repeat on held space
 LEN_R=$(field_len)
-SP=$(geom key 4 1) || fail "D space key missing"
+SP=$(geom key 3 4) || fail "D space key missing"
 SX=$(echo "$SP" | cut -d'|' -f2); SY=$(echo "$SP" | cut -d'|' -f3)
 "$INJECT" pointer-hold --x $((OX + SX)) --y $((OY + SY)) --ms 950 --screen-width 1280 --screen-height 720 >/dev/null 2>>"$RT/click.err" || fail "D pointer-hold on space failed"
 REP=0
@@ -1323,9 +1375,7 @@ for _ in $(seq 1 20); do [ "$(field_len)" = "$LEN_R" ] && break; sleep 0.1; done
 # Hide clears modifiers and Caps Lock
 C=$(count_log '^KIBO key modifier name=ctrl state=once'); click_label "Ctrl"
 wait_count '^KIBO key modifier name=ctrl state=once' "$C" || fail "D Ctrl latch before hide not logged"
-C=$(count_log '^KIBO key shift latched=1'); click_label "⇧"
-wait_count '^KIBO key shift latched=1' "$C" || fail "D Shift latch before hide not logged"
-C=$(count_log '^KIBO key shift locked=1'); click_label "⇧"
+C=$(count_log '^KIBO key shift locked=1'); click_label "⇧"; sleep 0.1; click_label "⇧"
 wait_count '^KIBO key shift locked=1' "$C" || fail "D Caps Lock before hide not logged"
 "$KIBO" hide > "$RT/hide-p2.out" 2>&1
 sleep 0.4
@@ -1476,6 +1526,15 @@ if echo "$CL_OUT" | grep -q '\[pin\] pin 4' && ! echo "$CL_OUT" | grep -q 'back'
 if [ -f "$RT/data/kibo/clipboard.json" ] && grep -q '"pinned": true' "$RT/clip_export.json"; then pass "D clipboard export wrote a JSON store with the pinned flag"; else fail "D clipboard export content unexpected"; fi
 "$KIBO" clipboard expiry 30 > "$RT/clip_expiry.out" 2>&1 || fail "D clipboard expiry failed: $(cat "$RT/clip_expiry.out")"
 if grep -q 'KIBO clipboard expiry_days=30 expired=0' "$RT/clip_expiry.out" && "$KIBO" clipboard list | grep -q '(expiry 30 days)'; then pass "D clipboard expiry option saved (30 days) and shown by list"; else fail "D clipboard expiry not saved: $(cat "$RT/clip_expiry.out")"; fi
+OUT=$("$KIBO" clipboard persist on 2>&1)
+if echo "$OUT" | grep -q 'persist_unpinned=1'; then pass "D clipboard persist on is saved by the CLI"; else fail "D clipboard persist on: $OUT"; fi
+C=$(count_log '^KIBO clipboard text chars=9 ')
+printf 'persistme' | wl-copy 2>>"$RT/wl-copy.err" || fail "D wl-copy persist test failed"
+wait_count '^KIBO clipboard text chars=9 ' "$C" || fail "D clipboard persist copy not seen"
+sleep 0.3
+if "$KIBO" clipboard list | grep -q 'persistme'; then pass "D persist on keeps copied unpinned items on disk"; else fail "D persist on did not save: $("$KIBO" clipboard list)"; fi
+"$KIBO" clipboard persist off > /dev/null 2>&1 || fail "D clipboard persist off failed"
+if ! "$KIBO" clipboard list | grep -q 'persistme'; then pass "D persist off removes unpinned items from disk again"; else fail "D persist off kept unpinned on disk"; fi
 "$KIBO" clipboard-window > "$RT/clip_win.out" 2>&1 || fail "D clipboard-window open failed: $(cat "$RT/clip_win.out")"
 if wait_log '^KIBO clipboard window open entries='; then pass "D clipboard manager window opens as a separate focusable window"; else fail "D clipboard manager window did not open: $(cat "$RT/clip_win.out")"; fi
 "$KIBO" clipboard-window --close > "$RT/clip_win_close.out" 2>&1 || fail "D clipboard-window close failed"
