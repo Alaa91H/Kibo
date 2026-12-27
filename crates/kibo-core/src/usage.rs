@@ -21,6 +21,8 @@ use crate::dictionary::normalize_word;
 pub const MAX_WORDS: usize = 5000;
 /// Highest count kept per word.
 pub const MAX_COUNT: u32 = 100_000;
+/// Largest usage file read from disk; larger files are treated as errors.
+pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
 
 /// `$XDG_DATA_HOME/kibo/usage.txt`, falling back to
 /// `$HOME/.local/share/kibo/usage.txt`.
@@ -76,13 +78,24 @@ impl Usage {
         Self { counts }
     }
 
-    /// Load from disk; a missing file is empty usage.
+    /// Load from disk; a missing file is empty usage. Only regular files of
+    /// at most [`MAX_FILE_BYTES`] that are valid UTF-8 are read; any other
+    /// error is returned so callers never overwrite the existing file.
     pub fn load(path: &Path) -> Result<Self> {
-        match std::fs::read_to_string(path) {
-            Ok(text) => Ok(Self::from_text(&text)),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(err) => Err(err).with_context(|| format!("read {}", path.display())),
+        let meta = match std::fs::metadata(path) {
+            Ok(meta) => meta,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(err) => return Err(err).with_context(|| format!("read {}", path.display())),
+        };
+        if !meta.is_file() {
+            anyhow::bail!("{} is not a regular file", path.display());
         }
+        if meta.len() > MAX_FILE_BYTES {
+            anyhow::bail!("{} is larger than {MAX_FILE_BYTES} bytes", path.display());
+        }
+        let text =
+            std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
+        Ok(Self::from_text(&text))
     }
 
     /// Save atomically (temporary file then rename). On Unix the file is
@@ -170,15 +183,21 @@ pub fn load_usage() -> Usage {
 }
 
 /// Record one accepted suggestion in the usage file and return its new count.
-/// Failures leave the previous file and yield 0; acceptance of the word never
+/// A read or write error leaves the previous file untouched and yields 0, so
+/// the caller logs no count that was not saved. Acceptance of the word never
 /// depends on the disk result.
 pub fn record_accepted(word: &str) -> u32 {
     let Some(path) = usage_path() else {
         return 0;
     };
-    let mut usage = Usage::load(&path).unwrap_or_default();
-    if usage.record(word) {
-        let _ = usage.save(&path);
+    let Ok(mut usage) = Usage::load(&path) else {
+        return 0;
+    };
+    if !usage.record(word) {
+        return 0;
+    }
+    if usage.save(&path).is_err() {
+        return 0;
     }
     usage.count(word)
 }
@@ -260,6 +279,30 @@ mod tests {
             Usage::load(&dir.join("missing.txt")).ok(),
             Some(Usage::default())
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn load_rejects_non_regular_oversized_and_non_utf8_files() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir =
+            std::env::temp_dir().join(format!("kibo-usage-bad-{}-{nanos}", std::process::id()));
+        let as_dir = dir.join("usage_dir.txt");
+        assert!(std::fs::create_dir_all(&as_dir).is_ok());
+        assert!(Usage::load(&as_dir).is_err());
+        let bad_utf8 = dir.join("bad_utf8.txt");
+        assert!(std::fs::write(&bad_utf8, [0xff, 0xfe, 0x00]).is_ok());
+        assert!(Usage::load(&bad_utf8).is_err());
+        let big = dir.join("big.txt");
+        let created = std::fs::File::create(&big);
+        assert!(created.is_ok());
+        if let Ok(file) = created {
+            assert!(file.set_len(MAX_FILE_BYTES + 1).is_ok());
+            assert!(Usage::load(&big).is_err());
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -890,6 +890,45 @@ for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; do
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "B2 quit closed the suggestions-disabled instance"; KIBO_PID=""; else fail "B2 instance still running"; fi
 
 # =====================================================================
+# Phase B3 — learning disabled: usage counts ignored and nothing written
+# =====================================================================
+echo ""
+echo "=== Phase B3: learning disabled ==="
+python3 - "$RT/config/kibo/config.json" <<'PY'
+import json,sys
+p=sys.argv[1]
+d=json.load(open(p,encoding="utf-8"))
+kb=d.setdefault("keyboard",{})
+kb["suggestions"]=True
+kb["learning"]=False
+json.dump(d,open(p,"w",encoding="utf-8"),ensure_ascii=False,indent=2)
+PY
+USAGE_BEFORE_B3=$(md5sum "$USAGE" 2>/dev/null | cut -d' ' -f1)
+start_kibo
+take_bbox "$RT/shot_b3_initial.png" "B3 initial"
+start_field
+LOG_REC_BEFORE=$(grep -c '^KIBO usage recorded' "$RT/kibo.log" || true)
+for LAB in h e l; do click_label "$LAB"; sleep 0.12; done
+click_button sugg0
+if wait_field "help"; then pass "B3 learning=false: usage counts are ignored ('hel' ranks 'help' first and accepts 'help')"; else fail "B3 learning=false ranking failed: got \"$(field_get text)\" expected \"help\""; fi
+sleep 0.3
+USAGE_AFTER_B3=$(md5sum "$USAGE" 2>/dev/null | cut -d' ' -f1)
+LOG_REC_AFTER=$(grep -c '^KIBO usage recorded' "$RT/kibo.log" || true)
+if [ "$USAGE_AFTER_B3" = "$USAGE_BEFORE_B3" ] && [ "$LOG_REC_AFTER" = "$LOG_REC_BEFORE" ]; then pass "B3 learning=false: accepting wrote no usage count and left the file unchanged"; else fail "B3 learning=false still wrote usage (log $LOG_REC_BEFORE->$LOG_REC_AFTER)"; fi
+"$KIBO" quit > "$RT/quit_b3.out" 2>&1
+for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
+if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "B3 quit closed the learning-disabled instance"; KIBO_PID=""; else fail "B3 instance still running"; fi
+python3 - "$RT/config/kibo/config.json" <<'PY'
+import json,sys
+p=sys.argv[1]
+d=json.load(open(p,encoding="utf-8"))
+kb=d.setdefault("keyboard",{})
+kb["suggestions"]=False
+kb["learning"]=True
+json.dump(d,open(p,"w",encoding="utf-8"),ensure_ascii=False,indent=2)
+PY
+
+# =====================================================================
 # Phase C — tray icon registration with the Phase 0 mock watcher
 # =====================================================================
 echo ""

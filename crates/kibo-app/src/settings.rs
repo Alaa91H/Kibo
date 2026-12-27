@@ -20,7 +20,7 @@ use kibo_core::config::{
 use kibo_platform::inject::BackendKind;
 
 use crate::app::{KeyboardApp, escape, x11_position};
-use crate::{rows, ui, x11};
+use crate::{assist, rows, ui, x11};
 
 /// Apply the visual part of the keyboard config (theme, font size, opacity).
 pub(crate) fn apply_visual(st: &KeyboardApp) {
@@ -201,6 +201,9 @@ pub(crate) fn apply_setting(
         "number_row" | "suggestions" | "long_press" | "long_press_delay"
     ) {
         rows::rebuild_rows(state);
+    }
+    if key == "learning" {
+        assist::refresh(&mut state.borrow_mut());
     }
     Ok(())
 }

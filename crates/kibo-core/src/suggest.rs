@@ -73,7 +73,8 @@ fn rank_words(a: &String, b: &String, usage: &Usage) -> std::cmp::Ordering {
 /// `اخر` → `آخر`), while two-letter variants (`ان` → `إن`) are left out so
 /// `ان` still suggests `أنا` first. Words made of other scripts, a prefix
 /// shorter than [`MIN_PREFIX_CHARS`], or a prefix equal to a word with the
-/// same spelling yield no suggestions.
+/// same spelling yield no suggestions. Usage counts are not applied here;
+/// see [`suggestions_ranked`].
 pub fn suggestions_for(prefix: &str, max: usize) -> Vec<String> {
     suggestions_with(prefix, max, &[])
 }

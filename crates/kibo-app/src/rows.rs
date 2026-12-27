@@ -781,7 +781,9 @@ fn finish_injection(st: &mut KeyboardApp, tag: InjectionTag, result: Result<(), 
             Ok(()) => {
                 if st.config.keyboard.learning {
                     let count = kibo_core::usage::record_accepted(&completed);
-                    st.emit(&format!("KIBO usage recorded count={count}"));
+                    if count > 0 {
+                        st.emit(&format!("KIBO usage recorded count={count}"));
+                    }
                 }
                 st.emit(&format!(
                     "KIBO suggest accept word=\"{}\" chars={chars} inserted=true",
