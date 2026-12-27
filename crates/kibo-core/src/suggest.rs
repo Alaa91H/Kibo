@@ -37,7 +37,7 @@ fn is_word_char(ch: char) -> bool {
 /// hamza forms so `ان` matches `أنا`, `إلى` matches `الى`, fold alef maqsura
 /// into yeh (`علي` matches `على`) and teh marbuta into heh (`مدرسه` matches
 /// `مدرسة`). The original spelling is still used for display and insertion.
-fn normalize_arabic(text: &str) -> String {
+pub(crate) fn normalize_arabic(text: &str) -> String {
     text.chars()
         .filter(|ch| !is_arabic_mark(*ch))
         .map(|ch| match ch {

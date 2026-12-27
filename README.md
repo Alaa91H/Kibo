@@ -39,7 +39,7 @@ Current release: **0.2.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 - **Long-press alternates and repeat** — holding a key that has alternates opens a bubble without taking focus (for example `. → ، ؟ !`, `ا → أ إ آ`); a small hint marks the first alternate. Space, Backspace, Delete and the arrow keys repeat while held. Configure `long_press.enabled`, `long_press.delay_ms` (150–1500) and custom `alternates` in the settings window or in the config.
 - **Modifiers and Caps Lock** — Ctrl, Alt, Super and Shift latch for one key; a double press locks the modifier; a double Shift is Caps Lock. Hiding or closing the keyboard clears every modifier.
 - **Function page** — the `Fn` toolbar button opens F1–F12.
-- **Settings window** — the `⚙` toolbar button (or `kibo settings`) opens a separate focusable window for appearance (theme, font size, opacity), keyboard (number row, margins, always-on-top, suggestions, learn accepted words), long-press and alternate symbols. Changes apply at once and save to `config.json`; the window is rebuilt on each open so it shows the current config.
+- **Settings window** — the `⚙` toolbar button (or `kibo settings`) opens a separate focusable window for appearance (theme, font size, opacity), keyboard (number row, margins, always-on-top, suggestions, learn accepted words, autocorrect), long-press and alternate symbols. Changes apply at once and save to `config.json`; the window is rebuilt on each open so it shows the current config.
 - **Text-editing panel** — the `✏` toolbar button opens a page with word jumps (`Ctrl+Left/Right`), arrows, Home/End, Select (arrows send Shift+arrows), All, Copy, Cut, Paste, Undo, Redo, Backspace, Delete, Up, Down and a Terminal mode that uses `Ctrl+Shift+C/X/V`. Paste converts forbidden digits before `Ctrl+V`, restores the previous clipboard text, and logs `KIBO edit paste mods=... digits_converted=0|1 chars=N`.
 - **Translation (online only)** — MyMemory (default) or a LibreTranslate server URL you configure. Network use requires explicit consent. No local translation engine and no model downloads.
 - **Translation panel** — toolbar button opens an in-window panel with editable text, target-language and source-language pickers, direction swap, Translate and Close buttons. The result is typed into the focused application.
@@ -130,6 +130,7 @@ A three-slot bar above the keys is always present inside the window (empty slots
 - Accepting a suggestion types only the missing letters through the normal injection path (no clipboard and no Enter). The suffix follows the typed case: `Hel` + `hello` → `Hello`, `HEL` + `hello` → `HELLO`, mixed case `hEL` gives `hELlo`. When the typed letters differ from the suggestion only in Arabic spelling (hamza forms, `ى`/`ي` or `ة`/`ه`), accepting erases the typed word and types the suggestion (`ان` + `أنا` → `أنا`, `علي` + `على` → `على`).
 - The tracked word comes from Kibo key presses only; it ends on space, punctuation, emoji, control keys, page changes, layout changes, opening or closing the translation panel, and after 5 seconds without typing. Backspace over an Arabic diacritic removes only the mark.
 - Set `keyboard.suggestions` to `false` in the configuration to disable the bar, and `keyboard.learning` to `false` to stop learning accepted words (both have switches in the settings window; `kibo set suggestions off` and `kibo set learning off` also work).
+- **Autocorrect (off by default)** — set `keyboard.autocorrect` to `true` (the "Autocorrect" switch in settings or `kibo set autocorrect on`) to fix a word of three or more letters when you type a space or separator (`. , ! ? ، ؛ : ;`), but only when the built-in lists give exactly one candidate: a single Arabic spelling variant (`انا` → `أنا`, `علي` → `على`) or a single word one edit away (`teh` → `the`, `adn` → `and`, `كاتب` → `كتاب`, `مدرست` → `مدرسة`). Real words, short words and ambiguous words (`hel`, `hte`, `waht`, `هاذا`) stay as typed. One immediate Backspace restores the typed word and removes the separator; any other key ends that undo.
 
 ### Personal dictionary
 
@@ -149,7 +150,7 @@ kibo dictionary path
 - Personal words are merged with the built-in lists from `data/` under the same matching and duplicate rules (prefix of at least 2 characters, up to 3 suggestions, with the same Arabic folds); personal words that are not built in rank before built-in words, and each group is shortest first, then alphabetically.
 - The file is re-read on each suggestion refresh, so changes made with the CLI apply without restarting the app. Only explicit commands change the dictionary; Kibo never learns from typed text.
 
-Autocorrect, grammar checking and spell checking are not implemented yet. The usage file is only read for ranking; Kibo has no command to view or clear it yet.
+Autocorrect is optional and off by default; grammar checking and spell checking are not implemented yet. The usage file is only read for ranking; Kibo has no command to view or clear it yet.
 
 ### Translation
 
@@ -187,7 +188,8 @@ printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network
     "always_on_top": true,
     "layout_override": null,
     "suggestions": true,
-    "learning": true
+    "learning": true,
+    "autocorrect": false
   },
   "translation": {
     "provider": "mymemory",

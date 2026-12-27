@@ -66,6 +66,14 @@ pub struct KeyWidget {
     pub button: Button,
 }
 
+/// Pending undo after an autocorrect: the field holds `corrected` plus the
+/// separator typed after it, so one Backspace can restore `original`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutocorrectUndo {
+    pub corrected: String,
+    pub original: String,
+}
+
 pub struct KeyboardApp {
     pub window: ApplicationWindow,
     pub rows_box: gtk::Box,
@@ -145,6 +153,9 @@ pub struct KeyboardApp {
     pub translator_rx: Receiver<TranslatorEvent>,
     pub tracker: WordTracker,
     pub suggestions: Vec<String>,
+    /// Pending undo of the last autocorrect: one immediate Backspace restores
+    /// the typed word and removes the separator that triggered the fix.
+    pub autocorrect_undo: Option<AutocorrectUndo>,
     pub test_io: bool,
     pub tray_rx: Receiver<TrayCommand>,
 }
@@ -350,6 +361,7 @@ impl KeyboardApp {
             translator_rx,
             tracker: WordTracker::new(),
             suggestions: Vec::new(),
+            autocorrect_undo: None,
             test_io,
             tray_rx,
         }));

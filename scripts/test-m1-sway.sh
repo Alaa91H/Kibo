@@ -915,6 +915,25 @@ sleep 0.3
 USAGE_AFTER_B3=$(md5sum "$USAGE" 2>/dev/null | cut -d' ' -f1)
 LOG_REC_AFTER=$(grep -c '^KIBO usage recorded' "$RT/kibo.log" || true)
 if [ "$USAGE_AFTER_B3" = "$USAGE_BEFORE_B3" ] && [ "$LOG_REC_AFTER" = "$LOG_REC_BEFORE" ]; then pass "B3 learning=false: accepting wrote no usage count and left the file unchanged"; else fail "B3 learning=false still wrote usage (log $LOG_REC_BEFORE->$LOG_REC_AFTER)"; fi
+# Autocorrect is off by default: 'teh' + '.' stays as typed.
+click_label "."
+sleep 0.15
+TXT_AC0=$(field_get text)
+for LAB in t e h; do click_label "$LAB"; sleep 0.12; done
+click_label "."
+sleep 0.3
+if [ "$(field_get text)" = "${TXT_AC0}teh." ]; then pass "B3 autocorrect is off by default ('teh' + '.' stays as typed)"; else fail "B3 autocorrect default failed: got \"$(field_get text)\" expected \"${TXT_AC0}teh.\""; fi
+"$KIBO" set autocorrect on >/dev/null 2>&1
+wait_log '^KIBO settings changed key="autocorrect" value="on"' || fail "B3 autocorrect setting not logged"
+TXT_AC1=$(field_get text)
+for LAB in t e h; do click_label "$LAB"; sleep 0.12; done
+click_label "."
+if wait_field "${TXT_AC1}the."; then pass "B3 autocorrect on: 'teh' + '.' becomes 'the.'"; else fail "B3 autocorrect failed: got \"$(field_get text)\" expected \"${TXT_AC1}the.\""; fi
+wait_log '^KIBO autocorrect from="teh" to="the" undo=false inserted=true' && pass "B3 autocorrect is logged (from=teh to=the undo=false)" || fail "B3 no autocorrect log: $(grep '^KIBO autocorrect' "$RT/kibo.log" | tail -2)"
+click_label "⌫"
+if wait_field "${TXT_AC1}teh"; then pass "B3 immediate Backspace undoes the autocorrect ('the.' -> 'teh')"; else fail "B3 autocorrect undo failed: got \"$(field_get text)\" expected \"${TXT_AC1}teh\""; fi
+wait_log '^KIBO autocorrect from="the" to="teh" undo=true inserted=true' && pass "B3 autocorrect undo is logged (from=the to=teh undo=true)" || fail "B3 no autocorrect undo log: $(grep '^KIBO autocorrect' "$RT/kibo.log" | tail -2)"
+"$KIBO" set autocorrect off >/dev/null 2>&1
 "$KIBO" quit > "$RT/quit_b3.out" 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "B3 quit closed the learning-disabled instance"; KIBO_PID=""; else fail "B3 instance still running"; fi
@@ -925,6 +944,7 @@ d=json.load(open(p,encoding="utf-8"))
 kb=d.setdefault("keyboard",{})
 kb["suggestions"]=False
 kb["learning"]=True
+kb["autocorrect"]=False
 json.dump(d,open(p,"w",encoding="utf-8"),ensure_ascii=False,indent=2)
 PY
 

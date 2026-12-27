@@ -95,7 +95,7 @@ impl Capabilities {
         lines.push((
             "writing aid",
             "partial",
-            "local word suggestions from a small built-in word list (English + Arabic) plus an optional personal dictionary; no autocorrect or grammar checking"
+            "local word suggestions from data word lists (English + Arabic) plus an optional personal dictionary, optional learned usage counts, optional autocorrect (off by default); no grammar checking"
                 .into(),
         ));
         lines.push((
@@ -214,7 +214,8 @@ mod tests {
             .expect("writing aid line present");
         assert_eq!(writing.1, "partial");
         assert!(writing.2.contains("word suggestions"), "{}", writing.2);
-        assert!(writing.2.contains("no autocorrect"), "{}", writing.2);
+        assert!(writing.2.contains("autocorrect"), "{}", writing.2);
+        assert!(writing.2.contains("off by default"), "{}", writing.2);
         assert!(!c.feature_supported("writing aid"));
         let translation = lines
             .iter()

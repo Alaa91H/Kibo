@@ -12,7 +12,7 @@ use kibo_core::history::summarize;
 use kibo_core::keys::display_label;
 use kibo_platform::inject::{ControlKey, InjectAction, InjectDone, Modifier};
 
-use crate::app::{KeyKind, KeyWidget, KeyboardApp, Page, codepoints, escape};
+use crate::app::{AutocorrectUndo, KeyKind, KeyWidget, KeyboardApp, Page, codepoints, escape};
 
 /// Hold time before a held key starts repeating (space, Backspace, Delete,
 /// arrows only; alternates use the configured long-press delay instead).
@@ -669,6 +669,11 @@ pub(crate) enum InjectionTag {
         completed: String,
         chars: usize,
     },
+    Autocorrect {
+        from: String,
+        to: String,
+        undo: bool,
+    },
     Translation {
         provider: String,
         source: String,
@@ -804,6 +809,28 @@ fn finish_injection(st: &mut KeyboardApp, tag: InjectionTag, result: Result<(), 
                 }
             }
         },
+        InjectionTag::Autocorrect { from, to, undo } => match result {
+            Ok(()) => st.emit(&format!(
+                "KIBO autocorrect from=\"{}\" to=\"{}\" undo={undo} inserted=true",
+                escape(&from),
+                escape(&to)
+            )),
+            Err(err) => {
+                st.emit(&format!(
+                    "KIBO autocorrect from=\"{}\" to=\"{}\" undo={undo} inserted=false error=\"{}\"",
+                    escape(&from),
+                    escape(&to),
+                    escape(&err)
+                ));
+                st.autocorrect_undo = None;
+                st.tracker.on_break();
+                crate::assist::refresh(st);
+                if !is_cancel(&err) {
+                    let msg = format!("{}: {err}", st.strings.injection_failed);
+                    st.set_status(&msg);
+                }
+            }
+        },
         InjectionTag::Translation {
             provider,
             source,
@@ -841,26 +868,69 @@ pub(crate) fn mods_string(mods: &[Modifier]) -> String {
     mods.iter().map(|m| m.name()).collect::<Vec<_>>().join("+")
 }
 
+/// True for the single characters that trigger autocorrect: a space or a
+/// sentence separator, which already ends the tracked word.
+fn is_autocorrect_separator(text: &str) -> bool {
+    let mut chars = text.chars();
+    matches!(
+        (chars.next(), chars.next()),
+        (Some(ch), None) if matches!(ch, ' ' | '.' | ',' | '!' | '?' | '،' | '؛' | ':' | ';')
+    )
+}
+
 /// Type text through the normal path (tracker, suggestions, shift and
-/// one-shot modifier reset, queued injection).
+/// one-shot modifier reset, queued injection). With `keyboard.autocorrect`
+/// on, a separator after a word with exactly one correction replaces the
+/// word, types the correction and the separator, and remembers one undo.
 fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
     // Fixed digits rule (ADR-0015): keys never type Arabic digits.
     let text = clean_key_text(raw);
     let had_latched = {
         let mut st = state.borrow_mut();
-        let label = display_label(&text);
-        st.tracker.on_text(&text);
-        crate::assist::refresh(&mut st);
+        st.autocorrect_undo = None;
         let had_latched = st.shift_latched;
-        st.clear_oneshot_modifiers();
-        queue_injection(
-            &mut st,
-            InjectionTag::Key {
-                label,
-                text: text.clone(),
-            },
-            InjectAction::TypeText(text.clone()),
-        );
+        let mut applied = false;
+        if st.config.keyboard.autocorrect && is_autocorrect_separator(&text) {
+            let typed = st.tracker.word().to_string();
+            if let Some(corrected) = kibo_core::autocorrect::correction_for(&typed) {
+                let backspaces = st.tracker.raw_len();
+                st.tracker.replace_with(&corrected);
+                st.tracker.on_text(&text);
+                crate::assist::refresh(&mut st);
+                st.autocorrect_undo = Some(AutocorrectUndo {
+                    corrected: corrected.clone(),
+                    original: typed.clone(),
+                });
+                st.clear_oneshot_modifiers();
+                queue_injection(
+                    &mut st,
+                    InjectionTag::Autocorrect {
+                        from: typed,
+                        to: corrected.clone(),
+                        undo: false,
+                    },
+                    InjectAction::Replace {
+                        backspaces,
+                        text: format!("{corrected}{text}"),
+                    },
+                );
+                applied = true;
+            }
+        }
+        if !applied {
+            let label = display_label(&text);
+            st.tracker.on_text(&text);
+            crate::assist::refresh(&mut st);
+            st.clear_oneshot_modifiers();
+            queue_injection(
+                &mut st,
+                InjectionTag::Key {
+                    label,
+                    text: text.clone(),
+                },
+                InjectAction::TypeText(text.clone()),
+            );
+        }
         had_latched
     };
     if had_latched {
@@ -931,11 +1001,15 @@ fn toggle_shift(state: &Rc<RefCell<KeyboardApp>>) {
 }
 
 fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
-    // Any other key click cancels a pending Clear unpinned confirmation.
-    if !matches!(kind, KeyKind::ClipClear) {
+    // Any other key click cancels a pending Clear unpinned confirmation, and
+    // any key except Backspace ends the one-step autocorrect undo.
+    {
         let mut st = state.borrow_mut();
-        if st.clip_clear_armed {
+        if !matches!(kind, KeyKind::ClipClear) && st.clip_clear_armed {
             st.clip_clear_armed = false;
+        }
+        if !matches!(kind, KeyKind::Control(ControlKey::Backspace)) {
+            st.autocorrect_undo = None;
         }
     }
     // Shift belongs to the key rows even while the translation panel is open,
@@ -1034,6 +1108,36 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
         KeyKind::LanguageAuto => crate::translator::set_source_auto(state),
         KeyKind::Control(key) => {
             let key = *key;
+            if matches!(key, ControlKey::Backspace) {
+                let undo = state.borrow_mut().autocorrect_undo.take();
+                if let Some(undo) = undo {
+                    let had_latched = {
+                        let mut st = state.borrow_mut();
+                        let backspaces = undo.corrected.chars().count() + 1;
+                        st.tracker.replace_with(&undo.original);
+                        crate::assist::refresh(&mut st);
+                        let had_latched = st.shift_latched;
+                        st.clear_oneshot_modifiers();
+                        queue_injection(
+                            &mut st,
+                            InjectionTag::Autocorrect {
+                                from: undo.corrected,
+                                to: undo.original.clone(),
+                                undo: true,
+                            },
+                            InjectAction::Replace {
+                                backspaces,
+                                text: undo.original,
+                            },
+                        );
+                        had_latched
+                    };
+                    if had_latched {
+                        request_rebuild(state);
+                    }
+                    return;
+                }
+            }
             let (mods, had_latched) = {
                 let mut st = state.borrow_mut();
                 match key {

@@ -4,6 +4,14 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### Completion plan Phase 5 (partial) — optional autocorrect with one-step Backspace undo
+
+- New `kibo_core::autocorrect`: `correction_for(word)` returns a correction only for words of 3+ letters that are not already in the built-in lists and have exactly one candidate: for Arabic, a single spelling variant after the suggestion folds (`انا` → `أنا`, `علي` → `على`, `اخر` → `آخر`, `كلمه` → `كلمة`), otherwise a single word one edit away with optimal string alignment distance (`teh` → `the`, `adn` → `and`, `thier` → `their`, `كاتب` → `كتاب`, `مدرست` → `مدرسة`). Ambiguous typos (`hel`, `hte`, `waht`, `هاذا`) and real words are never changed (`normalize_arabic` in `suggest` is now `pub(crate)`).
+- `KeyboardConfig::autocorrect` (default false) with the `keyboard.autocorrect` warning, `kibo set autocorrect on|off` and the "Autocorrect" switch in the settings window (`settings_autocorrect` in Arabic and English); the doctor writing-aid line now lists the data word lists, learned usage and optional autocorrect.
+- App wiring: `AutocorrectUndo` in `app.rs`; `press_text` in `rows.rs` replaces the tracked word plus separator through `InjectAction::Replace` when a separator key (space, `. , ! ? ، ؛ : ;`) ends a correctable word, then remembers one undo; any other key clears it. An immediate Backspace sends another `Replace` that restores the typed word and removes the separator. Logs: `KIBO autocorrect from=... to=... undo=false|true inserted=true|false`, with a failed injection clearing the undo and tracker.
+- Tests: 3 new kibo-core tests (English typos, Arabic typos and spelling, edit distance) → 143 total (kibo-core 89, kibo-platform 39, kibo-app 15). Sway adds a default-off check, `teh` + `.` → `the.` with log, and Backspace undo `the.` → `teh` with log in the Phase B3 instance (PASS=269). X11 PASS=209.
+- Still open from Phase 5: Hunspell dictionaries, frequency lists and frequency ranking, cancel on active-window change, profanity filter, tashkeel help, grammar hints, coverage and latency measurements, a CLI to view or clear the usage file.
+
 ### Completion plan Phase 5 (partial) — learned usage ranking with optional learning
 
 - New `kibo_core::usage`: `$XDG_DATA_HOME/kibo/usage.txt` stores only accepted suggestion words and counts as `word count` lines (never typed text, keystrokes or sentences), saved atomically with 0600, at most 5000 words, counts capped at 100000, words validated with `dictionary::normalize_word`. `load_usage` and `record_accepted` are used by the app.

@@ -11,8 +11,10 @@
 //! * `worddata`: word-list data files with embedded fallback (ADR-0018).
 //! * [`dictionary`]: personal dictionary for the suggestion bar (WA-08).
 //! * [`usage`]: optional learned counts of accepted suggestions (ADR-0018).
+//! * [`autocorrect`]: optional single-candidate autocorrect (ADR-0018).
 
 pub mod alternates;
+pub mod autocorrect;
 pub mod clipboard_store;
 pub mod config;
 pub mod dictionary;

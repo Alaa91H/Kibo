@@ -102,6 +102,9 @@ pub(crate) fn apply_setting(
         "learning" => parse_bool(value)
             .map(SettingValue::Flag)
             .ok_or("invalid learning"),
+        "autocorrect" => parse_bool(value)
+            .map(SettingValue::Flag)
+            .ok_or("invalid autocorrect"),
         "theme" => match value {
             "dark" | "light" => Ok(SettingValue::Text(value.to_string())),
             _ => Err("invalid theme"),
@@ -136,6 +139,7 @@ pub(crate) fn apply_setting(
             SettingValue::Flag(v) if key == "always_on_top" => kb.always_on_top = v,
             SettingValue::Flag(v) if key == "number_row" => kb.number_row = v,
             SettingValue::Flag(v) if key == "learning" => kb.learning = v,
+            SettingValue::Flag(v) if key == "autocorrect" => kb.autocorrect = v,
             SettingValue::Flag(v) => kb.suggestions = v,
             SettingValue::Text(v) => kb.theme = v,
             SettingValue::Number(v) if key == "font_size" => kb.font_size = v,
@@ -402,6 +406,15 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         strings.settings_learning,
         "learning",
         config.keyboard.learning,
+    );
+    row += 1;
+    add_switch_row(
+        &grid,
+        row,
+        state,
+        strings.settings_autocorrect,
+        "autocorrect",
+        config.keyboard.autocorrect,
     );
     row += 1;
 
