@@ -31,7 +31,7 @@ All results are from WSL2 Ubuntu 24.04 on a Windows host (Sway 1.9 headless, wlr
 
 | Suite | Command | Result | Evidence |
 |---|---|---|---|
-| Formatting, Clippy, unit tests, debug build | `scripts/check-product.sh` | Pass; 121 unit tests (kibo-core 67, kibo-platform 39, kibo-app 15) | `target/test-logs/` after a local run; CI log on GitHub |
+| Formatting, Clippy, unit tests, debug build | `scripts/check-product.sh` | Pass; 122 unit tests (kibo-core 68, kibo-platform 39, kibo-app 15) | `target/test-logs/` after a local run; CI log on GitHub |
 | Sway end-to-end | `scripts/test-m1-sway.sh` | PASS=238 FAIL=0, including Phases 1–4 (settings window and `kibo set`, number row, Fn page, modifiers/Caps Lock, long-press bubble, repeat, edit panel chords, paste with digit conversion and clipboard restore) | `target/test-logs/sway/m1-sway.log` |
 | X11 end-to-end | `scripts/test-m1-x11.sh` | PASS=189 FAIL=0, including Phases 1–3 on X11 and the Phase 0 checks (layout-aware typing, translation panel, 5000-character result with UI response and cancellation, config warning) | `target/test-logs/x11/m1-x11.log` |
 | Translation CLI | `scripts/test-translate.sh` | PASS=28 FAIL=0, against a local mock server | `target/test-logs/translate/translate.log` |

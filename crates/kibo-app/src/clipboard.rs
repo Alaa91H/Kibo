@@ -72,9 +72,10 @@ fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
                     }
                 }
                 let save_failed = if changed {
-                    kibo_core::clipboard_store::clipboard_path().and_then(|path| {
-                        s.clip_store.save(&path).err().map(|err| format!("{err:#}"))
-                    })
+                    match kibo_core::clipboard_store::clipboard_path() {
+                        Some(path) => s.clip_store.save(&path).err().map(|err| format!("{err:#}")),
+                        None => Some("no data directory (HOME is not set)".to_string()),
+                    }
                 } else {
                     None
                 };

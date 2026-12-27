@@ -46,12 +46,20 @@ pub fn clipboard_path() -> Option<PathBuf> {
 }
 
 impl ClipboardStore {
-    /// Load the store; a missing or unreadable file gives an empty store.
+    /// Load the store. A missing file gives an empty store; a corrupt file is
+    /// copied to `<name>.corrupt` first so the next save never destroys it.
     pub fn load(path: &Path) -> Self {
-        fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        let Ok(text) = fs::read_to_string(path) else {
+            return Self::default();
+        };
+        match serde_json::from_str(&text) {
+            Ok(store) => store,
+            Err(_) => {
+                let backup = path.with_extension("json.corrupt");
+                let _ = fs::copy(path, backup);
+                Self::default()
+            }
+        }
     }
 
     /// Save atomically with owner-only permissions (0600 on Unix).
@@ -100,8 +108,7 @@ impl ClipboardStore {
             if index == 0 {
                 return false;
             }
-            let mut item = self.items.remove(index);
-            item.pinned = self.items.iter().any(|other| other.text == item.text) || item.pinned;
+            let item = self.items.remove(index);
             self.items.insert(0, item);
             return true;
         }
@@ -122,6 +129,9 @@ impl ClipboardStore {
             return false;
         }
         if let Some(item) = self.items.iter_mut().find(|item| item.text == text) {
+            if item.pinned {
+                return false;
+            }
             item.pinned = true;
             return true;
         }
@@ -275,6 +285,17 @@ mod tests {
             vec!["manual", "gamma", "alpha beta"]
         );
         assert_eq!(store.visible_texts(1), vec!["manual"]);
+    }
+
+    #[test]
+    fn corrupt_store_is_quarantined_before_an_empty_load() {
+        let path = temp_path("corrupt");
+        fs::write(&path, "not json").expect("write corrupt");
+        let loaded = ClipboardStore::load(&path);
+        assert!(loaded.is_empty());
+        let backup = path.with_extension("json.corrupt");
+        assert_eq!(fs::read_to_string(&backup).expect("backup"), "not json");
+        let _ = fs::remove_dir_all(path.parent().unwrap_or(&path));
     }
 
     #[test]
