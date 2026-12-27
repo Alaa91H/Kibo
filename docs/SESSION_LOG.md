@@ -4,6 +4,12 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### Completion plan Phase 4 (continued) — no read size limit, X11 INCR
+
+- Removed `MAX_TEXT_CHARS` from `kibo-platform`: `deliver` keeps all text whole, and the Wayland pipe read has no byte cap. X11 now reassembles ICCCM `INCR` transfers from `PropertyNotify` chunks (10 s timeout, empty chunk ends); a single large property is read in one larger request instead of failing.
+- Tests: platform unit test now checks that 300,000 characters are delivered whole (122 unit tests total: kibo-core 68, kibo-platform 39, kibo-app 15). Sway PASS=238 FAIL=0 (2500-character copy accepted). X11 PASS=189 FAIL=0 (2500-character copy accepted with entries=2; 1.2 MB `INCR` copy reassembled whole with entries=3; later entry counts updated for the stored items).
+- Docs updated: Phase 4 is still partial because in-page pin/edit/delete/search controls, optional expiry and encryption are not built; those actions exist only in `kibo clipboard` today.
+
 ### Completion plan Phase 4 (partial) — persistent clipboard history
 
 - Added `kibo_core::clipboard_store`: JSON store at `$XDG_DATA_HOME/kibo/clipboard.json` (0600, atomic save, no count/length limit in the store), pin/unpin, manual pinned text, delete, clear-unpinned, case-insensitive search, export, import (JSON or text lines), pause flag, digits conversion and dedupe.

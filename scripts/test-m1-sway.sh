@@ -966,13 +966,13 @@ fi
 click_button clip
 N=$(wait_keys "$N") || fail "D no geometry block after leaving the clipboard page"; sync_origin
 if [ "$(geom page)" = "letters" ]; then pass "D clipboard button again returns to the letters page"; else fail "D page after second clip click: $(geom page)"; fi
-# Oversized text is checked on the letters page: the error is still logged, and
-# the status line does not change the window height while clicking.
+# Long text is accepted whole (ADR-0016: no size limit) and logged on the
+# letters page; the status line does not change the window height.
 BIG=$(python3 -c 'print("x"*2500, end="")')
 printf '%s' "$BIG" | wl-copy 2>>"$RT/wl-copy.err" || fail "D wl-copy big text failed"
-BIG_ERR=0
-for _ in $(seq 1 60); do grep -q '^KIBO clipboard error=.*too large.*2500' "$RT/kibo.log" && { BIG_ERR=1; break; }; sleep 0.1; done
-[ "$BIG_ERR" = "1" ] && pass "D oversized clipboard text (2500 chars) refused with an honest error (limit 2000)" || fail "D no too-large error: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
+BIG_OK=0
+for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=2500 entries=' "$RT/kibo.log" && { BIG_OK=1; break; }; sleep 0.1; done
+[ "$BIG_OK" = "1" ] && pass "D long clipboard text (2500 chars) accepted whole (no size limit)" || fail "D no 2500-char text log: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
 
 echo "--- D: completion plan Phase 1: settings window, number row, appearance ---"
 FIELD_TXT_P1=$(field_get text)

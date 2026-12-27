@@ -594,23 +594,24 @@ before_text=$(field_get text)
 click_key "$(echo "$CL" | cut -d'|' -f1)" "$(echo "$CL" | cut -d'|' -f2)"
 EXP_P=$(python3 -c 'import sys; print(sys.argv[1] + sys.argv[2], end="")' "$before_text" "Xclip سلام")
 if wait_field "$EXP_P"; then pass "clicking the clipboard entry typed 'Xclip سلام' into the app"; else fail "clipboard entry paste failed: got \"$(field_get text)\""; fi
-echo "--- clipboard errors (oversized, INCR) and recovery ---"
+echo "--- long text and INCR transfers (no size limit, ADR-0016) ---"
 BIG=$(python3 -c 'print("y"*2500, end="")')
 printf '%s' "$BIG" | xclip -selection clipboard -loops 5 2>>"$RT/xclip.err" || fail "xclip big text failed"
-BIG_ERR=0
-for _ in $(seq 1 80); do grep -q '^KIBO clipboard error=.*too large.*2500' "$RT/kibo.log" && { BIG_ERR=1; break; }; sleep 0.1; done
-[ "$BIG_ERR" = "1" ] && pass "oversized clipboard text (2500 chars) refused with an honest error (limit 2000)" || fail "no too-large error: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
+BIG_OK=0
+for _ in $(seq 1 80); do grep -q '^KIBO clipboard text chars=2500 entries=2' "$RT/kibo.log" && { BIG_OK=1; break; }; sleep 0.1; done
+[ "$BIG_OK" = "1" ] && pass "long clipboard text (2500 chars) accepted whole (no size limit)" || fail "no 2500-char text log: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
 python3 -c 'print("z"*1200000, end="")' | xclip -selection clipboard -loops 3 2>>"$RT/xclip.err" || fail "xclip 1.2 MB text failed"
 INCR_OK=0
-for _ in $(seq 1 80); do grep -q '^KIBO clipboard error=.*INCR' "$RT/kibo.log" && { INCR_OK=1; break; }; sleep 0.1; done
-[ "$INCR_OK" = "1" ] && pass "large clipboard transfer (1.2 MB, INCR) refused with an explicit INCR error" || fail "no INCR error logged: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -3)"
+for _ in $(seq 1 200); do grep -q '^KIBO clipboard text chars=1200000 entries=3' "$RT/kibo.log" && { INCR_OK=1; break; }; sleep 0.1; done
+[ "$INCR_OK" = "1" ] && pass "large clipboard transfer (1.2 MB, INCR) reassembled whole (chars=1200000)" || fail "no 1.2 MB text log: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -3)"
 # Stop the large xclip owner first; the watcher must recover on a clean copy.
 pkill -x xclip 2>/dev/null || true
 sleep 0.5
+N=$(grep -c '^KIBO keys_end' "$RT/kibo.log" || true)
 printf 'line1\nline2' | xclip -selection clipboard -loops 5 2>>"$RT/xclip.err" || fail "xclip multi-line failed"
 ML=0
-for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=11 entries=2' "$RT/kibo.log" && { ML=1; break; }; sleep 0.1; done
-[ "$ML" = "1" ] && pass "watcher recovered after the errors: multi-line copy stored (entries=2)" || fail "multi-line copy not reported: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -3)"
+for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=11 entries=4' "$RT/kibo.log" && { ML=1; break; }; sleep 0.1; done
+[ "$ML" = "1" ] && pass "watcher recovered after INCR: multi-line copy stored (entries=4)" || fail "multi-line copy not reported: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -3)"
 N=$(wait_keys "$N") || fail "no geometry block after multi-line entry"
 MLG=$(geom find "line1 line2") || fail "multi-line entry not in geometry"
 ACT0=$(field_get activations); [ -n "$ACT0" ] || ACT0=0
@@ -625,8 +626,8 @@ echo "--- long clipboard entry (300 chars) is typed in the background ---"
 LONG=$(python3 -c 'print("\u0645\u0631\u062d\u0628\u0627" * 60, end="")')
 printf '%s' "$LONG" | xclip -selection clipboard -loops 5 2>>"$RT/xclip.err" || fail "xclip long text failed"
 LG=0
-for _ in $(seq 1 80); do grep -q '^KIBO clipboard text chars=300 entries=3' "$RT/kibo.log" && { LG=1; break; }; sleep 0.1; done
-[ "$LG" = "1" ] && pass "long clipboard entry stored (chars=300 entries=3)" || fail "long clipboard entry not reported: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
+for _ in $(seq 1 80); do grep -q '^KIBO clipboard text chars=300 entries=5' "$RT/kibo.log" && { LG=1; break; }; sleep 0.1; done
+[ "$LG" = "1" ] && pass "long clipboard entry stored (chars=300 entries=5)" || fail "long clipboard entry not reported: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
 N=$(wait_keys "$N") || fail "no geometry block after long clipboard entry"
 EXP_LONG=$(python3 -c 'import sys; print(sys.argv[1] + sys.argv[2], end="")' "$EXP_P" "$LONG")
 LONG_T0=$(date +%s%N)
@@ -708,8 +709,8 @@ python3 "$ROOT/spikes/harness/python/clip_hint_owner.py" --text "hint-control-ok
 PLAIN_PID=$!
 for _ in $(seq 1 40); do grep -q 'OWNER ready' "$RT/plain_owner.log" && break; sleep 0.1; done
 PLAIN_OK=0
-for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=15 entries=4' "$RT/kibo.log" && { PLAIN_OK=1; break; }; sleep 0.1; done
-[ "$PLAIN_OK" = "1" ] && pass "X11: control offer without the hint is stored (chars=15 entries=4)" || fail "control clipboard offer not stored: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
+for _ in $(seq 1 60); do grep -q '^KIBO clipboard text chars=15 entries=6' "$RT/kibo.log" && { PLAIN_OK=1; break; }; sleep 0.1; done
+[ "$PLAIN_OK" = "1" ] && pass "X11: control offer without the hint is stored (chars=15 entries=6)" || fail "control clipboard offer not stored: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
 kill "$PLAIN_PID" 2>/dev/null || true
 sleep 0.5
 N=$(wait_keys "$N") || fail "no geometry block after clipboard owner tests"

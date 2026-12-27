@@ -4,17 +4,14 @@
 //! * X11: XFixes CLIPBOARD selection notifications.
 //!
 //! The watcher runs in its own thread and reports every text selection as a
-//! [`ClipboardEvent`]. Text larger than [`MAX_TEXT_CHARS`] characters is
-//! refused with an error event instead of being truncated silently.
+//! [`ClipboardEvent`]. The watcher has no size limit: text of any length is
+//! delivered whole (X11 large selections use `INCR` transfers, ADR-0016).
 
 use std::sync::mpsc::Sender;
 
 use crate::inject::BackendKind;
 use crate::probe::{WaylandCaps, X11Caps};
 use crate::{clipboard_wayland, clipboard_x11};
-
-/// Longest clipboard text Kibo keeps in its history (characters).
-pub const MAX_TEXT_CHARS: usize = 2000;
 
 /// KDE password-manager hint target/MIME type. Password managers add this to
 /// the clipboard selection; consumers must not store or display such text.
@@ -95,19 +92,11 @@ pub fn spawn(backend: ClipboardBackend, tx: Sender<ClipboardEvent>) {
     }
 }
 
-/// Send a text selection to the app after the size check (both backends).
+/// Send a text selection to the app (both backends). Empty text is dropped.
 pub(crate) fn deliver(tx: &Sender<ClipboardEvent>, text: String) {
-    if text.is_empty() {
-        return;
+    if !text.is_empty() {
+        let _ = tx.send(ClipboardEvent::Text(text));
     }
-    let count = text.chars().count();
-    if count > MAX_TEXT_CHARS {
-        let _ = tx.send(ClipboardEvent::Error(format!(
-            "clipboard text is too large ({count} characters, limit {MAX_TEXT_CHARS})"
-        )));
-        return;
-    }
-    let _ = tx.send(ClipboardEvent::Text(text));
 }
 
 #[cfg(test)]
@@ -177,16 +166,10 @@ mod tests {
     }
 
     #[test]
-    fn deliver_refuses_oversized_text_with_an_error() {
+    fn deliver_keeps_long_text_whole() {
         let (tx, rx) = mpsc::channel();
-        let huge = "a".repeat(MAX_TEXT_CHARS + 1);
-        deliver(&tx, huge);
-        match rx.try_recv() {
-            Ok(ClipboardEvent::Error(message)) => {
-                assert!(message.contains("too large"), "{message}");
-                assert!(message.contains(&MAX_TEXT_CHARS.to_string()));
-            }
-            other => panic!("expected an error event, got {other:?}"),
-        }
+        let huge = "a".repeat(300_000);
+        deliver(&tx, huge.clone());
+        assert_eq!(rx.try_recv(), Ok(ClipboardEvent::Text(huge)));
     }
 }

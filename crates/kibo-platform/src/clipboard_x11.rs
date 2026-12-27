@@ -1,8 +1,8 @@
 //! X11 clipboard watcher through XFixes (`XFixesSelectSelectionInput` +
 //! `ConvertSelection` on CLIPBOARD). Ported from the Phase 0 `kibo-clip` spike.
 //!
-//! Limits: CLIPBOARD text only (not PRIMARY); INCR transfers (large payloads)
-//! are reported as an error instead of being reassembled.
+//! CLIPBOARD text only (not PRIMARY). Large payloads arrive through ICCCM
+//! `INCR` transfers and are reassembled whole (ADR-0016).
 
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
@@ -210,20 +210,79 @@ fn fetch_text(
             .reply()
             .context("GetProperty failed")?;
         let prop_type = reply.type_;
-        let bytes_after = reply.bytes_after;
-        let _ = conn.delete_property(requestor, atoms.property);
-        // ICCCM: the INCR marker is the type of the retrieved property; the
-        // real data then follows in chunks through the property.
         if prop_type == atoms.incr {
-            bail!("large clipboard text (INCR transfer) is not supported");
+            // ICCCM: delete the property with the INCR marker to signal the
+            // owner to start sending chunks through PropertyNotify events.
+            let _ = conn.delete_property(requestor, atoms.property);
+            conn.flush()?;
+            let text = read_incr(conn, requestor, atoms)?;
+            return Ok(Some(text));
         }
-        if bytes_after > 0 {
-            bail!("clipboard text is too large to read in one property");
+        let mut value = reply.value;
+        if reply.bytes_after > 0 {
+            // Re-read the whole property in one larger request, then delete it.
+            let units = (value.len() as u32)
+                .saturating_add(reply.bytes_after)
+                .div_ceil(4);
+            let full = conn
+                .get_property(false, requestor, atoms.property, AtomEnum::ANY, 0, units)?
+                .reply()
+                .context("GetProperty (full) failed")?;
+            value = full.value;
         }
-        let text = String::from_utf8_lossy(&reply.value).into_owned();
+        let _ = conn.delete_property(requestor, atoms.property);
+        let text = String::from_utf8_lossy(&value).into_owned();
         return Ok(Some(text));
     }
     Ok(None)
+}
+
+/// Reassemble an ICCCM `INCR` transfer: each `PropertyNotify(NewValue)` on the
+/// requestor window carries one chunk in the property; an empty chunk ends the
+/// transfer. The property is deleted after each read to request the next chunk.
+fn read_incr(
+    conn: &impl Connection,
+    requestor: x11rb::protocol::xproto::Window,
+    atoms: &SelectionAtoms,
+) -> Result<String> {
+    let mut out: Vec<u8> = Vec::new();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if Instant::now() >= deadline {
+            bail!("timed out waiting for INCR clipboard data");
+        }
+        let mut got_chunk = false;
+        while let Some(event) = conn.poll_for_event().context("poll X11 events failed")? {
+            let Event::PropertyNotify(ev) = event else {
+                continue;
+            };
+            if ev.window != requestor || ev.atom != atoms.property || ev.state != 0u8.into()
+            // PropertyNotify NewValue
+            {
+                continue;
+            }
+            let reply = conn
+                .get_property(
+                    true,
+                    requestor,
+                    atoms.property,
+                    AtomEnum::ANY,
+                    0,
+                    MAX_PROPERTY_BYTES / 4,
+                )?
+                .reply()
+                .context("GetProperty(INCR) failed")?;
+            conn.flush()?;
+            if reply.value.is_empty() {
+                return Ok(String::from_utf8_lossy(&out).into_owned());
+            }
+            out.extend_from_slice(&reply.value);
+            got_chunk = true;
+        }
+        if !got_chunk {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
 }
 
 /// Watch the X11 CLIPBOARD selection forever; every text selection goes to `tx`.

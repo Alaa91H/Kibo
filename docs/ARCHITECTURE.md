@@ -114,7 +114,7 @@ kibo (clap CLI)
 
 ## Clipboard
 
-- A background thread watches selections without focus: `wlr-data-control` on Wayland (primary selection ignored, read cap 8001 bytes) and XFixes on X11 (`INCR` detected from the property type and rejected). Text longer than 2000 characters is rejected with a message. History stays in memory as the last 8 entries. Phase 4 (ADR-0016) replaces these limits with a persistent protected history.
+- A background thread watches selections without focus: `wlr-data-control` on Wayland (primary selection ignored) and XFixes on X11 (large transfers arrive through ICCCM `INCR` chunks and are reassembled). There is no read size limit. History is stored in a JSON file at `$XDG_DATA_HOME/kibo/clipboard.json` (0600, pins, pause, search, export/import; ADR-0016); a running keyboard reloads it when a copy arrives and when the clipboard page opens.
 - Offers that carry the KDE password-manager hint (`x-kde-passwordManagerHint`, matched case-insensitively) are skipped and never stored or shown: on Wayland when the offer's MIME list contains it, on X11 when the selection owner's `TARGETS` list (queried before the text, 700 ms timeout) contains the interned atom. If a newer CLIPBOARD selection arrives while an X11 fetch is running, the fetched text is discarded and fetched again, so a hint verdict is never applied to another selection's text.
 - Multi-line entries are typed with Enter between lines and tabs converted to spaces.
 
