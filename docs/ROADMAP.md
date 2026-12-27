@@ -119,7 +119,7 @@ Toolbar button opens a focusable panel with: arrows, selection mode, select all,
 | 1 | Focusable settings window, number row | Complete (2026-12-27) |
 | 2 | Long-press alternates, more keys, modifiers, repeat | Complete (2026-12-27); mouse long-press verified, touch long-press not verified; Arabic default alternates unit-tested |
 | 3 | Text-editing panel | Complete (2026-12-27); implemented as a page inside the keyboard window (no focus-stealing panel), like the translation panel |
-| 4 | Persistent clipboard history | Partial (2026-12-27): JSON store 0600, pins, pause, search, export/import, `kibo clipboard` CLI, no read size limit, X11 `INCR` reassembly, page Pause/Resume, Clear unpinned with confirm, hold-entry Pin/Unpin and Delete done; in-page text editing and search, optional expiry and encryption not done |
+| 4 | Persistent clipboard history | Partial (2026-12-27): JSON store 0600, pins, pause, search, export/import, `kibo clipboard` CLI, no read size limit, X11 `INCR` reassembly, page Pause/Resume, Clear unpinned with confirm, hold-entry Pin/Unpin and Delete, optional expiry for unpinned items done; in-page text editing and search, optional encryption not done |
 | 5 | Hunspell dictionaries, frequency ranking, autocorrect, hints | Planned |
 | 6 | Emoji 18.0, kaomoji, search, skins, ZWJ | Planned |
 | 7 | Translation extras and layout watcher | Planned |

@@ -53,6 +53,11 @@ pub(crate) enum ClipboardCommand {
         /// File to read
         file: PathBuf,
     },
+    /// Set automatic expiry for unpinned items in days (0 turns it off)
+    Expiry {
+        /// Days before an unpinned item expires; 0 keeps items forever
+        days: u32,
+    },
     /// Pause watching (on) or resume (off)
     Pause {
         /// on or off
@@ -104,6 +109,9 @@ fn execute(command: ClipboardCommand) -> Result<()> {
             print_items(&store, &indices);
             if store.paused {
                 println!("(paused)");
+            }
+            if store.expiry_days > 0 {
+                println!("(expiry {} days)", store.expiry_days);
             }
             Ok(())
         }
@@ -177,6 +185,15 @@ fn execute(command: ClipboardCommand) -> Result<()> {
             let changed = store.import(&file)?;
             store.save(&path)?;
             println!("KIBO clipboard imported={changed} entries={}", store.len());
+            Ok(())
+        }
+        ClipboardCommand::Expiry { days } => {
+            let removed = store.set_expiry(days);
+            store.save(&path)?;
+            println!(
+                "KIBO clipboard expiry_days={days} expired={removed} entries={}",
+                store.len()
+            );
             Ok(())
         }
         ClipboardCommand::Pause { state } => {

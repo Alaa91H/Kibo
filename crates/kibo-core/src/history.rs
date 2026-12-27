@@ -24,21 +24,51 @@ pub fn push_history(history: &mut Vec<String>, text: &str, limit: usize) -> bool
 /// Single-line button label for a history entry: whitespace collapsed and the
 /// text truncated with `…` after `max_chars` characters.
 pub fn summarize(text: &str, max_chars: usize) -> String {
-    let single = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if single.chars().count() <= max_chars {
-        return single;
+    // Stop as soon as one character past the limit is seen, so a very long
+    // clipboard text is never copied or scanned in full for a label.
+    let mut out = String::new();
+    let mut count = 0usize;
+    let mut truncated = false;
+    'words: for word in text.split_whitespace() {
+        if count > 0 {
+            if count > max_chars {
+                truncated = true;
+                break;
+            }
+            out.push(' ');
+            count += 1;
+        }
+        for ch in word.chars() {
+            if count > max_chars {
+                truncated = true;
+                break 'words;
+            }
+            out.push(ch);
+            count += 1;
+        }
+    }
+    if !truncated {
+        return out;
     }
     if max_chars <= 1 {
         return "…".to_string();
     }
-    let mut out: String = single.chars().take(max_chars - 1).collect();
-    out.push('…');
-    out
+    let mut cut: String = out.chars().take(max_chars - 1).collect();
+    cut.push('…');
+    cut
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn summarize_stops_at_the_limit_on_huge_text() {
+        let huge = format!("{} tail", "word ".repeat(200_000));
+        assert_eq!(summarize(&huge, 6), "word …");
+        assert_eq!(summarize("a  b\nc", 10), "a b c");
+        assert_eq!(summarize("abcdef", 4), "abc…");
+    }
 
     #[test]
     fn new_text_goes_to_the_front_and_old_copy_is_removed() {

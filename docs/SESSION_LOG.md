@@ -4,6 +4,14 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### Completion plan Phase 4 (continued) — expiry, large-text labels, measured size test
+
+- Store items now carry `added_at` and the store has `expiry_days`; `kibo clipboard expiry N` sets days (0 off), drops old unpinned items at once, and `load` prunes when expiry is on. Pinned items and items with unknown age stay.
+- `history::summarize` stops after the label limit instead of copying the full text, so a 10 MB clipboard item does not slow label building.
+- Measured with the debug CLI on a temp store: 10,000 items plus a 10 MB Arabic text imported in 3.2 s (store file 20 MB); `list` 0.9 s; `search` 0.6 s. The GUI was not driven with 10,000 items.
+- Tests: 2 new unit tests (125 total: kibo-core 71, kibo-platform 39, kibo-app 15); Sway PASS=247 FAIL=0 (expiry option saved and shown by `list`); X11 PASS=201 FAIL=0.
+- Still open from ADR-0016: in-page text editing and search, optional encryption.
+
 ### Completion plan Phase 4 (continued) — clipboard page controls
 
 - Clipboard page: Pause/Resume button (toggles `paused`, saved), Clear unpinned button (first click asks for confirmation, second deletes unpinned items), holding an entry opens Pin/Unpin and Delete actions; pinned entries show `📌 ` and move first. All actions save the store and log counts only.

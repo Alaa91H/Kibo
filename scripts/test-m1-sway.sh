@@ -1331,6 +1331,8 @@ if echo "$CL_OUT" | grep -q '\[pin\] pin 4' && ! echo "$CL_OUT" | grep -q 'back'
 "$KIBO" clipboard export "$RT/clip_export.json" > /dev/null 2>&1 || fail "D clipboard export failed"
 "$KIBO" clipboard import "$RT/clip_export.json" > /dev/null 2>&1 || fail "D clipboard import failed"
 if [ -f "$RT/data/kibo/clipboard.json" ] && grep -q '"pinned": true' "$RT/clip_export.json"; then pass "D clipboard export wrote a JSON store with the pinned flag"; else fail "D clipboard export content unexpected"; fi
+"$KIBO" clipboard expiry 30 > "$RT/clip_expiry.out" 2>&1 || fail "D clipboard expiry failed: $(cat "$RT/clip_expiry.out")"
+if grep -q 'KIBO clipboard expiry_days=30 expired=0' "$RT/clip_expiry.out" && "$KIBO" clipboard list | grep -q '(expiry 30 days)'; then pass "D clipboard expiry option saved (30 days) and shown by list"; else fail "D clipboard expiry not saved: $(cat "$RT/clip_expiry.out")"; fi
 
 "$KIBO" quit > "$RT/quit_d.out" 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done

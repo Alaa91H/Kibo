@@ -20,6 +20,18 @@ pub struct ClipItem {
     pub text: String,
     #[serde(default)]
     pub pinned: bool,
+    /// Unix seconds when the item was copied or last pinned/unpinned;
+    /// 0 means unknown age (never expired).
+    #[serde(default)]
+    pub added_at: u64,
+}
+
+/// Current Unix time in seconds (0 when the clock is before the epoch).
+pub fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -27,6 +39,9 @@ pub struct ClipboardStore {
     /// Pause watching: new copies are ignored while true.
     #[serde(default)]
     pub paused: bool,
+    /// Optional expiry in days for unpinned items; 0 turns it off.
+    #[serde(default)]
+    pub expiry_days: u32,
     #[serde(default)]
     pub items: Vec<ClipItem>,
 }
@@ -52,8 +67,11 @@ impl ClipboardStore {
         let Ok(text) = fs::read_to_string(path) else {
             return Self::default();
         };
-        match serde_json::from_str(&text) {
-            Ok(store) => store,
+        match serde_json::from_str::<ClipboardStore>(&text) {
+            Ok(mut store) => {
+                store.prune_expired(now_secs());
+                store
+            }
             Err(_) => {
                 let backup = path.with_extension("json.corrupt");
                 let _ = fs::copy(path, backup);
@@ -96,6 +114,27 @@ impl ClipboardStore {
         self.items.first().map(|item| item.text.clone())
     }
 
+    /// Set the optional expiry in days (0 turns it off) and drop items that
+    /// are already too old. Pinned items never expire.
+    pub fn set_expiry(&mut self, days: u32) -> usize {
+        self.expiry_days = days;
+        self.prune_expired(now_secs())
+    }
+
+    /// Remove unpinned items older than `expiry_days`; items with unknown age
+    /// (`added_at == 0`) and pinned items stay. Returns how many were removed.
+    pub fn prune_expired(&mut self, now: u64) -> usize {
+        if self.expiry_days == 0 {
+            return 0;
+        }
+        let max_age = u64::from(self.expiry_days).saturating_mul(86_400);
+        let before = self.items.len();
+        self.items.retain(|item| {
+            item.pinned || item.added_at == 0 || now.saturating_sub(item.added_at) < max_age
+        });
+        before - self.items.len()
+    }
+
     /// Add a copied text (digits converted, deduplicated): a new item goes to
     /// the front as unpinned; an existing item moves to the front and keeps
     /// its pinned state. Empty or whitespace-only text is ignored.
@@ -104,11 +143,13 @@ impl ClipboardStore {
             return false;
         }
         let text = crate::digits::latin_digits(text);
+        let now = now_secs();
         if let Some(index) = self.items.iter().position(|item| item.text == text) {
             if index == 0 {
                 return false;
             }
-            let item = self.items.remove(index);
+            let mut item = self.items.remove(index);
+            item.added_at = now;
             self.items.insert(0, item);
             return true;
         }
@@ -117,6 +158,7 @@ impl ClipboardStore {
             ClipItem {
                 text,
                 pinned: false,
+                added_at: now,
             },
         );
         true
@@ -133,9 +175,17 @@ impl ClipboardStore {
                 return false;
             }
             item.pinned = true;
+            item.added_at = now_secs();
             return true;
         }
-        self.items.insert(0, ClipItem { text, pinned: true });
+        self.items.insert(
+            0,
+            ClipItem {
+                text,
+                pinned: true,
+                added_at: now_secs(),
+            },
+        );
         true
     }
 
@@ -143,6 +193,7 @@ impl ClipboardStore {
     pub fn toggle_pin(&mut self, index: usize) -> Option<bool> {
         let item = self.items.get_mut(index)?;
         item.pinned = !item.pinned;
+        item.added_at = now_secs();
         Some(item.pinned)
     }
 
@@ -151,6 +202,7 @@ impl ClipboardStore {
         match self.items.get_mut(index) {
             Some(item) => {
                 item.pinned = pinned;
+                item.added_at = now_secs();
                 true
             }
             None => false,
@@ -178,6 +230,7 @@ impl ClipboardStore {
     pub fn toggle_pin_text(&mut self, text: &str) -> Option<bool> {
         let item = self.items.iter_mut().find(|item| item.text == text)?;
         item.pinned = !item.pinned;
+        item.added_at = now_secs();
         Some(item.pinned)
     }
 
@@ -306,6 +359,43 @@ mod tests {
             vec!["manual", "gamma", "alpha beta"]
         );
         assert_eq!(store.visible_texts(1), vec!["manual"]);
+    }
+
+    #[test]
+    fn expiry_removes_old_unpinned_items_but_keeps_pinned_and_unknown_age() {
+        let day = 86_400u64;
+        let now = 100 * day;
+        let mut store = ClipboardStore {
+            expiry_days: 7,
+            items: vec![
+                ClipItem {
+                    text: "old".into(),
+                    pinned: false,
+                    added_at: now - 8 * day,
+                },
+                ClipItem {
+                    text: "new".into(),
+                    pinned: false,
+                    added_at: now - 2 * day,
+                },
+                ClipItem {
+                    text: "pin".into(),
+                    pinned: true,
+                    added_at: now - 99 * day,
+                },
+                ClipItem {
+                    text: "legacy".into(),
+                    pinned: false,
+                    added_at: 0,
+                },
+            ],
+            paused: false,
+        };
+        assert_eq!(store.prune_expired(now), 1);
+        let texts: Vec<&str> = store.items.iter().map(|i| i.text.as_str()).collect();
+        assert_eq!(texts, vec!["new", "pin", "legacy"]);
+        store.expiry_days = 0;
+        assert_eq!(store.prune_expired(now + 1000 * day), 0);
     }
 
     #[test]
