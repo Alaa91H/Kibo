@@ -48,10 +48,28 @@ fn persist(state: &Rc<RefCell<KeyboardApp>>, store: &ClipboardStore) -> bool {
     }
 }
 
-fn row_label(item: &ClipItem) -> String {
+/// Save the store and make the app's clipboard page show the new items at
+/// once (the page reads `KeyboardApp::clip_store` when it rebuilds).
+fn commit(state: &Rc<RefCell<KeyboardApp>>, store: &ClipboardStore) -> bool {
+    if !persist(state, store) {
+        return false;
+    }
+    state.borrow_mut().clip_store = store.clone();
+    true
+}
+
+/// Cancel a pending Clear unpinned confirmation after any other action.
+fn disarm(clear_armed: &Rc<Cell<bool>>, clear: &Button, label: &str) {
+    if clear_armed.get() {
+        clear_armed.set(false);
+        clear.set_label(label);
+    }
+}
+
+fn row_label(item: &ClipItem, unit: &str) -> String {
     let mark = if item.pinned { "📌 " } else { "" };
     format!(
-        "{mark}{} ({} chars)",
+        "{mark}{} ({} {unit})",
         summarize(&item.text, LABEL_CHARS),
         item.text.chars().count()
     )
@@ -90,11 +108,12 @@ fn refresh_list(
         list.remove(&child);
     }
     let store = fresh_store();
+    let unit = state.borrow().strings.clip_chars_unit;
     let query = search.text().to_string();
     let items = matching_items(&store, &query);
     for item in &items {
         let row = ListBoxRow::new();
-        let label = Label::new(Some(&row_label(item)));
+        let label = Label::new(Some(&row_label(item, unit)));
         label.set_halign(Align::Start);
         label.set_margin_top(6);
         label.set_margin_bottom(6);
@@ -110,8 +129,10 @@ fn refresh_list(
             items.len()
         ));
     }
-    // Keep the editor on the selected item when it is still visible.
-    if let Some(text) = selected.borrow().clone() {
+    // Keep the editor on the selected item when it is still visible. Clone
+    // the selection first so no RefCell borrow is held while it is cleared.
+    let current = selected.borrow().clone();
+    if let Some(text) = current {
         if items.iter().any(|item| item.text == text) {
             editor.buffer().set_text(&text);
         } else {
@@ -147,7 +168,7 @@ fn save_edit(
         ));
         return;
     }
-    if persist(state, &store) {
+    if commit(state, &store) {
         *selected.borrow_mut() = Some(kibo_core::digits::latin_digits(&new_text));
         state.borrow().emit(&format!(
             "KIBO clipboard window action=save changed=1 chars={} entries={}",
@@ -168,7 +189,7 @@ fn toggle_pin(state: &Rc<RefCell<KeyboardApp>>, selected: &Rc<RefCell<Option<Str
     let Some(pinned) = store.toggle_pin_text(&text) else {
         return;
     };
-    if persist(state, &store) {
+    if commit(state, &store) {
         state.borrow().emit(&format!(
             "KIBO clipboard window action=pin pinned={} chars={} entries={}",
             u8::from(pinned),
@@ -187,7 +208,7 @@ fn delete_item(state: &Rc<RefCell<KeyboardApp>>, selected: &Rc<RefCell<Option<St
     if store.delete_text(&text).is_none() {
         return;
     }
-    if persist(state, &store) {
+    if commit(state, &store) {
         *selected.borrow_mut() = None;
         state.borrow().emit(&format!(
             "KIBO clipboard window action=delete chars={} entries={}",
@@ -201,7 +222,7 @@ fn delete_item(state: &Rc<RefCell<KeyboardApp>>, selected: &Rc<RefCell<Option<St
 fn clear_unpinned(state: &Rc<RefCell<KeyboardApp>>) {
     let mut store = fresh_store();
     let removed = store.clear_unpinned();
-    if persist(state, &store) {
+    if commit(state, &store) {
         state.borrow().emit(&format!(
             "KIBO clipboard window action=clear removed={removed} entries={}",
             store.len()
@@ -270,23 +291,26 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
 
     let selected: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     let clear_armed = Rc::new(Cell::new(false));
+    let clear_label = strings.clip_clear;
 
     {
         let st = Rc::clone(state);
         let list = list.clone();
         let editor_ref = editor.clone();
         let selected = Rc::clone(&selected);
+        let clear_armed = Rc::clone(&clear_armed);
+        let clear_ref = clear.clone();
         search.connect_changed(move |entry| {
             // Changing the search drops the selection so Save cannot edit a
             // hidden item by accident.
             *selected.borrow_mut() = None;
             editor_ref.buffer().set_text("");
+            disarm(&clear_armed, &clear_ref, clear_label);
             refresh_list(&st, &list, entry, &editor_ref, &selected, true);
         });
     }
     {
         let st = Rc::clone(state);
-        let list_clone = list.clone();
         let search_ref = search.clone();
         let editor_ref = editor.clone();
         let selected = Rc::clone(&selected);
@@ -302,7 +326,6 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
                     item.text.chars().count(),
                     u8::from(item.pinned)
                 ));
-                refresh_list(&st, &list_clone, &search_ref, &editor_ref, &selected, false);
             }
         });
     }
@@ -312,7 +335,10 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         let selected = Rc::clone(&selected);
         let list_ref = list.clone();
         let search_ref = search.clone();
+        let clear_armed = Rc::clone(&clear_armed);
+        let clear_ref = clear.clone();
         save.connect_clicked(move |_| {
+            disarm(&clear_armed, &clear_ref, clear_label);
             save_edit(&st, &editor_ref, &selected);
             refresh_list(&st, &list_ref, &search_ref, &editor_ref, &selected, false);
         });
@@ -323,19 +349,29 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         let selected = Rc::clone(&selected);
         let list_ref = list.clone();
         let search_ref = search.clone();
+        let clear_armed = Rc::clone(&clear_armed);
+        let clear_ref = clear.clone();
         add.connect_clicked(move |_| {
+            disarm(&clear_armed, &clear_ref, clear_label);
             let buffer = editor_ref.buffer();
             let text = buffer
                 .text(&buffer.start_iter(), &buffer.end_iter(), false)
                 .to_string();
             let mut store = fresh_store();
-            if store.add_pinned(&text) && persist(&st, &store) {
-                *selected.borrow_mut() = Some(kibo_core::digits::latin_digits(&text));
+            let chars = text.chars().count();
+            if store.add_pinned(&text) {
+                if commit(&st, &store) {
+                    *selected.borrow_mut() = Some(kibo_core::digits::latin_digits(&text));
+                    st.borrow().emit(&format!(
+                        "KIBO clipboard window action=add entries={}",
+                        store.len()
+                    ));
+                    crate::rows::request_rebuild(&st);
+                }
+            } else {
                 st.borrow().emit(&format!(
-                    "KIBO clipboard window action=add entries={}",
-                    store.len()
+                    "KIBO clipboard window action=add changed=0 chars={chars}"
                 ));
-                crate::rows::request_rebuild(&st);
             }
             refresh_list(&st, &list_ref, &search_ref, &editor_ref, &selected, false);
         });
@@ -346,7 +382,10 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         let list_ref = list.clone();
         let search_ref = search.clone();
         let editor_ref = editor.clone();
+        let clear_armed = Rc::clone(&clear_armed);
+        let clear_ref = clear.clone();
         toggle.connect_clicked(move |_| {
+            disarm(&clear_armed, &clear_ref, clear_label);
             toggle_pin(&st, &selected);
             refresh_list(&st, &list_ref, &search_ref, &editor_ref, &selected, false);
         });
@@ -357,7 +396,10 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         let list_ref = list.clone();
         let search_ref = search.clone();
         let editor_ref = editor.clone();
+        let clear_armed = Rc::clone(&clear_armed);
+        let clear_ref = clear.clone();
         delete.connect_clicked(move |_| {
+            disarm(&clear_armed, &clear_ref, clear_label);
             delete_item(&st, &selected);
             refresh_list(&st, &list_ref, &search_ref, &editor_ref, &selected, false);
         });

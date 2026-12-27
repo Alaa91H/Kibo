@@ -59,6 +59,7 @@ pub struct Strings {
     pub clip_add: &'static str,
     pub clip_toggle_pin: &'static str,
     pub clip_manage: &'static str,
+    pub clip_chars_unit: &'static str,
     pub translate_tooltip: &'static str,
     pub translate_placeholder: &'static str,
     pub translate_run: &'static str,
@@ -145,6 +146,7 @@ pub fn strings(lang: Lang) -> Strings {
             clip_add: "إضافة نص مثبّت",
             clip_toggle_pin: "تثبيت/إلغاء",
             clip_manage: "إدارة",
+            clip_chars_unit: "حرف",
             translate_tooltip: "الترجمة عبر خدمة إنترنت مجانية",
             translate_placeholder: "اكتب نصًا للترجمة ثم اضغط ⏎",
             translate_run: "ترجم",
@@ -228,6 +230,7 @@ pub fn strings(lang: Lang) -> Strings {
             clip_add: "Add pinned",
             clip_toggle_pin: "Pin/Unpin",
             clip_manage: "Manage",
+            clip_chars_unit: "chars",
             translate_tooltip: "Translate with a free online service",
             translate_placeholder: "Type text to translate, then press ⏎",
             translate_run: "Translate",
@@ -307,7 +310,7 @@ mod tests {
             assert!(!s.clip_delete.is_empty() && !s.clip_store_failed.is_empty());
             assert!(!s.clip_search_placeholder.is_empty() && !s.clip_save.is_empty());
             assert!(!s.clip_add.is_empty() && !s.clip_toggle_pin.is_empty());
-            assert!(!s.clip_manage.is_empty());
+            assert!(!s.clip_manage.is_empty() && !s.clip_chars_unit.is_empty());
             assert!(!s.translate_tooltip.is_empty());
             assert!(!s.translate_placeholder.is_empty());
             assert!(!s.translate_run.is_empty());

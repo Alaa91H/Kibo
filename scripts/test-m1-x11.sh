@@ -753,6 +753,27 @@ xdotool windowactivate --sync "$CWIN" 2>/dev/null || true
 sleep 0.3
 xdotool type --delay 25 "Xclip" 2>/dev/null || true
 if wait_log '^KIBO clipboard window search query_chars=5 matches=1'; then pass "X11 typing in the manager search filters to 1 match (query logged as length only)"; else fail "X11 manager search not logged: $(grep '^KIBO clipboard window search' "$RT/kibo.log" | tail -1)"; fi
+# Keyboard path: Tab to the list, select the one row, Tab to the editor,
+# replace the text and Save with Ctrl+Tab then Return on the Save button.
+xdotool key Tab; sleep 0.25
+xdotool key Down; sleep 0.25
+xdotool key Return; sleep 0.3
+if wait_log '^KIBO clipboard window selected chars=10 pinned=0'; then pass "X11 selecting a row loads the item in the editor"; else fail "X11 manager row selection not logged: $(grep '^KIBO clipboard window selected' "$RT/kibo.log" | tail -1)"; fi
+xdotool key Tab; sleep 0.25
+xdotool key ctrl+a; sleep 0.1
+xdotool type --delay 25 "Edited 9"; sleep 0.3
+xdotool key ctrl+Tab; sleep 0.25
+xdotool key Return; sleep 0.5
+if wait_log '^KIBO clipboard window action=save changed=1 chars=8 entries=5'; then pass "X11 Save edit replaced the selected clipboard item"; else fail "X11 manager Save edit not logged: $(grep '^KIBO clipboard window action' "$RT/kibo.log" | tail -1)"; fi
+if python3 - "$RT/data/kibo/clipboard.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding="utf-8"))
+texts=[i["text"] for i in d["items"]]
+assert "Edited 9" in texts, texts
+assert "Xclip سلام" not in texts, texts
+assert len(texts)==5, len(texts)
+PY
+then pass "X11 manager Save edit wrote the new text to clipboard.json"; else fail "X11 clipboard.json after manager edit did not match"; fi
 "$KIBO" clipboard-window --close > "$RT/clip_win_close.out" 2>&1 || fail "X11 clipboard-window close failed"
 wait_log '^KIBO clipboard window closed' || fail "X11 clipboard manager window did not close"
 sleep 0.3
@@ -768,6 +789,12 @@ else
   fail "X11 closing the manager window did not return focus: xfocus=$(xdotool getwindowfocus) active=$(field_get active)"
 fi
 PAGE_CYCLES=$(field_get focus_cycles)
+for _ in $(seq 1 40); do geom find "Edited 9" >/dev/null 2>&1 && break; sleep 0.1; done
+if geom find "Edited 9" >/dev/null 2>&1 && ! geom find "Xclip سلام" >/dev/null 2>&1; then
+  pass "X11 clipboard page shows the manager edit without reopening the page"
+else
+  fail "X11 clipboard page stale after manager edit: $(geom find "Edited 9" 2>/dev/null || echo missing)"
+fi
 sleep 0.2
 click_label "Clear unpinned"
 sleep 0.3
