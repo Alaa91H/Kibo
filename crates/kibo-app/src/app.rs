@@ -118,7 +118,7 @@ pub struct KeyboardApp {
     pub wayland_side: i32,
     pub wayland_bottom: i32,
     pub tray_active: bool,
-    pub clipboard_items: Vec<String>,
+    pub clip_store: kibo_core::clipboard_store::ClipboardStore,
     /// Raw text of the newest clipboard item before digit conversion (kept in
     /// memory only, for the paste conversion and clipboard restore).
     pub clipboard_raw: Option<String>,
@@ -323,7 +323,9 @@ impl KeyboardApp {
             wayland_side: margins.0,
             wayland_bottom: margins.1,
             tray_active,
-            clipboard_items: Vec::new(),
+            clip_store: kibo_core::clipboard_store::clipboard_path()
+                .map(|path| kibo_core::clipboard_store::ClipboardStore::load(&path))
+                .unwrap_or_default(),
             clipboard_raw: None,
             clipboard_restore_pending: None,
             clipboard_status: None,
@@ -602,6 +604,13 @@ impl KeyboardApp {
         if self.page == page {
             return false;
         }
+        // Reload the persistent history when opening the clipboard page so
+        // changes made by `kibo clipboard ...` apply without a restart.
+        if page == Page::Clipboard
+            && let Some(path) = kibo_core::clipboard_store::clipboard_path()
+        {
+            self.clip_store = kibo_core::clipboard_store::ClipboardStore::load(&path);
+        }
         self.page = page;
         // A page switch ends the word being tracked for suggestions.
         self.tracker.on_break();
@@ -624,7 +633,7 @@ impl KeyboardApp {
             Page::Clipboard => {
                 if let Some(err) = &self.clipboard_status {
                     format!("{}: {err}", self.strings.clipboard_watch_failed)
-                } else if self.clipboard_items.is_empty() {
+                } else if self.clip_store.is_empty() {
                     self.strings.clipboard_empty.to_string()
                 } else {
                     String::new()

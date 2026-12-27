@@ -1,0 +1,322 @@
+//! Persistent clipboard history (completion plan Phase 4, ADR-0016).
+//!
+//! Stored as JSON at `$XDG_DATA_HOME/kibo/clipboard.json` with owner-only
+//! permissions (0600). There is no item-count or item-length limit in the
+//! store. Pinned items stay until the user unpins or deletes them. Every text
+//! path converts Arabic-Indic digits to Latin digits first (ADR-0015).
+
+use std::fs;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result};
+use serde::{Deserialize, Serialize};
+
+/// Rows shown on the clipboard page (pinned first, then newest unpinned).
+pub const DISPLAY_LIMIT: usize = 12;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ClipItem {
+    pub text: String,
+    #[serde(default)]
+    pub pinned: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ClipboardStore {
+    /// Pause watching: new copies are ignored while true.
+    #[serde(default)]
+    pub paused: bool,
+    #[serde(default)]
+    pub items: Vec<ClipItem>,
+}
+
+/// `$XDG_DATA_HOME/kibo/clipboard.json`, falling back to
+/// `$HOME/.local/share/kibo/clipboard.json`.
+pub fn clipboard_path() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|value| !value.is_empty())
+                .map(|home| PathBuf::from(home).join(".local").join("share"))
+        })?;
+    Some(base.join("kibo").join("clipboard.json"))
+}
+
+impl ClipboardStore {
+    /// Load the store; a missing or unreadable file gives an empty store.
+    pub fn load(path: &Path) -> Self {
+        fs::read_to_string(path)
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// Save atomically with owner-only permissions (0600 on Unix).
+    pub fn save(&self, path: &Path) -> Result<()> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).context("cannot create data directory")?;
+        }
+        let json = serde_json::to_string_pretty(self).context("cannot encode clipboard store")?;
+        let tmp = path.with_extension("json.tmp");
+        let mut file = fs::File::create(&tmp).context("cannot create clipboard store")?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(fs::Permissions::from_mode(0o600))
+                .context("cannot protect clipboard store")?;
+        }
+        file.write_all(json.as_bytes())
+            .context("cannot write clipboard store")?;
+        file.sync_all().context("cannot flush clipboard store")?;
+        fs::rename(&tmp, path).context("cannot replace clipboard store")?;
+        Ok(())
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// Newest stored text (what Paste uses).
+    pub fn newest_text(&self) -> Option<String> {
+        self.items.first().map(|item| item.text.clone())
+    }
+
+    /// Add a copied text (digits converted, deduplicated): a new item goes to
+    /// the front as unpinned; an existing item moves to the front and keeps
+    /// its pinned state. Empty or whitespace-only text is ignored.
+    pub fn push(&mut self, text: &str) -> bool {
+        if text.is_empty() || text.trim().is_empty() {
+            return false;
+        }
+        let text = crate::digits::latin_digits(text);
+        if let Some(index) = self.items.iter().position(|item| item.text == text) {
+            if index == 0 {
+                return false;
+            }
+            let mut item = self.items.remove(index);
+            item.pinned = self.items.iter().any(|other| other.text == item.text) || item.pinned;
+            self.items.insert(0, item);
+            return true;
+        }
+        self.items.insert(
+            0,
+            ClipItem {
+                text,
+                pinned: false,
+            },
+        );
+        true
+    }
+
+    /// Add a manual item as pinned (manual pinned text).
+    pub fn add_pinned(&mut self, text: &str) -> bool {
+        let text = crate::digits::latin_digits(text);
+        if text.trim().is_empty() {
+            return false;
+        }
+        if let Some(item) = self.items.iter_mut().find(|item| item.text == text) {
+            item.pinned = true;
+            return true;
+        }
+        self.items.insert(0, ClipItem { text, pinned: true });
+        true
+    }
+
+    /// Toggle the pin state of the item at `index`; returns the new state.
+    pub fn toggle_pin(&mut self, index: usize) -> Option<bool> {
+        let item = self.items.get_mut(index)?;
+        item.pinned = !item.pinned;
+        Some(item.pinned)
+    }
+
+    /// Set the pin state of the item at `index`.
+    pub fn set_pinned(&mut self, index: usize, pinned: bool) -> bool {
+        match self.items.get_mut(index) {
+            Some(item) => {
+                item.pinned = pinned;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Delete the item at `index`.
+    pub fn delete(&mut self, index: usize) -> Option<ClipItem> {
+        if index < self.items.len() {
+            Some(self.items.remove(index))
+        } else {
+            None
+        }
+    }
+
+    /// Delete every unpinned item; returns how many were removed.
+    pub fn clear_unpinned(&mut self) -> usize {
+        let before = self.items.len();
+        self.items.retain(|item| item.pinned);
+        before - self.items.len()
+    }
+
+    /// Indices of items whose text contains `query` (case-insensitive).
+    pub fn search(&self, query: &str) -> Vec<usize> {
+        let needle = query.to_lowercase();
+        self.items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| item.text.to_lowercase().contains(&needle))
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// Item texts in display order: pinned first, then the other items, each
+    /// group newest first, limited to `max` rows.
+    pub fn visible_texts(&self, max: usize) -> Vec<String> {
+        self.items
+            .iter()
+            .filter(|item| item.pinned)
+            .chain(self.items.iter().filter(|item| !item.pinned))
+            .take(max)
+            .map(|item| item.text.clone())
+            .collect()
+    }
+
+    /// Write a copy of the JSON store to `file`.
+    pub fn export(&self, file: &Path) -> Result<()> {
+        self.save(file)
+    }
+
+    /// Merge another store file (or a plain text file with one item per line)
+    /// into this store; pinned items stay pinned. Returns how many items were
+    /// added or changed.
+    pub fn import(&mut self, file: &Path) -> Result<usize> {
+        let raw = fs::read_to_string(file).context("cannot read import file")?;
+        let mut changed = 0usize;
+        if let Ok(other) = serde_json::from_str::<ClipboardStore>(&raw) {
+            for item in other.items {
+                if item.pinned {
+                    if self.add_pinned(&item.text) {
+                        changed += 1;
+                    }
+                } else if self.push(&item.text) {
+                    changed += 1;
+                }
+            }
+            return Ok(changed);
+        }
+        for line in raw.lines() {
+            let text = line.trim();
+            if !text.is_empty() && self.push(text) {
+                changed += 1;
+            }
+        }
+        Ok(changed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_path(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("kibo-clip-test-{}-{}", std::process::id(), name));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("temp dir");
+        dir.join("clipboard.json")
+    }
+
+    #[test]
+    fn push_moves_existing_to_front_and_converts_digits() {
+        let mut store = ClipboardStore::default();
+        assert!(store.push("first ١٢"));
+        assert!(store.push("second"));
+        assert_eq!(store.items[0].text, "second");
+        assert_eq!(store.items[1].text, "first 12");
+        assert!(store.push("first ۱۲"));
+        assert_eq!(store.items[0].text, "first 12");
+        assert!(!store.push("first 12"));
+        assert!(!store.push("   "));
+        assert_eq!(store.len(), 2);
+    }
+
+    #[test]
+    fn pinned_items_survive_push_and_clear_unpinned() {
+        let mut store = ClipboardStore::default();
+        store.push("keep");
+        assert_eq!(store.toggle_pin(0), Some(true));
+        store.push("temp1");
+        store.push("temp2");
+        assert_eq!(store.clear_unpinned(), 2);
+        assert_eq!(store.len(), 1);
+        assert_eq!(store.items[0].text, "keep");
+        assert!(store.items[0].pinned);
+        assert_eq!(store.toggle_pin(0), Some(false));
+        assert_eq!(store.clear_unpinned(), 1);
+        assert!(store.is_empty());
+    }
+
+    #[test]
+    fn manual_pinned_text_and_search_and_visible_order() {
+        let mut store = ClipboardStore::default();
+        store.push("alpha beta");
+        store.push("gamma");
+        assert!(store.add_pinned("manual"));
+        assert_eq!(store.items[0].text, "manual");
+        assert!(store.items[0].pinned);
+        assert_eq!(store.search("ALPHA"), vec![2]);
+        assert_eq!(
+            store.visible_texts(10),
+            vec!["manual", "gamma", "alpha beta"]
+        );
+        assert_eq!(store.visible_texts(1), vec!["manual"]);
+    }
+
+    #[test]
+    fn save_load_roundtrip_with_owner_only_permissions() {
+        let path = temp_path("roundtrip");
+        let mut store = ClipboardStore::default();
+        store.push("one");
+        store.add_pinned("two");
+        store.paused = true;
+        store.save(&path).expect("save");
+        let loaded = ClipboardStore::load(&path);
+        assert_eq!(loaded, store);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).expect("meta").permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        let _ = fs::remove_dir_all(path.parent().unwrap_or(&path));
+    }
+
+    #[test]
+    fn export_import_merge_keeps_pins_and_plain_text_lines() {
+        let path = temp_path("import");
+        let mut store = ClipboardStore::default();
+        store.add_pinned("pinned one");
+        store.push("plain");
+        let file = path.with_extension("export.json");
+        store.export(&file).expect("export");
+        let mut merged = ClipboardStore::default();
+        merged.push("plain");
+        assert!(merged.import(&file).expect("import") >= 1);
+        assert!(
+            merged
+                .items
+                .iter()
+                .any(|item| item.text == "pinned one" && item.pinned)
+        );
+        let lines = path.with_extension("lines.txt");
+        fs::write(&lines, "line a\nline b\n").expect("write lines");
+        merged.import(&lines).expect("import lines");
+        assert_eq!(merged.items[0].text, "line b");
+        let _ = fs::remove_dir_all(path.parent().unwrap_or(&path));
+    }
+}

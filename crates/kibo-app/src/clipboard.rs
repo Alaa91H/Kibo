@@ -11,9 +11,6 @@ use kibo_platform::clipboard::ClipboardEvent;
 use crate::app::{KeyboardApp, Page, escape};
 use crate::rows;
 
-/// Number of clipboard history entries kept in the panel.
-const CLIPBOARD_HISTORY_LIMIT: usize = 8;
-
 /// Read clipboard watcher events from the GLib main loop.
 pub(crate) fn spawn_poller(state: &Rc<RefCell<KeyboardApp>>) {
     let st = Rc::clone(state);
@@ -37,13 +34,12 @@ fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
         ClipboardEvent::Text(text) => {
             let chars = text.chars().count();
             let converted = kibo_core::digits::latin_digits(&text);
-            let (changed, on_page) = {
+            let (changed, on_page, paused, save_failed) = {
                 let mut s = state.borrow_mut();
-                let changed = kibo_core::history::push_history(
-                    &mut s.clipboard_items,
-                    &text,
-                    CLIPBOARD_HISTORY_LIMIT,
-                );
+                // Reload first so offline `kibo clipboard ...` edits are kept.
+                if let Some(path) = kibo_core::clipboard_store::clipboard_path() {
+                    s.clip_store = kibo_core::clipboard_store::ClipboardStore::load(&path);
+                }
                 // A new copy while a converted paste is pending cancels the
                 // pending restore, so the timer never overwrites newer text.
                 if s.clipboard_restore_pending
@@ -52,11 +48,18 @@ fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
                 {
                     s.clipboard_restore_pending = None;
                 }
+                let paused = s.clip_store.paused;
+                let changed = if paused {
+                    false
+                } else {
+                    s.clip_store.push(&text)
+                };
                 // Remember the raw text of the newest item (in memory only) so
                 // Paste can convert forbidden digits and restore the clipboard.
-                if s.clipboard_items
+                if s.clip_store
+                    .items
                     .first()
-                    .is_some_and(|top| top == &converted)
+                    .is_some_and(|top| top.text == converted)
                 {
                     s.clipboard_raw = Some(text.clone());
                 } else if changed {
@@ -68,14 +71,27 @@ fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
                         s.set_status("");
                     }
                 }
-                (changed, s.page == Page::Clipboard)
+                let save_failed = if changed {
+                    kibo_core::clipboard_store::clipboard_path().and_then(|path| {
+                        s.clip_store.save(&path).err().map(|err| format!("{err:#}"))
+                    })
+                } else {
+                    None
+                };
+                (changed, s.page == Page::Clipboard, paused, save_failed)
             };
+            if let Some(err) = save_failed {
+                eprintln!("kibo: cannot save clipboard history: {err}");
+                println!("KIBO clipboard save_failed error=\"{}\"", escape(&err));
+            }
             if changed {
-                let entries = state.borrow().clipboard_items.len();
+                let entries = state.borrow().clip_store.len();
                 println!("KIBO clipboard text chars={chars} entries={entries}");
                 if on_page {
                     rows::rebuild_rows(state);
                 }
+            } else if paused {
+                println!("KIBO clipboard ignored= paused chars={chars}");
             }
         }
         ClipboardEvent::Error(message) => {

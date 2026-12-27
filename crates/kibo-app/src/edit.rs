@@ -57,7 +57,7 @@ pub(crate) fn paste(state: &Rc<RefCell<KeyboardApp>>) {
     let (stored, raw, terminal, backend) = {
         let st = state.borrow();
         (
-            st.clipboard_items.first().cloned(),
+            st.clip_store.newest_text(),
             st.clipboard_raw.clone(),
             st.edit_terminal_mode,
             st.backend,

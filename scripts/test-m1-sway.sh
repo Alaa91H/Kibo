@@ -1280,6 +1280,25 @@ sync_origin
 [ "$(geom page)" = "letters" ] && pass "D edit button again returns to the letter rows" || fail "D page after leaving edit: $(geom page)"
 [ "$(geom edit)" = "0|0" ] && pass "D leaving the edit panel resets selection and terminal modes" || fail "D edit modes after leaving: $(geom edit)"
 
+echo "--- D: completion plan Phase 4: persistent clipboard store ---"
+"$KIBO" clipboard add "pin ٤" > "$RT/clip_add.out" 2>&1 || fail "D clipboard add failed: $(cat "$RT/clip_add.out")"
+CL_OUT=$("$KIBO" clipboard list 2>&1)
+if echo "$CL_OUT" | grep -q '\[pin\] pin 4'; then pass "D clipboard CLI shows the manual pinned item with Latin digits"; else fail "D clipboard list unexpected: $CL_OUT"; fi
+"$KIBO" clipboard pause on > /dev/null 2>&1 || fail "D clipboard pause on failed"
+C=$(count_log '^KIBO clipboard ignored=')
+printf 'while paused' | wl-copy 2>>"$RT/wl-copy.err" || fail "D wl-copy paused failed"
+wait_count '^KIBO clipboard ignored=' "$C" && pass "D paused clipboard watcher ignores a new copy" || fail "D pause not applied: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
+"$KIBO" clipboard pause off > /dev/null 2>&1 || fail "D clipboard pause off failed"
+C=$(count_log '^KIBO clipboard text chars=4 ')
+printf 'back' | wl-copy 2>>"$RT/wl-copy.err" || fail "D wl-copy back failed"
+wait_count '^KIBO clipboard text chars=4 ' "$C" || fail "D clipboard did not resume after pause off"
+"$KIBO" clipboard clear-unpinned > "$RT/clip_clear.out" 2>&1 || fail "D clipboard clear-unpinned failed"
+CL_OUT=$("$KIBO" clipboard list 2>&1)
+if echo "$CL_OUT" | grep -q '\[pin\] pin 4' && ! echo "$CL_OUT" | grep -q 'back'; then pass "D clear-unpinned removed copied items and kept the pinned item"; else fail "D clear-unpinned result: $CL_OUT"; fi
+"$KIBO" clipboard export "$RT/clip_export.json" > /dev/null 2>&1 || fail "D clipboard export failed"
+"$KIBO" clipboard import "$RT/clip_export.json" > /dev/null 2>&1 || fail "D clipboard import failed"
+if [ -f "$RT/data/kibo/clipboard.json" ] && grep -q '"pinned": true' "$RT/clip_export.json"; then pass "D clipboard export wrote a JSON store with the pinned flag"; else fail "D clipboard export content unexpected"; fi
+
 "$KIBO" quit > "$RT/quit_d.out" 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "D quit closed the pages instance"; KIBO_PID=""; else fail "D pages instance still running"; fi

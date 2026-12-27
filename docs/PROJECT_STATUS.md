@@ -20,7 +20,8 @@ Last updated: 2026-12-26. Release: **0.2.0** (tag `v0.2.0`).
 | Completion plan Phase 1 | Focusable settings window, fixed Latin number row, modifier row, Fn page, `kibo settings`/`kibo set` | Complete (2026-12-27); Sway and X11 PASS |
 | Completion plan Phase 2 | Long-press alternates, extended keys, one-shot/locked modifiers, Caps Lock, key repeat | Complete (2026-12-27); Sway and X11 PASS |
 | Completion plan Phase 3 | Text-editing panel with selection/terminal modes and digit-converting paste | Complete (2026-12-27); Sway and X11 PASS |
-| Completion plan Phases 4–9 | Persistent clipboard history, Hunspell dictionaries, emoji data and kaomoji, translation extras, packaging and desktops, voice input | Planned; see [ROADMAP.md](ROADMAP.md) |
+| Completion plan Phase 4 | Persistent clipboard history (JSON store 0600, pins, pause, search, export/import, `kibo clipboard` CLI) | Partial (2026-12-27); 2000-char read limit, X11 INCR and in-page edit UI still pending |
+| Completion plan Phases 5–9 | Hunspell dictionaries, emoji data and kaomoji, translation extras, packaging and desktops, voice input | Planned; see [ROADMAP.md](ROADMAP.md) |
 | M3c–M3d | Autocorrect, grammar/spell checking, profanity filter | Planned (Phase 5) |
 | Voice | Voice input | Planned (Phase 9) |
 
@@ -30,8 +31,8 @@ All results are from WSL2 Ubuntu 24.04 on a Windows host (Sway 1.9 headless, wlr
 
 | Suite | Command | Result | Evidence |
 |---|---|---|---|
-| Formatting, Clippy, unit tests, debug build | `scripts/check-product.sh` | Pass; 116 unit tests (kibo-core 62, kibo-platform 39, kibo-app 15) | `target/test-logs/` after a local run; CI log on GitHub |
-| Sway end-to-end | `scripts/test-m1-sway.sh` | PASS=234 FAIL=0, including Phases 1–3 (settings window and `kibo set`, number row, Fn page, modifiers/Caps Lock, long-press bubble, repeat, edit panel chords, paste with digit conversion and clipboard restore) | `target/test-logs/sway/m1-sway.log` |
+| Formatting, Clippy, unit tests, debug build | `scripts/check-product.sh` | Pass; 121 unit tests (kibo-core 67, kibo-platform 39, kibo-app 15) | `target/test-logs/` after a local run; CI log on GitHub |
+| Sway end-to-end | `scripts/test-m1-sway.sh` | PASS=238 FAIL=0, including Phases 1–4 (settings window and `kibo set`, number row, Fn page, modifiers/Caps Lock, long-press bubble, repeat, edit panel chords, paste with digit conversion and clipboard restore) | `target/test-logs/sway/m1-sway.log` |
 | X11 end-to-end | `scripts/test-m1-x11.sh` | PASS=189 FAIL=0, including Phases 1–3 on X11 and the Phase 0 checks (layout-aware typing, translation panel, 5000-character result with UI response and cancellation, config warning) | `target/test-logs/x11/m1-x11.log` |
 | Translation CLI | `scripts/test-translate.sh` | PASS=28 FAIL=0, against a local mock server | `target/test-logs/translate/translate.log` |
 | Phase 0 spikes | `scripts/check-spikes.sh` | Pass (fmt, Clippy, unit tests for all spike crates) | local run |
@@ -63,7 +64,7 @@ Legend: **Verified (simulated)** — tested end to end in WSL2 with a headless c
 | Digits | Fixed digits rule: Kibo types and displays only `0123456789`; Arabic-Indic and Extended Arabic-Indic digits are converted by `kibo_core::digits::latin_digits` on keys, labels, suggestions, panel, translation, clipboard save/paste and dictionary input; UI strings contain no forbidden digit | Working | Unit-tested (all 20 digits, idempotence, each path, AR/EN strings) |
 | Injection | Control keys Tab, Left, Right, Delete, Up, Down, Home, End, PageUp, PageDown, Backspace, Enter | Working | Verified (simulated) |
 | Pages | `123` numbers and symbols, 32 emoji picker | Working | Verified (simulated) |
-| Clipboard | History of last 8 text items, watched without focus, multi-line typing, 2000-character limit, X11 `INCR` refusal | Working | Verified (simulated) |
+| Clipboard | Persistent history (JSON store 0600, pins, pause, search, export/import, `kibo clipboard` CLI), watched without focus, multi-line typing; 2000-character read limit and X11 `INCR` refusal still in place | Partial | Unit-tested (store) and verified (simulated CLI/pause in Sway) |
 | Clipboard | Password-manager offers (`x-kde-passwordManagerHint`) skipped on Wayland MIME lists and on X11 `TARGETS`; text fetched while a newer selection arrives is refetched | Working | Unit-tested and verified (simulated X11 helper owner; Wayland MIME filter unit-tested only) |
 | Translation | `kibo translate` CLI: MyMemory and custom LibreTranslate server | Working | Verified (simulated, mock server) |
 | Translation | In-window panel: buffer, target picker (16 languages), manual source picker with Auto (local detection), swap, cancellation on edit/source/target change/swap, late-reply discard | Working | Verified (simulated, mock server) |

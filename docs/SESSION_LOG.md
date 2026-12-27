@@ -4,6 +4,13 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### Completion plan Phase 4 (partial) — persistent clipboard history
+
+- Added `kibo_core::clipboard_store`: JSON store at `$XDG_DATA_HOME/kibo/clipboard.json` (0600, atomic save, no count/length limit in the store), pin/unpin, manual pinned text, delete, clear-unpinned, case-insensitive search, export, import (JSON or text lines), pause flag, digits conversion and dedupe.
+- App: clipboard history now uses the persistent store (load at startup, save on each copy, reload on clipboard page open and on each copy), logs `KIBO clipboard ignored=` while paused, and shows pinned items first in the clipboard page (up to 12 rows). Edit-panel paste uses the newest stored item.
+- CLI: `kibo clipboard list|add|pin|unpin|delete|clear-unpinned|search|export|import|pause|path`.
+- Tests: 5 new kibo-core unit tests (121 total); Sway adds 4 Phase 4 checks (PASS=238 FAIL=0); X11 unchanged PASS=189 FAIL=0. Still pending from ADR-0016: 2000-character read limit removal, X11 `INCR`, in-page edit/delete UI, optional expiry/encryption.
+
 ### Completion plan Phases 1–3 — settings, modifiers, edit panel
 
 - Phase 1: added the focusable settings window (`settings.rs`, `⚙` toolbar button), `kibo settings [--close]` and `kibo set <key> <value>`, new config fields (`number_row`, `theme`, `font_size`, `opacity`, `alternates`, `long_press`), the fixed Latin number row, the Ctrl/Alt/Super/Esc row and the Fn page (F1–F12). Validation rejects bad values with an error message; saving keeps translation settings.

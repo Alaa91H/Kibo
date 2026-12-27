@@ -3,6 +3,7 @@
 mod app;
 mod assist;
 mod clipboard;
+mod clipboard_cli;
 mod dictionary_cli;
 mod edit;
 mod i18n;
@@ -88,6 +89,11 @@ enum Command {
         #[command(subcommand)]
         action: dictionary_cli::DictionaryCommand,
     },
+    /// Manage the persistent clipboard history
+    Clipboard {
+        #[command(subcommand)]
+        action: clipboard_cli::ClipboardCommand,
+    },
     /// Open the settings window (or close it with --close)
     Settings {
         /// Close the settings window
@@ -127,6 +133,7 @@ fn main() -> ExitCode {
             json,
         }),
         Some(Command::Dictionary { action }) => dictionary_cli::run(action),
+        Some(Command::Clipboard { action }) => clipboard_cli::run(action),
         Some(Command::Settings { close }) => {
             if close {
                 launch_extra("settings", &["close"], cli.test_io)

@@ -8,6 +8,17 @@ Release versions are derived only from git tags (`vMAJOR.MINOR.PATCH`).
 
 ## [Unreleased]
 
+Completion-plan Phase 4 (partial): persistent clipboard history with pins and a management CLI.
+
+### Added (completion plan Phase 4, partial)
+
+- **Persistent clipboard history**: `kibo_core::clipboard_store::ClipboardStore` stores items as JSON at `$XDG_DATA_HOME/kibo/clipboard.json` (owner-only 0600, atomic save). The store has no item-count or item-length limit; pinned items stay until unpinned or deleted, and digit conversion applies on every path. The app loads the store at startup, saves after each new copy, and reloads it when the clipboard page opens or a copy arrives.
+- **Pause**: `paused` in the store stops the watcher from recording new copies (`KIBO clipboard ignored=`), and `kibo clipboard pause on|off` toggles it.
+- **Search, pin, delete, clear, export, import**: `ClipboardStore` supports pin/unpin, delete, clear-unpinned, case-insensitive search, manual pinned text, JSON export and import from JSON or one-item-per-line text. Clipboard page shows pinned items first, then newest items (up to 12 rows), so pinned entries stay reachable.
+- **CLI**: `kibo clipboard list|add TEXT|pin N|unpin N|delete N|clear-unpinned|search QUERY|export FILE|import FILE|pause on|off|path`.
+- **Tests**: 5 new core unit tests (121 total: kibo-core 67, kibo-platform 39, kibo-app 15) cover digit conversion and dedupe, pinned survival across clear, search and display order, 0600 round trip, and export/import. Sway adds 4 checks (PASS=238 FAIL=0) for the CLI list of a pinned item, paused watcher, resume, clear-unpinned keeping the pin and export.
+- Still pending from ADR-0016: removing the 2000-character clipboard read limit on Wayland/X11, X11 `INCR` transfers, clipboard edit/delete UI on the page, optional expiry and encryption.
+
 Completion-plan Phases 1–3: settings window and number row, long-press alternates and modifiers, and the text-editing panel.
 
 ### Added (completion plan Phases 1–3)

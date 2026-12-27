@@ -292,12 +292,13 @@ fn emoji_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
 
 fn clipboard_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     let mut rows: Vec<Vec<KeySpec>> = st
-        .clipboard_items
-        .iter()
+        .clip_store
+        .visible_texts(kibo_core::clipboard_store::DISPLAY_LIMIT)
+        .into_iter()
         .map(|text| {
             vec![KeySpec {
                 kind: KeyKind::Text(text.clone()),
-                label: summarize(text, CLIPBOARD_LABEL_CHARS),
+                label: summarize(&text, CLIPBOARD_LABEL_CHARS),
             }]
         })
         .collect();

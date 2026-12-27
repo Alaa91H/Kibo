@@ -11,6 +11,7 @@
 //! * [`dictionary`]: personal dictionary for the suggestion bar (WA-08).
 
 pub mod alternates;
+pub mod clipboard_store;
 pub mod config;
 pub mod dictionary;
 pub mod digits;
