@@ -882,6 +882,20 @@ fn is_autocorrect_separator(text: &str) -> bool {
 /// one-shot modifier reset, queued injection). With `keyboard.autocorrect`
 /// on, a separator after a word with exactly one correction replaces the
 /// word, types the correction and the separator, and remembers one undo.
+fn remember_completed_word(st: &mut KeyboardApp, word: &str) {
+    let trimmed = word.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    st.prev_word = std::mem::take(&mut st.last_word);
+    st.last_word = trimmed.to_lowercase();
+}
+
+fn replace_typing_word(st: &mut KeyboardApp, old_chars: usize, replacement: &str) {
+    st.typing_aid.remove_chars(old_chars);
+    st.typing_aid.on_text(replacement);
+}
+
 fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
     // Fixed digits rule (ADR-0015): keys never type Arabic digits.
     let text = clean_key_text(raw);
@@ -890,12 +904,49 @@ fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
         st.autocorrect_undo = None;
         let had_latched = st.shift_latched;
         let mut applied = false;
-        if st.config.keyboard.autocorrect && is_autocorrect_separator(&text) {
-            let typed = st.tracker.word().to_string();
-            if let Some(corrected) = kibo_core::autocorrect::correction_for(&typed) {
+        let separator = is_autocorrect_separator(&text);
+        let typed = st.tracker.word().to_string();
+        let typed_chars = typed.chars().count();
+        // KBoard port K2: a second space after a word replaces the first
+        // space with a period and a space.
+        if st.config.typing.double_space_period
+            && kibo_core::typing::is_double_space(&st.typing_aid, &text)
+        {
+            st.tracker.on_text(kibo_core::typing::DOUBLE_SPACE_TEXT);
+            st.typing_aid.on_backspace();
+            st.typing_aid.on_text(kibo_core::typing::DOUBLE_SPACE_TEXT);
+            st.last_word.clear();
+            st.prev_word.clear();
+            crate::assist::refresh(&mut st);
+            st.clear_oneshot_modifiers();
+            st.emit("KIBO typing double_space=true");
+            queue_injection(
+                &mut st,
+                InjectionTag::Key {
+                    label: ". ".to_string(),
+                    text: ". ".to_string(),
+                },
+                InjectAction::Replace {
+                    backspaces: 1,
+                    text: kibo_core::typing::DOUBLE_SPACE_TEXT.to_string(),
+                },
+            );
+            applied = true;
+        }
+        if separator && !applied {
+            if st.config.keyboard.autocorrect
+                && let Some(corrected) = kibo_core::autocorrect::correction_for(&typed)
+            {
                 let backspaces = st.tracker.raw_len();
                 st.tracker.replace_with(&corrected);
                 st.tracker.on_text(&text);
+                replace_typing_word(&mut st, typed_chars, &format!("{corrected}{text}"));
+                if text == " " {
+                    remember_completed_word(&mut st, &corrected);
+                } else {
+                    st.last_word.clear();
+                    st.prev_word.clear();
+                }
                 crate::assist::refresh(&mut st);
                 st.autocorrect_undo = Some(AutocorrectUndo {
                     corrected: corrected.clone(),
@@ -916,20 +967,106 @@ fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
                     },
                 );
                 applied = true;
+            } else if st.config.keyboard.autocorrect
+                && st.config.typing.nearby_correction
+                && let Some(corrected) = kibo_core::typing::nearby_correction(&typed)
+            {
+                let backspaces = st.tracker.raw_len();
+                st.tracker.replace_with(&corrected);
+                st.tracker.on_text(&text);
+                replace_typing_word(&mut st, typed_chars, &format!("{corrected}{text}"));
+                if text == " " {
+                    remember_completed_word(&mut st, &corrected);
+                } else {
+                    st.last_word.clear();
+                    st.prev_word.clear();
+                }
+                crate::assist::refresh(&mut st);
+                st.autocorrect_undo = Some(AutocorrectUndo {
+                    corrected: corrected.clone(),
+                    original: typed.clone(),
+                    created: Instant::now(),
+                });
+                st.clear_oneshot_modifiers();
+                queue_injection(
+                    &mut st,
+                    InjectionTag::Autocorrect {
+                        from: typed,
+                        to: corrected.clone(),
+                        undo: false,
+                    },
+                    InjectAction::Replace {
+                        backspaces,
+                        text: format!("{corrected}{text}"),
+                    },
+                );
+                applied = true;
+            } else if st.config.typing.shortcuts
+                && let Some(expanded) = kibo_core::typing::shortcut_for(&typed)
+            {
+                let backspaces = st.tracker.raw_len();
+                st.tracker.replace_with(&expanded);
+                st.tracker.on_text(&text);
+                replace_typing_word(&mut st, typed_chars, &format!("{expanded}{text}"));
+                if text == " " {
+                    remember_completed_word(&mut st, &expanded);
+                } else {
+                    st.last_word.clear();
+                    st.prev_word.clear();
+                }
+                crate::assist::refresh(&mut st);
+                st.autocorrect_undo = Some(AutocorrectUndo {
+                    corrected: expanded.clone(),
+                    original: typed.clone(),
+                    created: Instant::now(),
+                });
+                st.clear_oneshot_modifiers();
+                st.emit(&format!(
+                    "KIBO shortcut from=\"{}\" to=\"{}\" inserted=true",
+                    escape(&typed),
+                    escape(&expanded)
+                ));
+                queue_injection(
+                    &mut st,
+                    InjectionTag::Autocorrect {
+                        from: typed,
+                        to: expanded.clone(),
+                        undo: false,
+                    },
+                    InjectAction::Replace {
+                        backspaces,
+                        text: format!("{expanded}{text}"),
+                    },
+                );
+                applied = true;
+            } else if text == " " {
+                if !typed.is_empty() {
+                    remember_completed_word(&mut st, &typed);
+                }
+            } else {
+                st.last_word.clear();
+                st.prev_word.clear();
             }
         }
         if !applied {
-            let label = display_label(&text);
-            st.tracker.on_text(&text);
+            // KBoard port K2: opt-in capitalization at the start of a sentence.
+            let typed_text = kibo_core::typing::apply_sentence_case(
+                &st.typing_aid,
+                st.config.typing.capitalize_sentences,
+                &text,
+            );
+            let label = display_label(&typed_text);
+            st.tracker.on_text(&typed_text);
+            st.typing_aid.on_text(&typed_text);
             crate::assist::refresh(&mut st);
             st.clear_oneshot_modifiers();
             queue_injection(
                 &mut st,
                 InjectionTag::Key {
                     label,
-                    text: text.clone(),
+                    text: typed_text.clone(),
                 },
-                InjectAction::TypeText(text.clone()),
+                InjectAction::TypeText(typed_text),
             );
         }
         had_latched
@@ -1163,6 +1300,11 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
                         let mut st = state.borrow_mut();
                         let backspaces = undo.corrected.chars().count() + 1;
                         st.tracker.replace_with(&undo.original);
+                        st.typing_aid.remove_chars(backspaces);
+                        st.typing_aid.on_text(&undo.original);
+                        if st.last_word == undo.corrected.to_lowercase() {
+                            st.last_word = undo.original.to_lowercase();
+                        }
                         crate::assist::refresh(&mut st);
                         let had_latched = st.shift_latched;
                         st.clear_oneshot_modifiers();
@@ -1189,7 +1331,10 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
             let (mods, had_latched) = {
                 let mut st = state.borrow_mut();
                 match key {
-                    ControlKey::Backspace => st.tracker.on_backspace(),
+                    ControlKey::Backspace => {
+                        st.tracker.on_backspace();
+                        st.typing_aid.on_backspace();
+                    }
                     _ => st.break_word(),
                 }
                 crate::assist::refresh(&mut st);

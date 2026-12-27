@@ -1544,6 +1544,124 @@ if wait_log '^KIBO clipboard window closed'; then pass "D clipboard manager wind
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "D quit closed the pages instance"; KIBO_PID=""; else fail "D pages instance still running"; fi
 
+# =====================================================================
+# Phase E — KBoard port K2/K3/K5/K6/K7: typing aids, emoji, detect,
+# config export/import/reset, design keys
+# =====================================================================
+echo ""
+echo "=== Phase E: KBoard port K2/K3/K5/K6/K7 ==="
+"$KIBO" emoji search joy --limit 24 > "$RT/emoji_search.out" 2>&1 || fail "E emoji search failed: $(cat "$RT/emoji_search.out")"
+if grep -q "😂" "$RT/emoji_search.out" && grep -q 'KIBO emoji query="joy"' "$RT/emoji_search.out"; then pass "E emoji search finds 😂 for 'joy' in English"; else fail "E emoji English search: $(head -3 "$RT/emoji_search.out")"; fi
+"$KIBO" emoji search قلب --limit 24 > "$RT/emoji_ar.out" 2>&1 || fail "E emoji Arabic search failed"
+if grep -q "❤️" "$RT/emoji_ar.out"; then pass "E emoji search finds ❤️ for the Arabic word قلب"; else fail "E emoji Arabic search: $(head -3 "$RT/emoji_ar.out")"; fi
+"$KIBO" emoji kaomoji shrug --limit 10 > "$RT/kaomoji.out" 2>&1 || fail "E kaomoji search failed"
+if grep -q "ツ" "$RT/kaomoji.out"; then pass "E kaomoji search finds the shrug kaomoji"; else fail "E kaomoji search: $(head -3 "$RT/kaomoji.out")"; fi
+"$KIBO" emoji favorite "😀" > "$RT/emoji_fav.out" 2>&1 || fail "E emoji favorite failed"
+if "$KIBO" emoji favorites | grep -q "😀"; then pass "E emoji favorite is saved and listed"; else fail "E emoji favorite not listed: $(cat "$RT/emoji_fav.out")"; fi
+"$KIBO" emoji skin "👍" 2 > "$RT/emoji_skin.out" 2>&1 || fail "E emoji skin failed: $(cat "$RT/emoji_skin.out")"
+if grep -q "resolved=\"👍🏼\"" "$RT/emoji_skin.out"; then pass "E emoji skin tone 2 resolves 👍 to 👍🏼"; else fail "E emoji skin output: $(cat "$RT/emoji_skin.out")"; fi
+if [ "$(stat -c %a "$RT/data/kibo/emoji-user.json" 2>/dev/null)" = "600" ]; then pass "E emoji favorites and skin tones file is owner-only (0600)"; else fail "E emoji prefs file mode: $(stat -c %a "$RT/data/kibo/emoji-user.json" 2>&1)"; fi
+"$KIBO" clipboard detect "https://www.example.com/path" > "$RT/detect_link.out" 2>&1 || fail "E clipboard detect link failed"
+if grep -q 'kind=link host="example.com"' "$RT/detect_link.out"; then pass "E clipboard detect classifies a link and extracts its host"; else fail "E detect link: $(cat "$RT/detect_link.out")"; fi
+"$KIBO" clipboard detect "123456" > "$RT/detect_otp.out" 2>&1 || fail "E clipboard detect otp failed"
+if grep -q 'kind=otp host="" digits="123456"' "$RT/detect_otp.out"; then pass "E clipboard detect classifies a 6-digit OTP"; else fail "E detect otp: $(cat "$RT/detect_otp.out")"; fi
+"$KIBO" clipboard detect "١٢٣٤٥٦" > "$RT/detect_otp_ar.out" 2>&1 || fail "E clipboard detect Arabic-digit OTP failed"
+if grep -q 'kind=otp host="" digits="123456"' "$RT/detect_otp_ar.out" && ! grep -q '١' "$RT/detect_otp_ar.out"; then pass "E clipboard detect converts Arabic-Indic digits to Latin (fixed digits rule)"; else fail "E detect Arabic digits: $(cat "$RT/detect_otp_ar.out")"; fi
+"$KIBO" clipboard detect "hello world" > "$RT/detect_text.out" 2>&1 || fail "E clipboard detect text failed"
+if grep -q 'kind=text' "$RT/detect_text.out"; then pass "E clipboard detect keeps plain text as text"; else fail "E detect text: $(cat "$RT/detect_text.out")"; fi
+"$KIBO" config reset > "$RT/config_reset.out" 2>&1 || fail "E config reset failed: $(cat "$RT/config_reset.out")"
+if grep -q '"font_size": 17' "$RT/config/kibo/config.json" && grep -q '"double_space_period": true' "$RT/config/kibo/config.json"; then pass "E config reset writes the default values"; else fail "E config reset output wrong"; fi
+"$KIBO" config export "$RT/config_export.json" > "$RT/config_export.out" 2>&1 || fail "E config export failed"
+python3 - "$RT/config_export.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p, encoding="utf-8"))
+d.setdefault("keyboard", {})["font_size"] = 23
+d.setdefault("typing", {})["next_word"] = True
+json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY
+"$KIBO" config import "$RT/config_export.json" > "$RT/config_import.out" 2>&1 || fail "E config import failed"
+if grep -q '"font_size": 23' "$RT/config/kibo/config.json" && grep -q '"next_word": true' "$RT/config/kibo/config.json"; then pass "E config export and import roundtrip keeps edited values"; else fail "E config import did not apply values"; fi
+printf '{"keyboard":{"font_size":999,"theme":"neon"}}\n' > "$RT/config_bad.json"
+if "$KIBO" config import "$RT/config_bad.json" > "$RT/config_bad.out" 2>&1; then fail "E config import accepted invalid fields"; else pass "E config import refuses invalid fields"; fi
+if grep -q '"font_size": 23' "$RT/config/kibo/config.json"; then pass "E refused config import left the stored config unchanged"; else fail "E refused config import changed config"; fi
+"$KIBO" config reset > /dev/null 2>&1 || fail "E config reset before UI checks failed"
+python3 - "$RT/config/kibo/config.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p, encoding="utf-8"))
+d.setdefault("keyboard", {})["layout_override"] = "us"
+json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY
+start_kibo
+take_bbox "$RT/shot_phase_e.png" "E initial"
+start_field
+for LAB in h i; do click_label "$LAB"; sleep 0.12; done
+click_label "Space"; sleep 0.25
+click_label "Space"; sleep 0.35
+if wait_field "hi. "; then pass "E double space after a word becomes a period and a space (K2)"; else fail "E double space failed: got \"$(field_get text)\""; fi
+wait_log '^KIBO typing double_space=true' && pass "E double-space replacement is logged" || fail "E no double_space log"
+for LAB in o m w; do click_label "$LAB"; sleep 0.12; done
+click_label "Space"; sleep 0.4
+if wait_field "hi. On my way! "; then pass "E shortcut 'omw' expands to 'On my way!' (K2)"; else fail "E shortcut failed: got \"$(field_get text)\""; fi
+wait_log '^KIBO shortcut from="omw" to="On my way!" inserted=true' && pass "E shortcut expansion is logged" || fail "E no shortcut log"
+"$KIBO" set next_word on > /dev/null 2>&1
+wait_log '^KIBO settings changed key="next_word" value="on"' || fail "E next_word setting not logged"
+for LAB in t h a n k; do click_label "$LAB"; sleep 0.12; done
+click_label "Space"; sleep 0.35
+click_button sugg0; sleep 0.4
+if wait_field "hi. On my way! thank you"; then pass "E next-word prediction suggested 'you' after 'thank' and typed it"; else fail "E next-word prediction failed: got \"$(field_get text)\""; fi
+"$KIBO" set capitalize on > /dev/null 2>&1
+wait_log '^KIBO settings changed key="capitalize" value="on"' || fail "E capitalize setting not logged"
+click_label "."; sleep 0.25
+click_label "h"; sleep 0.35
+if wait_field "hi. On my way! thank you.H"; then pass "E sentence capitalization turns 'h' into 'H' after a period"; else fail "E capitalization failed: got \"$(field_get text)\""; fi
+"$KIBO" set autocorrect on > /dev/null 2>&1
+wait_log '^KIBO settings changed key="autocorrect" value="on"' || fail "E autocorrect setting not logged"
+"$KIBO" set capitalize off > /dev/null 2>&1
+wait_log '^KIBO settings changed key="capitalize" value="off"' || fail "E capitalize off not logged"
+click_label "."; sleep 0.2
+for LAB in w r o l d; do click_label "$LAB"; sleep 0.12; done
+click_label "."; sleep 0.4
+if wait_field "hi. On my way! thank you.H.world."; then pass "E nearby-key autocorrect turns 'wrold.' into 'world.'"; else fail "E nearby autocorrect failed: got \"$(field_get text)\""; fi
+wait_log '^KIBO autocorrect from="wrold" to="world" undo=false inserted=true' && pass "E nearby-key correction is logged" || fail "E no nearby autocorrect log: $(grep '^KIBO autocorrect' "$RT/kibo.log" | tail -2)"
+click_label "⌫"; sleep 0.35
+if wait_field "hi. On my way! thank you.H.wrold"; then pass "E immediate Backspace undoes the nearby-key autocorrect"; else fail "E nearby undo failed: got \"$(field_get text)\""; fi
+start_field
+"$KIBO" hide > /dev/null 2>&1
+sleep 0.3
+"$KIBO" show > /dev/null 2>&1
+sleep 0.4
+swaymsg -q '[title="KiboField"] focus' 2>/dev/null
+sleep 0.2
+click_label "Space"; sleep 0.2
+click_label "Space"; sleep 0.3
+if wait_field "  "; then pass "E double space does not fire without a preceding word"; else fail "E leading double space failed: got \"$(field_get text)\""; fi
+start_field
+for LAB in h i; do click_label "$LAB"; sleep 0.12; done
+click_label "Space"; sleep 0.25
+click_label "⌫"; sleep 0.25
+click_label "Space"; sleep 0.3
+if wait_field "hi "; then pass "E Space after Backspace stays a plain space (no period, no lost letter)"; else fail "E Space after Backspace failed: got \"$(field_get text)\""; fi
+click_label "Space"; sleep 0.3
+if wait_field "hi. "; then
+  click_label "Space"; sleep 0.3
+  if wait_field "hi.  "; then pass "E third space after the double-space period is a plain space"; else fail "E triple space failed: got \"$(field_get text)\""; fi
+else fail "E second space did not make a period: got \"$(field_get text)\""; fi
+start_field
+for LAB in t h a n k; do click_label "$LAB"; sleep 0.12; done
+click_label "Space"; sleep 0.35
+click_button sugg0; sleep 0.4
+if wait_field "thank you"; then pass "E next-word suggestion types the whole word into an empty field"; else fail "E next-word accept failed: got \"$(field_get text)\""; fi
+click_label "Space"; sleep 0.35
+if wait_field "thank you "; then pass "E Space after an accepted next-word suggestion is a plain space"; else fail "E Space after next-word failed: got \"$(field_get text)\""; fi
+"$KIBO" set corner_radius 16 > /dev/null 2>&1
+wait_log '^KIBO settings changed key="corner_radius" value="16"' && pass "E corner_radius setting is accepted through kibo set" || fail "E corner_radius setting not logged"
+if ! kill -0 "$KIBO_PID" 2>/dev/null; then fail "E instance died"; fi
+"$KIBO" quit > /dev/null 2>&1
+for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
+if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "E quit closed the Phase E instance"; KIBO_PID=""; else fail "E instance still running"; fi
+
 echo "kibo log errors (stderr lines, phase D):"
 grep -vE '^(KIBO |$)' "$RT/kibo.log" | head -10
 cp "$RT/kibo.log" "$ROOT/target/test-logs/sway/kibo-last.log" 2>/dev/null || true

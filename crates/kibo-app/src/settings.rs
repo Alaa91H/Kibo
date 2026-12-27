@@ -15,8 +15,8 @@ use gtk4::{
 };
 use gtk4_layer_shell::LayerShell;
 use kibo_core::config::{
-    FONT_SIZE_MAX, FONT_SIZE_MIN, KEY_HEIGHT_MAX, KEY_HEIGHT_MIN, LONG_PRESS_DELAY_MAX_MS,
-    LONG_PRESS_DELAY_MIN_MS, OPACITY_MIN,
+    CORNER_RADIUS_MAX, FONT_SIZE_MAX, FONT_SIZE_MIN, KEY_HEIGHT_MAX, KEY_HEIGHT_MIN,
+    LONG_PRESS_DELAY_MAX_MS, LONG_PRESS_DELAY_MIN_MS, OPACITY_MIN,
 };
 use kibo_platform::inject::BackendKind;
 
@@ -106,8 +106,29 @@ pub(crate) fn apply_setting(
         "autocorrect" => parse_bool(value)
             .map(SettingValue::Flag)
             .ok_or("invalid autocorrect"),
+        "double_space" => parse_bool(value)
+            .map(SettingValue::Flag)
+            .ok_or("invalid double_space"),
+        "shortcuts" => parse_bool(value)
+            .map(SettingValue::Flag)
+            .ok_or("invalid shortcuts"),
+        "next_word" => parse_bool(value)
+            .map(SettingValue::Flag)
+            .ok_or("invalid next_word"),
+        "capitalize" => parse_bool(value)
+            .map(SettingValue::Flag)
+            .ok_or("invalid capitalize"),
+        "middle_correction" => parse_bool(value)
+            .map(SettingValue::Flag)
+            .ok_or("invalid middle_correction"),
+        "nearby_correction" => parse_bool(value)
+            .map(SettingValue::Flag)
+            .ok_or("invalid nearby_correction"),
+        "corner_radius" => parse_u32(value, 0, CORNER_RADIUS_MAX)
+            .map(SettingValue::Number)
+            .ok_or("invalid corner_radius"),
         "theme" => match value {
-            "dark" | "light" => Ok(SettingValue::Text(value.to_string())),
+            "dark" | "light" | "system" => Ok(SettingValue::Text(value.to_string())),
             _ => Err("invalid theme"),
         },
         "font_size" => parse_u32(value, FONT_SIZE_MIN, FONT_SIZE_MAX)
@@ -232,10 +253,17 @@ fn apply_to_config(config: &mut kibo_core::config::Config, key: &str, parsed: Se
         SettingValue::Flag(v) if key == "number_row" => kb.number_row = v,
         SettingValue::Flag(v) if key == "learning" => kb.learning = v,
         SettingValue::Flag(v) if key == "autocorrect" => kb.autocorrect = v,
+        SettingValue::Flag(v) if key == "double_space" => config.typing.double_space_period = v,
+        SettingValue::Flag(v) if key == "shortcuts" => config.typing.shortcuts = v,
+        SettingValue::Flag(v) if key == "next_word" => config.typing.next_word = v,
+        SettingValue::Flag(v) if key == "capitalize" => config.typing.capitalize_sentences = v,
+        SettingValue::Flag(v) if key == "middle_correction" => config.typing.middle_correction = v,
+        SettingValue::Flag(v) if key == "nearby_correction" => config.typing.nearby_correction = v,
         SettingValue::Flag(v) => kb.suggestions = v,
         SettingValue::Text(v) => kb.theme = v,
         SettingValue::Number(v) if key == "font_size" => kb.font_size = v,
         SettingValue::Number(v) if key == "key_height" => kb.key_height = v,
+        SettingValue::Number(v) if key == "corner_radius" => kb.corner_radius = v,
         SettingValue::Number(v) => kb.opacity = u8::try_from(v).unwrap_or(100),
         SettingValue::LongPressEnabled(v) => config.long_press.enabled = v,
         SettingValue::LongPressDelay(v) => config.long_press.delay_ms = v,
@@ -362,6 +390,7 @@ fn add_spin_row(
         "bottom_margin" => strings.settings_bottom_margin,
         "font_size" => strings.settings_font_size,
         "key_height" => strings.settings_key_height,
+        "corner_radius" => strings.settings_corner_radius,
         "opacity" => strings.settings_opacity,
         _ => strings.settings_long_press_delay,
     };
@@ -468,17 +497,24 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     );
     row += 1;
 
-    let theme_box =
-        DropDown::from_strings(&[strings.settings_theme_dark, strings.settings_theme_light]);
-    theme_box.set_selected(u32::from(config.keyboard.theme == "light"));
+    let theme_box = DropDown::from_strings(&[
+        strings.settings_theme_dark,
+        strings.settings_theme_light,
+        strings.settings_theme_system,
+    ]);
+    theme_box.set_selected(match config.keyboard.theme.as_str() {
+        "light" => 1,
+        "system" => 2,
+        _ => 0,
+    });
     theme_box.set_halign(Align::End);
     {
         let st = Rc::clone(state);
         theme_box.connect_selected_notify(move |combo| {
-            let theme = if combo.selected() == 1 {
-                "light"
-            } else {
-                "dark"
+            let theme = match combo.selected() {
+                1 => "light",
+                2 => "system",
+                _ => "dark",
             };
             let _ = apply_setting(&st, "theme", theme);
         });
@@ -503,6 +539,16 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         f64::from(KEY_HEIGHT_MIN),
         f64::from(KEY_HEIGHT_MAX),
         f64::from(config.keyboard.key_height),
+    );
+    row += 1;
+    add_spin_row(
+        &grid,
+        row,
+        state,
+        "corner_radius",
+        0.0,
+        f64::from(CORNER_RADIUS_MAX),
+        f64::from(config.keyboard.corner_radius),
     );
     row += 1;
     add_spin_row(

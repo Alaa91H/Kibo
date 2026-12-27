@@ -4,6 +4,16 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### KBoard port K1–K7 partial batch
+
+- User instruction to complete the project approved the license gate: `Cargo.toml`/`README.md` changed to GPL-3.0-only, `THIRD_PARTY_NOTICES.md` lists ported modules/data and licenses, and ADR-0021 records the decision. Reference read-only at `../KBoard-ref` commit `5988781c...`; behavior/data ported, no KBoard source code copied.
+- K1: `docs/INPUT_METHOD_SPIKE.md` (no UI library change; X11 stays XTest; input-method v2/portal deferred to K9).
+- K2: new `kibo_core::freq` (`data/dictionaries/en.freq`, `en.ngram`, `warm()`) and `kibo_core::typing` (double-space, sentence state/capitalization, shortcuts, nearby-key corrections); config `typing` section and `kibo set` keys; app wiring in `rows.rs`/`assist.rs` for double space, shortcuts, next-word prediction, middle-slot correction, nearby correction with Backspace undo and sentence capitalization. Fixed a first-run UI stall: `freq::warm()` now runs in `ensure_app` before the window starts, because loading `en.freq` on the first 3-letter word blocked the GTK loop for ~0.4 s and dropped fast test clicks (B3 and Phase E).
+- K3/K5/K6/K7 partial: `corner_radius` + `theme: "system"`; `data/emoji.json` (1923) and `data/kaomoji.json` (200 = 174 + 26 Kibo additions), `kibo_core::emoji` + `kibo emoji` CLI; `kibo_core::clipboard_detect` badges + `kibo clipboard detect`; `kibo config export|import|reset|path`; `scripts/install.sh` installs the new data.
+- Tests: 180 unit tests (kibo-core 124, kibo-platform 39, kibo-app 17); Sway PASS=317 FAIL=0 (new Phase E checks); X11 PASS=209 FAIL=0.
+- Review fixes: `TypingAid` keeps per-character state history and is updated on Backspace, word replacement, undo and next-word acceptance (fixes double space firing at field start/triple space/after Backspace and sentence state for shortcuts/undo); `break_word` resets typing aid, `last_word` and `prev_word`; next-word prediction uses trigram context when available and never falls back to sentence starters after an unknown word; config import refuses invalid fields; settings gain theme `system` and a Corner radius row; `kibo clipboard detect`/`kibo emoji` convert Arabic-Indic digits; emoji favorite/skin validation, kaomoji limit 0, atomic 0600 emoji prefs; tarball includes notices and data; per-file KBoard copyright/source/commit headers; source notes corrected.
+- Not done: K4 gestures, K8 add-ons, K9 rest; K3 JSON layouts/bubbles/ripple/split/phone/RTL UI; K5 in-window emoji UI/category/search/skins/glyph hiding; K6 thumbnails/cards/OTP highlight/quick paste/swipe delete/filters/pause bar; K7 settings pages/preview/search/modified marker/undo UI; Hunspell/Arabic frequency data; hardware/touch checks.
+
 ### KBoard port plan and Phase K0
 
 - Added the KBoard port plan (Phases K0–K9, license gate) to `docs/ROADMAP.md`, created `THIRD_PARTY_NOTICES.md` and `docs/HARDWARE_CHECKLIST.md`, and recorded ADR-0020. No KBoard code or data was cloned, read or copied; porting KBoard code makes the combined project GPL-3.0-only and waits for user approval.

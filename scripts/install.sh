@@ -30,8 +30,11 @@ install -Dm644 "$ROOT/packaging/io.github.alaa91h.Kibo.desktop" \
   "$PREFIX/share/applications/io.github.alaa91h.Kibo.desktop"
 install -Dm644 "$ROOT/packaging/io.github.alaa91h.Kibo.svg" \
   "$PREFIX/share/icons/hicolor/scalable/apps/io.github.alaa91h.Kibo.svg"
-for DATA_FILE in en_words.txt ar_words.txt; do
+for DATA_FILE in en_words.txt ar_words.txt emoji.json kaomoji.json; do
   install -Dm644 "$ROOT/data/$DATA_FILE" "$PREFIX/share/kibo/data/$DATA_FILE"
+done
+for DICT_FILE in en.freq en.ngram; do
+  install -Dm644 "$ROOT/data/dictionaries/$DICT_FILE" "$PREFIX/share/kibo/data/dictionaries/$DICT_FILE"
 done
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$PREFIX/share/applications" >/dev/null 2>&1 || true
@@ -42,4 +45,4 @@ fi
 echo "installed kibo to $PREFIX/bin/kibo"
 echo "desktop entry: $PREFIX/share/applications/io.github.alaa91h.Kibo.desktop"
 echo "icon: $PREFIX/share/icons/hicolor/scalable/apps/io.github.alaa91h.Kibo.svg"
-echo "word lists: $PREFIX/share/kibo/data"
+echo "data files: $PREFIX/share/kibo/data"

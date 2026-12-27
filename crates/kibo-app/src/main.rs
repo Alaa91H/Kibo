@@ -5,8 +5,10 @@ mod assist;
 mod clipboard;
 mod clipboard_cli;
 mod clipboard_window;
+mod config_cli;
 mod dictionary_cli;
 mod edit;
+mod emoji_cli;
 mod i18n;
 mod rows;
 mod settings;
@@ -95,6 +97,16 @@ enum Command {
         #[command(subcommand)]
         action: clipboard_cli::ClipboardCommand,
     },
+    /// Search emoji and kaomoji, manage favorites and skin tones
+    Emoji {
+        #[command(subcommand)]
+        action: emoji_cli::EmojiCommand,
+    },
+    /// Export, import or reset the configuration file
+    Config {
+        #[command(subcommand)]
+        action: config_cli::ConfigCommand,
+    },
     /// Open the focusable clipboard manager window (or close it with --close)
     ClipboardWindow {
         /// Close the clipboard manager window
@@ -141,6 +153,8 @@ fn main() -> ExitCode {
         }),
         Some(Command::Dictionary { action }) => dictionary_cli::run(action),
         Some(Command::Clipboard { action }) => clipboard_cli::run(action),
+        Some(Command::Emoji { action }) => emoji_cli::run(action),
+        Some(Command::Config { action }) => config_cli::run(action),
         Some(Command::ClipboardWindow { close }) => {
             if close {
                 launch_extra("clipboard-window", &["close"], cli.test_io)
@@ -318,6 +332,9 @@ fn ensure_app(
     runtime: &Runtime,
     test_io: bool,
 ) -> Result<Rc<RefCell<KeyboardApp>>, String> {
+    // KBoard port K2: parse the English frequency and n-gram data at start
+    // so the first correction or prediction never blocks a keystroke.
+    kibo_core::freq::warm();
     if let Some(existing) = runtime.borrow().as_ref() {
         return Ok(Rc::clone(existing));
     }

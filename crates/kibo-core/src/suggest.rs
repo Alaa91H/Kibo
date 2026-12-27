@@ -195,6 +195,11 @@ impl WordTracker {
         &self.word
     }
 
+    /// True after a timeout dropped a word and before the next separator.
+    pub fn stale(&self) -> bool {
+        self.stale
+    }
+
     /// Number of characters actually typed for the current word, including
     /// Arabic diacritics: what a replacement must erase from the field.
     pub fn raw_len(&self) -> usize {

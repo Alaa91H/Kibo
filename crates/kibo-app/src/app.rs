@@ -156,6 +156,12 @@ pub struct KeyboardApp {
     pub translator_tx: mpsc::Sender<TranslatorEvent>,
     pub translator_rx: Receiver<TranslatorEvent>,
     pub tracker: WordTracker,
+    /// Sentence state, double-space period and capitalization (KBoard port K2).
+    pub typing_aid: kibo_core::typing::TypingAid,
+    /// Last completed word, used for opt-in next-word predictions.
+    pub last_word: String,
+    /// Word before `last_word`, for trigram next-word predictions.
+    pub prev_word: String,
     pub suggestions: Vec<String>,
     /// Pending undo of the last autocorrect: one immediate Backspace restores
     /// the typed word and removes the separator that triggered the fix.
@@ -365,6 +371,9 @@ impl KeyboardApp {
             translator_tx,
             translator_rx,
             tracker: WordTracker::new(),
+            typing_aid: kibo_core::typing::TypingAid::new(),
+            last_word: String::new(),
+            prev_word: String::new(),
             suggestions: Vec::new(),
             autocorrect_undo: None,
             test_io,
@@ -683,6 +692,9 @@ impl KeyboardApp {
     pub fn break_word(&mut self) {
         self.tracker.on_break();
         self.autocorrect_undo = None;
+        self.typing_aid.reset_sentence();
+        self.last_word.clear();
+        self.prev_word.clear();
     }
 
     pub fn switch_layout(&mut self) -> bool {

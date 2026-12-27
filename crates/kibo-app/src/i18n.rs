@@ -86,8 +86,10 @@ pub struct Strings {
     pub settings_theme: &'static str,
     pub settings_theme_dark: &'static str,
     pub settings_theme_light: &'static str,
+    pub settings_theme_system: &'static str,
     pub settings_font_size: &'static str,
     pub settings_key_height: &'static str,
+    pub settings_corner_radius: &'static str,
     pub settings_opacity: &'static str,
     pub settings_long_press: &'static str,
     pub settings_long_press_delay: &'static str,
@@ -176,8 +178,10 @@ pub fn strings(lang: Lang) -> Strings {
             settings_theme: "المظهر",
             settings_theme_dark: "داكن",
             settings_theme_light: "فاتح",
+            settings_theme_system: "النظام",
             settings_font_size: "حجم الخط",
             settings_key_height: "ارتفاع المفاتيح",
+            settings_corner_radius: "استدارة الزوايا",
             settings_opacity: "الشفافية",
             settings_long_press: "الضغط المطوّل للرموز البديلة",
             settings_long_press_delay: "مدة الضغط المطوّل (مللي ثانية)",
@@ -263,8 +267,10 @@ pub fn strings(lang: Lang) -> Strings {
             settings_theme: "Theme",
             settings_theme_dark: "Dark",
             settings_theme_light: "Light",
+            settings_theme_system: "System",
             settings_font_size: "Font size",
             settings_key_height: "Key height",
+            settings_corner_radius: "Corner radius",
             settings_opacity: "Opacity",
             settings_long_press: "Long-press alternate symbols",
             settings_long_press_delay: "Long-press delay (ms)",
@@ -346,8 +352,10 @@ mod tests {
             assert!(!s.settings_theme.is_empty());
             assert!(!s.settings_theme_dark.is_empty());
             assert!(!s.settings_theme_light.is_empty());
+            assert!(!s.settings_theme_system.is_empty());
             assert!(!s.settings_font_size.is_empty());
             assert!(!s.settings_key_height.is_empty());
+            assert!(!s.settings_corner_radius.is_empty());
             assert!(!s.settings_opacity.is_empty());
             assert!(!s.settings_long_press.is_empty());
             assert!(!s.settings_long_press_delay.is_empty());
@@ -425,7 +433,9 @@ mod tests {
                 s.settings_theme,
                 s.settings_theme_dark,
                 s.settings_theme_light,
+                s.settings_theme_system,
                 s.settings_font_size,
+                s.settings_corner_radius,
                 s.settings_opacity,
                 s.settings_long_press,
                 s.settings_long_press_delay,

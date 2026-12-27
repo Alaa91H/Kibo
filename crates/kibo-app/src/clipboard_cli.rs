@@ -72,6 +72,11 @@ pub(crate) enum ClipboardCommand {
     },
     /// Print the history file path
     Path,
+    /// Inspect text and print its clipboard kind (link, otp, email, phone, text)
+    Detect {
+        /// Text to inspect
+        text: String,
+    },
 }
 
 fn store_path() -> Result<PathBuf> {
@@ -217,6 +222,25 @@ fn execute(command: ClipboardCommand) -> Result<()> {
             store.paused = paused;
             store.save(&path)?;
             println!("KIBO clipboard paused={paused}");
+            Ok(())
+        }
+        ClipboardCommand::Detect { text } => {
+            // Fixed digits rule (ADR-0015): inspect the Latin-digit form.
+            let text = kibo_core::digits::latin_digits(&text);
+            let det = kibo_core::clipboard_detect::detect(&text);
+            let kind = match det.kind {
+                kibo_core::clipboard_detect::ClipKind::Text => "text",
+                kibo_core::clipboard_detect::ClipKind::Link => "link",
+                kibo_core::clipboard_detect::ClipKind::Otp => "otp",
+                kibo_core::clipboard_detect::ClipKind::Email => "email",
+                kibo_core::clipboard_detect::ClipKind::Phone => "phone",
+            };
+            println!(
+                "KIBO clipboard kind={kind} host=\"{}\" digits=\"{}\" badge=\"{}\"",
+                kibo_core::digits::latin_digits(det.host.as_deref().unwrap_or("")),
+                kibo_core::digits::latin_digits(det.digits.as_deref().unwrap_or("")),
+                kibo_core::clipboard_detect::badge(&det).unwrap_or_default()
+            );
             Ok(())
         }
         ClipboardCommand::Persist { state } => {

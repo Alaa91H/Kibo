@@ -302,6 +302,11 @@ fn clipboard_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
         .into_iter()
         .map(|text| {
             let mut label = summarize(&text, CLIPBOARD_LABEL_CHARS);
+            if let Some(badge) =
+                kibo_core::clipboard_detect::badge(&kibo_core::clipboard_detect::detect(&text))
+            {
+                label = format!("{badge} {label}");
+            }
             if st.clip_store.is_pinned(&text) {
                 label = format!("📌 {label}");
             }

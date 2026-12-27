@@ -39,6 +39,10 @@ kibo (clap CLI)
 | `suggest` | Matching and tracker over the word lists from `worddata`, `suggestions_for(prefix, max)`, `suggestions_with(prefix, max, extra)`, `completion_suffix(typed, suggestion)`, `requires_replacement(typed, suggestion)`, personal words first then shortest-first ordering, Arabic folding (hamza forms, `ى`/`ي`, `ة`/`ه`) with same-length corrections, `WordTracker` (with `replace_with` and the 5 s `expire` timeout); after the 5 s timeout `stale` stays set, letters are ignored and suggestions/accept/replace stay empty until `on_break()` sees a separator (K0, `somethe` fix) |
 | `usage` | Learned usage counts of accepted suggestions (ADR-0018): `$XDG_DATA_HOME/kibo/usage.txt`, `word count` lines, `Usage::{from_text, load, save, record, count}`, caps 5000 words and 100000 per count, reads only regular UTF-8 files up to 1 MiB, `load_usage`, `record_accepted` (atomic save, 0600; errors yield 0 and log nothing) |
 | `dictionary` | Personal dictionary (WA-08): `normalize_word` (digit conversion before validation; refuses mixed Latin+Arabic words), `dictionary_path` (`$XDG_DATA_HOME/kibo/dictionary.txt`), `Dictionary` load/save (atomic, 0600)/add/remove/import/clear, `load_words` |
+| `freq` | KBoard port K2 English data: `data/dictionaries/en.freq` and `en.ngram` (runtime override, embedded fallback), `english_frequency`, `is_known_english`, `preferred_case`, `top_english`, `next_english_words` (trigram, bigram, `<s>`), `warm()` |
+| `typing` | KBoard port K2 typing aids: `TypingAid`, `is_double_space`, `DOUBLE_SPACE_TEXT`, `apply_sentence_case`, `shortcut_for`, `nearby_candidates`, `nearby_correction` (English frequency-ranked, Arabic folded word list) |
+| `emoji` | KBoard port K5 emoji/kaomoji engine: categories, English + Arabic keyword search, kaomoji search, `EmojiPrefs` (favorites/recent/skins, 0600 `emoji-user.json`), `resolve_skin` |
+| `clipboard_detect` | KBoard port K6 clipboard classification: `ClipKind` (Text/Link/Otp/Email/Phone), `detect`, `badge`, `ClipFilter`, `filter_texts` |
 
 ### kibo-platform (Linux integration)
 
@@ -58,13 +62,13 @@ kibo (clap CLI)
 
 | Module | Contents |
 |---|---|
-| `main` | CLI definition, `doctor`, `translate`, `dictionary` dispatch, single-instance GtkApplication actions |
+| `main` | CLI definition, `doctor`, `translate`, `dictionary`, `clipboard`, `emoji`, `config` dispatch, single-instance GtkApplication actions; warms `freq` (`freq::warm`) before the window starts |
 | `app` | `KeyboardApp` state: pages, rows, shift latch, mode buttons, status bar, geometry logging, rebuild logic |
 | `window` | Window creation for Wayland layer-shell and X11, anchoring, drag handling, hide/show |
 | `x11` | X11 window hints and focus restore through `x11rb` |
 | `rows` | Builds key/control/suggestion rows per page; converts clicked text with `latin_digits`; queues text and key events on the injection worker and logs completions; handles Shift before the translator; updates the word tracker |
 | `specs` | Page layouts and key specifications, including control row and source-mode language keys; `text_key` converts labels and key text to Latin digits |
-| `assist` | Suggestion bar refresh (built-in plus personal dictionary, re-read on refresh) and accept logic, including replacement of hamza-variant prefixes; labels and accepted words pass through `latin_digits` |
+| `assist` | Suggestion bar refresh (built-in plus personal dictionary, re-read on refresh; middle-slot correction, next-word prediction when enabled) and accept logic, including replacement of hamza-variant prefixes and whole-word next-word typing; labels and accepted words pass through `latin_digits` |
 | `translator` | Translation panel UI (target and source pickers), worker thread, request cancellation, latched Shift handling, digit conversion for panel input, and result insertion |
 | `translate_cli` | `kibo translate` implementation |
 | `dictionary_cli` | `kibo dictionary` implementation (`list`, `add`, `remove`, `import`, `export`, `reset`, `path`) |
@@ -159,7 +163,7 @@ The personal dictionary is stored separately at `$XDG_DATA_HOME/kibo/dictionary.
 - Network translation requires explicit consent (`translation.network_consent=true` or `--allow-network`).
 - No keystroke log and no translation history on disk. Clipboard history is a protected local store under `$XDG_DATA_HOME/kibo/` (0600; ADR-0016) with no content logging, a pause switch, optional expiry, pinned items always saved, unpinned items memory-only for one hour by default (`persist_unpinned` opt-in) and ChaCha20-Poly1305 encryption at rest with a 0600 `clipboard.key` (ADR-0020). The focusable clipboard manager window logs counts and lengths only.
 - Network replies are treated as untrusted data and sanitised before display or insertion.
-- The project is licensed GPL-3.0-or-later; third-party dependencies are common permissive or LGPL libraries compatible with that license.
+- The project is licensed GPL-3.0-only (ADR-0021); third-party dependencies are common permissive or LGPL libraries compatible with that license. Ported KBoard data and behavior are listed in `THIRD_PARTY_NOTICES.md`.
 
 ### KBoard port Phase K0 notes
 
@@ -168,3 +172,10 @@ The personal dictionary is stored separately at `$XDG_DATA_HOME/kibo/dictionary.
 - Clipboard flow: `KeyboardApp.clip_store` is the source of truth in memory. `rows::reload_clipboard`, the page switch, clipboard events and `clipboard_window::fresh_store` load the disk store and call `ClipboardStore::merge_memory`, which keeps unpinned items only when the old store had `persist_unpinned=false` (otherwise the disk copy is authoritative, so offline deletes and `persist off` apply). `save` writes only pinned items unless `persist_unpinned` is true; the in-memory TTL is 3600 s (`MEMORY_EXPIRY_SECS`) and a poll timer removes expired items with `KIBO clipboard expired=N entries=M`.
 - Store file: JSON envelope `{"v":1,"alg":"chacha20poly1305","nonce":...,"data":...}` with hex-encoded nonce and ciphertext (`clipboard_crypto.rs`); key file `clipboard.key` holds 32 random bytes from `ring::rand::SystemRandom` with mode 0600. Legacy plaintext JSON is loaded once and rewritten encrypted; a bad JSON, bad key or failed authentication moves the file to `clipboard.json.corrupt` (0600) and starts empty; a key file with the wrong size is renamed `clipboard.key.bad` and replaced. Export and import stay plain JSON.
 - Configuration: `Config::read_from(path)` returns defaults for a missing file, an error for invalid JSON and validated fields otherwise. `settings::apply_setting` and `apply_alternates` read the current file, apply one field via `apply_to_config`, save, replace `st.config`, refresh visual CSS/opacity and relayout when structural fields changed; `translator::persist_config` re-reads and writes only translation fields, then refreshes visual CSS/opacity.
+
+### KBoard port K1–K7 batch notes
+
+- K1: `docs/INPUT_METHOD_SPIKE.md` records the input-method options and the decision to keep GTK4, XTest on X11 and defer input-method v2/portal to K9.
+- K2: `kibo_core::freq` parses `data/dictionaries/en.freq` and `en.ngram` (CC-BY-SA-4.0 and CC-BY 2.0 FR, see `THIRD_PARTY_NOTICES.md`); `main.rs::ensure_app` calls `kibo_core::freq::warm()` before the window starts so the first nearby correction or next-word prediction does not block a keystroke. `Config.typing` holds the six switches; `rows::press_text` applies double-space period, nearby correction (when `keyboard.autocorrect` and `typing.nearby_correction`), shortcuts (with the existing one-step Backspace undo) and sentence capitalization, and saves `last_word` after a space; `assist::refresh` adds next-word predictions and inserts a correction in the middle slot when not already listed; `assist::accept` types whole next-word suggestions and whole-word corrections.
+- K3: `dynamic_css` adds the `keyboard.corner_radius` rule; `theme: "system"` reads the GTK dark preference. K5: `emoji.rs` + `emoji_cli.rs` read the ported JSON data; the in-window emoji page is unchanged. K6: `clipboard_detect.rs` provides badges used by `specs.rs` and `clipboard_window.rs`, plus `kibo clipboard detect`. K7: `config_cli.rs` wraps `Config` export/import/reset/path.
+- Still open: K4 gestures, K8 add-ons, K9 rest; K3/K5/K6/K7 UI parts as listed in `docs/ROADMAP.md`; hardware/touch verification.

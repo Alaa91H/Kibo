@@ -72,8 +72,12 @@ fn disarm(clear_armed: &Rc<Cell<bool>>, clear: &Button, label: &str) {
 
 fn row_label(item: &ClipItem, unit: &str) -> String {
     let mark = if item.pinned { "📌 " } else { "" };
+    let badge =
+        kibo_core::clipboard_detect::badge(&kibo_core::clipboard_detect::detect(&item.text))
+            .map(|b| format!("{b} "))
+            .unwrap_or_default();
     format!(
-        "{mark}{} ({} {unit})",
+        "{badge}{mark}{} ({} {unit})",
         summarize(&item.text, LABEL_CHARS),
         item.text.chars().count()
     )

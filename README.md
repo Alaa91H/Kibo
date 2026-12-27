@@ -4,7 +4,7 @@ Kibo is a virtual keyboard and translator for Linux desktops, written in Rust wi
 It types into the focused application without taking keyboard focus away, follows the active system layout (including Arabic), and runs on Wayland (wlroots) and X11.
 
 [![CI](https://github.com/Alaa91H/Kibo/actions/workflows/ci.yml/badge.svg)](https://github.com/Alaa91H/Kibo/actions/workflows/ci.yml)
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
+[![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 
 ## Status
 
@@ -25,8 +25,8 @@ Current release: **0.2.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 | Completion plan Phase 1 | Focusable settings window, number row, modifier row, Fn page | Complete |
 | Completion plan Phase 2 | Long-press alternates, modifier keys, Caps Lock, key repeat | Complete |
 | Completion plan Phase 3 | Text-editing panel | Complete |
-| Completion plan Phases 4–9 | Persistent clipboard history, Hunspell dictionaries, emoji data and kaomoji, translation extras, packaging and desktops, voice input | Planned; see [docs/ROADMAP.md](docs/ROADMAP.md) |
-| KBoard port (K0) | Plan K0–K9 in [docs/ROADMAP.md](docs/ROADMAP.md); Phase K0 fixes (somethe silence, 400 ms Shift/Caps Lock, clipboard memory default and encryption, space-row layout and `key_height`, config re-read before save); [docs/HARDWARE_CHECKLIST.md](docs/HARDWARE_CHECKLIST.md) | Phase K0 complete in headless WSL2; K1+ wait for the GPL-3.0-only license decision; no KBoard code read or copied yet (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)) |
+| Completion plan Phases 4–9 | Persistent clipboard history, Hunspell dictionaries, emoji data and kaomoji, translation extras, packaging and desktops, voice input | Partial: clipboard history, emoji/kaomoji data and search engine (`kibo emoji`), clipboard detection (`kibo clipboard detect`) done; in-window emoji UI, translation extras, packaging and voice input pending; see [docs/ROADMAP.md](docs/ROADMAP.md) |
+| KBoard port (K0–K9) | Plan K0–K9 in [docs/ROADMAP.md](docs/ROADMAP.md): K0 fixes, K1 input-method spike report ([docs/INPUT_METHOD_SPIKE.md](docs/INPUT_METHOD_SPIKE.md)), K2 typing aids, K3 corner radius/system theme, K5 emoji/kaomoji data and CLI, K6 clipboard detection, K7 config export/import/reset; [docs/HARDWARE_CHECKLIST.md](docs/HARDWARE_CHECKLIST.md) | License changed to GPL-3.0-only (ADR-0021); K0 and K1 complete; K2/K3/K5/K6/K7 partial; K4/K8/K9 planned. Ported data and behavior listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); no KBoard source code copied |
 
 ## Features
 
@@ -35,16 +35,16 @@ Current release: **0.2.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 - **Text injection** — `zwp_virtual_keyboard_v1` on Wayland, XTest on X11. Typing runs on a background worker thread, so long text does not freeze the window. `kibo hide` and `kibo quit` stop the running injection and drop queued actions. On X11, characters the active layout produces as a single character are sent directly with their key codes; other characters (other scripts, dead keys, ligatures) fall back to a temporary key-code remap. Arabic presentation forms (lam-alef) are decomposed to logical characters, and harakat are sent with Shift.
 - **Layout switching** — Sway IPC and X11 XKB groups; the language button switches the system layout, and rows rebuild for the new layout.
 - **Digits** — Kibo types and displays only the Latin digits `0`–`9`. Arabic-Indic (٠–٩) and Extended Arabic-Indic/Persian digits are converted before text is stored, shown or typed: keys, suggestions, the translation panel, translation results, the dictionary and clipboard history (on save and on paste). There is no toggle.
-- **Pages** — `123` numbers and symbols (fixed Latin digit row `1234567890`), an emoji picker (32 emoji), and clipboard history (pinned items are always saved; unpinned items stay in memory for one hour by default, see Clipboard).
+- **Pages** — `123` numbers and symbols (fixed Latin digit row `1234567890`), an emoji picker (32 emoji in the page; `kibo emoji` searches the full 1923-emoji and 200-kaomoji data), and clipboard history (pinned items are always saved; unpinned items stay in memory for one hour by default; entries carry type badges for link/OTP/email/phone, see Clipboard).
 - **Control keys** — Tab, Left, Right, Delete, Up, Down, Home, End, PageUp and PageDown share one navigation row with Esc; Ctrl, Alt and Super sit in the space row next to punctuation, space, period and Enter (KBoard port Phase K0).
 - **Long-press alternates and repeat** — holding a key that has alternates opens a bubble without taking focus (for example `. → ، ؟ !`, `ا → أ إ آ`); a small hint marks the first alternate. Space, Backspace, Delete and the arrow keys repeat while held. Configure `long_press.enabled`, `long_press.delay_ms` (150–1500) and custom `alternates` in the settings window or in the config.
 - **Modifiers and Caps Lock** — Ctrl, Alt, Super and Shift latch for one key; a double press locks the modifier. Two Shift taps within 400 ms lock Caps Lock; a second Shift tap after more than 400 ms cancels Shift instead of locking it. Hiding or closing the keyboard clears every modifier.
 - **Function page** — the `Fn` toolbar button opens F1–F12.
-- **Settings window** — the `⚙` toolbar button (or `kibo settings`) opens a separate focusable window for appearance (theme, font size, key height, opacity), keyboard (number row, margins, always-on-top, suggestions, learn accepted words, autocorrect), long-press and alternate symbols. Changes apply at once and save to `config.json`; the window is rebuilt on each open so it shows the current config.
+- **Settings window** — the `⚙` toolbar button (or `kibo settings`) opens a separate focusable window for appearance (theme including `system`, font size, key height, opacity), keyboard (number row, margins, always-on-top, suggestions, learn accepted words, autocorrect), long-press and alternate symbols. Changes apply at once and save to `config.json`; the window is rebuilt on each open so it shows the current config. `keyboard.corner_radius` (0–24, default 8) has a settings-window row and is also a config/CLI key; the typing-aid switches are config/CLI keys (`kibo config export|import|reset|path`, `kibo set ...`) and have no settings-window row yet.
 - **Text-editing panel** — the `✏` toolbar button opens a page with word jumps (`Ctrl+Left/Right`), arrows, Home/End, Select (arrows send Shift+arrows), All, Copy, Cut, Paste, Undo, Redo, Backspace, Delete, Up, Down and a Terminal mode that uses `Ctrl+Shift+C/X/V`. Paste converts forbidden digits before `Ctrl+V`, restores the previous clipboard text, and logs `KIBO edit paste mods=... digits_converted=0|1 chars=N`.
 - **Translation (online only)** — MyMemory (default) or a LibreTranslate server URL you configure. Network use requires explicit consent. No local translation engine and no model downloads.
 - **Translation panel** — toolbar button opens an in-window panel with editable text, target-language and source-language pickers, direction swap, Translate and Close buttons. The result is typed into the focused application.
-- **Word suggestions** — a fixed three-slot bar above the keys shows up to three completions for the word typed on Kibo, from built-in English (305 words) and Arabic (280 words) lists plus your personal dictionary. Personal words that are not built in come first, then built-in words shortest first, and Arabic matching ignores hamza spelling and folds `ى`/`ي` and `ة`/`ه`, so `th` offers `the`, `ان` offers `أنا` and `علي` offers `على`. Accepting a suggestion types only the missing letters, or replaces the typed word when the Arabic spelling differs.
+- **Word suggestions and typing aids** — a fixed three-slot bar above the keys shows up to three completions for the word typed on Kibo, from built-in English (305 words) and Arabic (280 words) lists plus your personal dictionary; personal words come first, then usage counts, shortest, alphabetical, and Arabic matching folds hamza spelling, `ى`/`ي` and `ة`/`ه`. A proposed correction can sit in the middle slot; opt-in next-word prediction uses the ported English n-grams. Optional typing aids (KBoard K2): double space becomes `. `, text shortcuts (`omw` → `On my way!`, `brb`, `idk`, `pls`, `thx`, `ty`, Arabic shortcuts), sentence capitalization, and nearby-key correction with Backspace undo. See [Typing aids](#typing-aids-kboard-port-k2).
 - **Personal dictionary** — `kibo dictionary` adds, removes, imports, exports and resets your own words in a local file that feeds the suggestion bar.
 - **CLI** — `kibo doctor [--json]` reports platform capabilities as `supported`, `partial` or `unsupported` with a reason for each feature.
 - **Bilingual UI** — Arabic and English interface strings.
@@ -82,7 +82,7 @@ cargo build -p kibo-app
 
 ### Install for the current user
 
-The release tarball contains the `kibo` binary, `README.md`, `CHANGELOG.md`, `LICENSE`, the desktop entry and the SVG icon. After a release build you can also install from the repository:
+The release tarball contains the `kibo` binary, `README.md`, `CHANGELOG.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, the desktop entry, the SVG icon and the `share/kibo/data` files (word lists, emoji/kaomoji data and dictionaries). After a release build you can also install from the repository:
 
 ```bash
 bash scripts/install.sh --binary target/release/kibo
@@ -102,7 +102,10 @@ This installs `kibo` to `$PREFIX/bin` (default `~/.local/bin`), the desktop entr
 | `kibo clipboard list\|add TEXT\|pin N\|unpin N\|delete N\|clear-unpinned\|search QUERY\|export FILE\|import FILE\|expiry N\|pause on\|off\|persist on\|off\|path` | Manage the clipboard history: pinned items are always saved, `persist on` also keeps unpinned items on disk |
 | `kibo clipboard-window [--close]` | Open the focusable clipboard manager window in the running instance, or close it |
 | `kibo settings [--close]` | Open the settings window in the running instance, or close it |
-| `kibo set <key> <value>` | Change one setting (for example `kibo set number_row on`, `kibo set font_size 18`, `kibo set key_height 56`) and save it; an unknown key or invalid value prints an error on stderr and exits with status 1 |
+| `kibo set <key> <value>` | Change one setting (for example `kibo set number_row on`, `kibo set font_size 18`, `kibo set key_height 56`, `kibo set corner_radius 16`; typing keys: `double_space`, `shortcuts`, `next_word`, `capitalize`, `middle_correction`, `nearby_correction`) and save it; an unknown key or invalid value prints an error on stderr and exits with status 1 |
+| `kibo emoji search QUERY [--limit N]` / `kaomoji QUERY [--limit N]` / `recent` / `favorites` / `favorite EMOJI` / `skin EMOJI N` | Search the ported emoji and kaomoji data (English and Arabic keywords), manage favorites/recent/skins in `emoji-user.json` (0600) |
+| `kibo clipboard detect TEXT` | Classify text as `text`, `link`, `otp`, `email` or `phone` and print its badge |
+| `kibo config export FILE` / `import FILE` / `reset` / `path` | Export, import, reset or locate `$XDG_CONFIG_HOME/kibo/config.json` (reset writes defaults) |
 | `kibo --version` | Print the version (release builds take it from the git tag) |
 
 ### Pages
@@ -112,8 +115,8 @@ The toolbar has buttons for `123` (numbers and symbols), `😀` (32 emoji), `�
 - **Text-editing panel** — word jumps, arrows (Shift+arrows in Select mode), Home/End, Select, All, Copy, Cut, Paste, Undo, Redo, Backspace, Delete, Up, Down, space and Enter. Terminal mode sends `Ctrl+Shift+C/X/V`. Paste converts Arabic-Indic digits to Latin digits before `Ctrl+V` by placing the converted text on the clipboard, and restores the previous clipboard text after 900 ms.
 - **Settings** — a separate focusable GTK window; every change is validated, applied immediately and saved to `config.json`.
 
-- **Clipboard** — watched without focus through `wlr-data-control` on Wayland or XFixes on X11. Pinned items are always saved to `$XDG_DATA_HOME/kibo/clipboard.json` (owner-only 0600) and stay until unpinned or deleted. Unpinned items stay in memory for one hour by default and expire after that; `kibo clipboard persist on` opts in to keeping unpinned items on disk without that one-hour expiry (`persist off` removes them from disk again). The file is encrypted at rest with ChaCha20-Poly1305; the random key lives next to it in `clipboard.key` (0600). There is no item-count or length limit in the store, newest first, without duplicates; Arabic digits are stored and typed as Latin digits. The clipboard page shows pinned items first (with a 📌 mark), then the newest items (up to 12 rows). The page has Pause/Resume, Clear unpinned (two clicks confirm) and Manage; holding an entry opens Pin/Unpin and Delete. The Manager window (the `Manage` button or `kibo clipboard-window`) is a separate focusable GTK window with a search entry, a list of pinned items first and then newest items, an editor for the selected item, and buttons for Save edit, Add pinned, Pin/Unpin, Delete, Clear unpinned and Close; it lists up to 200 rows, every action reloads and saves the store and refreshes the clipboard page, and `kibo clipboard-window --close` closes it. Offers that carry the KDE password-manager hint (`x-kde-passwordManagerHint`) are skipped and never stored or shown (checked in the Wayland MIME list and the X11 `TARGETS` list). The watchers have no size cap: long text and X11 `INCR` transfers are read whole, and a transfer must finish within a timeout (Wayland 10 s, X11 `INCR` 10 s); `kibo clipboard` lists, pins, deletes, searches, exports, imports, pauses/resumes the history and sets optional expiry in days for unpinned items (`kibo clipboard expiry N`, 0 turns it off; pinned items never expire). Clicking an entry types its text in the background; multi-line text sends Enter between lines and turns tabs into spaces.
-- **Emoji** — a fixed curated list, without search or categories yet.
+- **Clipboard** — entries are classified as text, link, OTP, email or phone (`kibo_core::clipboard_detect`); the clipboard page and manager labels prepend a short badge and `kibo clipboard detect TEXT` prints the classification. No thumbnails, link cards, OTP highlighting, quick-paste strip, swipe delete or filter UI yet. Watched without focus through `wlr-data-control` on Wayland or XFixes on X11. Pinned items are always saved to `$XDG_DATA_HOME/kibo/clipboard.json` (owner-only 0600) and stay until unpinned or deleted. Unpinned items stay in memory for one hour by default and expire after that; `kibo clipboard persist on` opts in to keeping unpinned items on disk without that one-hour expiry (`persist off` removes them from disk again). The file is encrypted at rest with ChaCha20-Poly1305; the random key lives next to it in `clipboard.key` (0600). There is no item-count or length limit in the store, newest first, without duplicates; Arabic digits are stored and typed as Latin digits. The clipboard page shows pinned items first (with a 📌 mark), then the newest items (up to 12 rows). The page has Pause/Resume, Clear unpinned (two clicks confirm) and Manage; holding an entry opens Pin/Unpin and Delete. The Manager window (the `Manage` button or `kibo clipboard-window`) is a separate focusable GTK window with a search entry, a list of pinned items first and then newest items, an editor for the selected item, and buttons for Save edit, Add pinned, Pin/Unpin, Delete, Clear unpinned and Close; it lists up to 200 rows, every action reloads and saves the store and refreshes the clipboard page, and `kibo clipboard-window --close` closes it. Offers that carry the KDE password-manager hint (`x-kde-passwordManagerHint`) are skipped and never stored or shown (checked in the Wayland MIME list and the X11 `TARGETS` list). The watchers have no size cap: long text and X11 `INCR` transfers are read whole, and a transfer must finish within a timeout (Wayland 10 s, X11 `INCR` 10 s); `kibo clipboard` lists, pins, deletes, searches, exports, imports, pauses/resumes the history and sets optional expiry in days for unpinned items (`kibo clipboard expiry N`, 0 turns it off; pinned items never expire). Clicking an entry types its text in the background; multi-line text sends Enter between lines and turns tabs into spaces.
+- **Emoji** — the in-window page is still a fixed 32-emoji grid. The ported data (1923 emoji, 200 kaomoji) with categories, English/Arabic keyword search, favorites, recent, skin tones and kaomoji search is available through `kibo emoji` (KBoard K5 partial); the in-window category/search/skin UI is not built yet.
 - **123** — Western digits and ASCII symbols with `⌫` on the third row, plus space and `⏎`.
 
 ### Control keys
@@ -133,6 +136,19 @@ A three-slot bar above the keys is always present inside the window (empty slots
 - The tracked word comes from Kibo key presses only; it ends on space, punctuation, emoji, control keys, page changes, layout changes, opening or closing the translation panel, and after 5 seconds without typing. After that timeout suggestions stay off until the next space or punctuation, so typing the tail of a word (`somethe` → `the`) never starts suggestions or inserts a suffix built from part of a word. Backspace over an Arabic diacritic removes only the mark.
 - Set `keyboard.suggestions` to `false` in the configuration to disable the bar, and `keyboard.learning` to `false` to stop learning accepted words (both have switches in the settings window; `kibo set suggestions off` and `kibo set learning off` also work).
 - **Autocorrect (off by default)** — set `keyboard.autocorrect` to `true` (the "Autocorrect" switch in settings or `kibo set autocorrect on`) to fix a word from a small typo table when you type a space or separator (`. , ! ? ، ؛ : ;`). The table has 16 English and 15 Arabic entries, for example `teh` → `the`, `adn` → `and`, `thier` → `their`, `هاذا` → `هذا`, `مدرسه` → `مدرسة`, `كلمه` → `كلمة`, `انا` → `أنا`. Real words, names and unlisted words (`dog`, `red`, `car`, `علي`, `كاتب`, `حالكم`) stay as typed; Arabic words with diacritics are left alone; Latin case is kept (`Teh` → `The`, `TEH` → `THE`). One immediate Backspace (within 5 seconds) restores the typed word and removes the separator; any other key, hide, page or layout switch, settings change, edit-panel use or translation insertion ends that undo. Typing the same separator again corrects the word again.
+
+### Typing aids (KBoard port K2)
+
+The English frequency list (`data/dictionaries/en.freq`, ~94k words) and n-gram table (`en.ngram`) are ported from KBoard with their licenses recorded in `THIRD_PARTY_NOTICES.md`; both parse at app startup (`kibo_core::freq::warm`) so the first correction or prediction does not delay a keystroke. The flags live in the `typing` config section and can be changed with `kibo set`:
+
+- **Double space** (`double_space_period`, on by default): pressing space twice after a word replaces the first space with `. `; the action is logged as `KIBO typing double_space=true`.
+- **Shortcuts** (`shortcuts`, on by default): a completed word followed by a space expands `brb` → `Be right back`, `idk` → `I don't know`, `omw` → `On my way!`, `pls` → `Please`, `thx` → `Thanks`, `ty` → `Thank you`, and Arabic `انشاءالله`, `الحمدلله`, `ماشاءالله`; an immediate Backspace restores the typed shortcut (`KIBO shortcut from=... to=... inserted=true`).
+- **Sentence capitalization** (`capitalize_sentences`, off by default): the first Latin lowercase letter after `.`, `!`, `?` or `؟` becomes uppercase.
+- **Next-word prediction** (`next_word`, off by default): after a space the bar suggests the next English word from the n-gram data (`thank` → `you`); clicking types the whole word.
+- **Middle correction** (`middle_correction`, on by default): the proposed correction goes in the middle suggestion slot when it is not already a completion.
+- **Nearby-key correction** (`nearby_correction`, on by default): when autocorrect is on, a word completed by a separator is fixed from one-key neighbors or an adjacent transposition using the English frequency list (`wrold.` → `world.`) or the folded Arabic word list (`مدرسه` → `مدرسة`); Backspace within 5 seconds restores the typed word (`KIBO autocorrect ...`). Words already known to the frequency list and the profanity filter are respected; words with Arabic diacritics are left alone.
+
+KBoard port K4 (swipe typing, space-bar cursor, swipe Backspace), K8 (sounds, gamepad, voice, GIFs) and the remaining K3/K5/K6/K7/K9 UI parts are not implemented yet; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ### Personal dictionary
 
@@ -193,7 +209,17 @@ printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network
     "learning": true,
     "autocorrect": false,
     "number_row": false,
-    "key_height": 44
+    "key_height": 44,
+    "corner_radius": 8,
+    "theme": "dark"
+  },
+  "typing": {
+    "double_space_period": true,
+    "capitalize_sentences": false,
+    "shortcuts": true,
+    "next_word": false,
+    "middle_correction": true,
+    "nearby_correction": true
   },
   "translation": {
     "provider": "mymemory",
@@ -209,7 +235,8 @@ printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network
 - `always_on_top` — applies on X11 (`_NET_WM_STATE_ABOVE`); on Wayland the window always sits in the `top` layer.
 - `layout_override` — XKB layout name used instead of the system layout (for example `"ara"`).
 - `number_row` — show the fixed Latin number row `1234567890` (default `false`).
-- `theme` (`dark` or `light`), `font_size` (10–32), `key_height` (32–64, default 44), `opacity` (40–100) — appearance; applied at once. `key_height` changes the height of every key and of the keyboard window.
+- `theme` (`dark`, `light` or `system`), `font_size` (10–32), `key_height` (32–64, default 44), `corner_radius` (0–24, default 8), `opacity` (40–100) — appearance; applied at once. `key_height` changes the height of every key and of the keyboard window; `corner_radius` sets key/chip/suggestion corner radius; `system` follows the GTK dark-theme preference.
+- `typing` — KBoard K2 typing aids: `double_space_period` (default `true`), `capitalize_sentences` (default `false`), `shortcuts` (default `true`), `next_word` (default `false`), `middle_correction` (default `true`), `nearby_correction` (default `true`).
 - `alternates` — custom long-press alternate lists per key label (for example `{"a": ["à", "á"]}`); digits move to the top row when `number_row` is off.
 - `long_press.enabled` (default `true`) and `long_press.delay_ms` (150–1500, default 400) — long-press bubble.
 - `suggestions` — show the word-suggestion bar (default `true`).
@@ -256,4 +283,4 @@ The version number comes only from git tags of the form `vMAJOR.MINOR.PATCH`. On
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE).
+GPL-3.0-only. See [LICENSE](LICENSE). Kibo ports features and data from KBoard (GPL-3.0-only); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

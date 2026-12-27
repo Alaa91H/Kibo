@@ -7,7 +7,7 @@ exclude = ["spikes"]
 # Release versions come only from git tags (vX.Y.Z); CI sets this field in release builds.
 version = "0.0.0"
 edition = "2024"
-license = "GPL-3.0-or-later"
+license = "GPL-3.0-only"
 
 [workspace.dependencies]
 anyhow = "1"

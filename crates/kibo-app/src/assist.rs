@@ -65,8 +65,44 @@ pub(crate) fn refresh(st: &mut KeyboardApp) {
             } else {
                 kibo_core::usage::Usage::default()
             };
-            st.tracker
-                .suggestions_ranked(MAX_SUGGESTIONS, &personal, &usage)
+            let ascii_word =
+                |w: &str| !w.is_empty() && w.chars().all(|ch| ch.is_ascii_alphabetic());
+            let mut list = if st.tracker.word().is_empty()
+                && !st.tracker.stale()
+                && st.config.typing.next_word
+                && ascii_word(&st.last_word)
+            {
+                let mut previous: Vec<&str> = Vec::new();
+                if ascii_word(&st.prev_word) {
+                    previous.push(st.prev_word.as_str());
+                }
+                previous.push(st.last_word.as_str());
+                kibo_core::freq::next_english_words(&previous, MAX_SUGGESTIONS)
+            } else {
+                st.tracker
+                    .suggestions_ranked(MAX_SUGGESTIONS, &personal, &usage)
+            };
+            // KBoard port K2: the proposed correction goes in the middle slot
+            // when it is not already one of the completions.
+            let typed = st.tracker.word().to_string();
+            if st.config.typing.middle_correction && !typed.is_empty() && !st.tracker.stale() {
+                let fix = kibo_core::autocorrect::correction_for(&typed).or_else(|| {
+                    if st.config.typing.nearby_correction {
+                        kibo_core::typing::nearby_correction(&typed)
+                    } else {
+                        None
+                    }
+                });
+                if let Some(fix) = fix
+                    && !fix.eq_ignore_ascii_case(&typed)
+                    && !list.iter().any(|w| w.eq_ignore_ascii_case(&fix))
+                {
+                    let at = list.len().min(1);
+                    list.insert(at, fix);
+                    list.truncate(MAX_SUGGESTIONS);
+                }
+            }
+            list
         } else {
             Vec::new()
         };
@@ -94,13 +130,37 @@ pub(crate) fn accept(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
     };
     let word = clean_word(&word);
     let typed = st.tracker.word().to_string();
+    if typed.is_empty() {
+        // Next-word prediction: type the whole word and track it.
+        if st.tracker.stale() {
+            return;
+        }
+        let chars = word.chars().count();
+        st.tracker.replace_with(&word);
+        st.typing_aid.on_text(&word);
+        st.prev_word = std::mem::take(&mut st.last_word);
+        st.last_word = word.trim().to_lowercase();
+        refresh(&mut st);
+        rows::queue_injection(
+            &mut st,
+            rows::InjectionTag::Suggestion {
+                completed: word.clone(),
+                chars,
+            },
+            InjectAction::TypeText(word),
+        );
+        return;
+    }
     if requires_replacement(&typed, &word) {
         // Arabic hamza variants (`ان` + `أنا`): erase everything typed for the
         // word (including harakat, so `انَ` needs 3 Backspaces) and type the
         // full suggestion so the field gets the right spelling.
         let backspaces = st.tracker.raw_len();
         let chars = word.chars().count();
+        let typed_chars = typed.chars().count();
         st.tracker.replace_with(&word);
+        st.typing_aid.remove_chars(typed_chars);
+        st.typing_aid.on_text(&word);
         refresh(&mut st);
         rows::queue_injection(
             &mut st,
@@ -117,10 +177,33 @@ pub(crate) fn accept(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
     }
     let rest = completion_suffix(&typed, &word);
     if rest.is_empty() {
+        // A correction that replaces the whole word (`teh` -> `the`).
+        if typed.eq_ignore_ascii_case(&word) {
+            return;
+        }
+        let backspaces = st.tracker.raw_len();
+        let chars = word.chars().count();
+        let typed_chars = typed.chars().count();
+        st.tracker.replace_with(&word);
+        st.typing_aid.remove_chars(typed_chars);
+        st.typing_aid.on_text(&word);
+        refresh(&mut st);
+        rows::queue_injection(
+            &mut st,
+            rows::InjectionTag::Suggestion {
+                completed: word.clone(),
+                chars,
+            },
+            InjectAction::Replace {
+                backspaces,
+                text: word,
+            },
+        );
         return;
     }
     let chars = rest.chars().count();
     let completed = format!("{typed}{rest}");
+    st.typing_aid.on_text(&rest);
     // Update the tracker now so quick repeated clicks and the bar stay in sync
     // while the suffix is typed on the worker thread. On failure the completion
     // handler resets the tracked word.

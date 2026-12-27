@@ -36,12 +36,24 @@ pub(crate) struct Shell {
     pub style_provider: CssProvider,
 }
 
-/// CSS applied on top of the base style for the chosen theme and font size.
+fn system_prefers_light() -> bool {
+    gtk::Settings::default().is_some_and(|s| !s.is_gtk_application_prefer_dark_theme())
+}
+
+/// CSS applied on top of the base style for the chosen theme, font size, key height and corner radius.
 pub(crate) fn dynamic_css(config: &KeyboardConfig) -> String {
     let font = config.font_size;
     let height = config.key_height;
-    let mut css = format!(".kibo-key {{ font-size: {font}px; min-height: {height}px; }}\n");
-    if config.theme == "light" {
+    let radius = config.corner_radius;
+    let mut css = format!(
+        ".kibo-key {{ font-size: {font}px; min-height: {height}px; }}\n.kibo-key, .kibo-chip, .kibo-suggest {{ border-radius: {radius}px; }}\n"
+    );
+    let light = match config.theme.as_str() {
+        "light" => true,
+        "system" => system_prefers_light(),
+        _ => false,
+    };
+    if light {
         css.push_str(
             "window.kibo-window { background-color: #eef3f5; }\n\
              .kibo-title { color: #14323d; }\n\

@@ -14,6 +14,38 @@ pub struct Config {
     pub keyboard: KeyboardConfig,
     pub translation: TranslationConfig,
     pub long_press: LongPressConfig,
+    pub typing: TypingConfig,
+}
+
+/// Typing aids (KBoard port Phase K2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TypingConfig {
+    /// A second space after a word becomes a period and a space.
+    pub double_space_period: bool,
+    /// Uppercase the first Latin letter at the start of a sentence.
+    pub capitalize_sentences: bool,
+    /// Expand text shortcuts (`omw`, `ty`, `انشاءالله`) on a separator.
+    pub shortcuts: bool,
+    /// Show next-word predictions when no word is being typed.
+    pub next_word: bool,
+    /// Show the proposed correction in the middle suggestion slot.
+    pub middle_correction: bool,
+    /// When autocorrect is on, also fix nearby-key typos and transpositions.
+    pub nearby_correction: bool,
+}
+
+impl Default for TypingConfig {
+    fn default() -> Self {
+        Self {
+            double_space_period: true,
+            capitalize_sentences: false,
+            shortcuts: true,
+            next_word: false,
+            middle_correction: true,
+            nearby_correction: true,
+        }
+    }
 }
 
 /// Long-press alternate-symbol bubble settings (completion plan Phase 2).
@@ -47,6 +79,10 @@ pub const OPACITY_MIN: u8 = 40;
 pub const KEY_HEIGHT_MIN: u32 = 32;
 pub const KEY_HEIGHT_MAX: u32 = 64;
 pub const KEY_HEIGHT_DEFAULT: u32 = 44;
+/// Highest accepted key corner radius in pixels (KBoard port Phase K3).
+pub const CORNER_RADIUS_MAX: u32 = 24;
+/// Default key corner radius in pixels.
+pub const CORNER_RADIUS_DEFAULT: u32 = 8;
 
 /// Keyboard window settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +114,8 @@ pub struct KeyboardConfig {
     pub font_size: u32,
     /// Key height in pixels (32 to 64); changes the keyboard height.
     pub key_height: u32,
+    /// Key corner radius in pixels (0 to 24).
+    pub corner_radius: u32,
     /// Window opacity in percent (40 to 100).
     pub opacity: u8,
     /// User overrides of long-press alternate symbols per key label
@@ -129,6 +167,7 @@ impl Default for KeyboardConfig {
             theme: "dark".into(),
             font_size: 17,
             key_height: KEY_HEIGHT_DEFAULT,
+            corner_radius: CORNER_RADIUS_DEFAULT,
             opacity: 100,
             alternates: crate::alternates::AlternateMap::new(),
         }
@@ -176,7 +215,7 @@ fn valid_language_field(field_name: &str, value: &str) -> bool {
 }
 
 fn valid_theme(theme: &str) -> bool {
-    matches!(theme, "dark" | "light")
+    matches!(theme, "dark" | "light" | "system")
 }
 
 fn valid_url(url: &str) -> bool {
@@ -207,7 +246,7 @@ impl Config {
             .context("invalid config JSON: root is not an object")?;
         let mut config = Self::default();
         let mut warnings: Vec<String> = Vec::new();
-        for section in ["keyboard", "translation", "long_press"] {
+        for section in ["keyboard", "translation", "long_press", "typing"] {
             if root.contains_key(section) && !root.get(section).is_some_and(Value::is_object) {
                 warnings.push(section.to_string());
             }
@@ -285,6 +324,14 @@ impl Config {
                     _ => warnings.push("keyboard.key_height".to_string()),
                 }
             }
+            if keyboard.contains_key("corner_radius") {
+                match field::<u32>(keyboard, "corner_radius") {
+                    Some(value) if value <= CORNER_RADIUS_MAX => {
+                        config.keyboard.corner_radius = value;
+                    }
+                    _ => warnings.push("keyboard.corner_radius".to_string()),
+                }
+            }
             if keyboard.contains_key("opacity") {
                 match field::<u8>(keyboard, "opacity") {
                     Some(value) if (OPACITY_MIN..=100).contains(&value) => {
@@ -299,6 +346,25 @@ impl Config {
                         config.keyboard.alternates = crate::alternates::normalize_custom(&map);
                     }
                     _ => warnings.push("keyboard.alternates".to_string()),
+                }
+            }
+        }
+        if let Some(typing) = root.get("typing").and_then(Value::as_object) {
+            type TypingFlag = (&'static str, fn(&mut TypingConfig, bool));
+            let flags: [TypingFlag; 6] = [
+                ("double_space_period", |c, v| c.double_space_period = v),
+                ("capitalize_sentences", |c, v| c.capitalize_sentences = v),
+                ("shortcuts", |c, v| c.shortcuts = v),
+                ("next_word", |c, v| c.next_word = v),
+                ("middle_correction", |c, v| c.middle_correction = v),
+                ("nearby_correction", |c, v| c.nearby_correction = v),
+            ];
+            for (name, setter) in flags {
+                if typing.contains_key(name) {
+                    match field::<bool>(typing, name) {
+                        Some(value) => setter(&mut config.typing, value),
+                        None => warnings.push(format!("typing.{name}")),
+                    }
                 }
             }
         }
@@ -415,6 +481,10 @@ impl Config {
             "long_press".into(),
             serde_json::to_value(&self.long_press).context("encode long-press config")?,
         );
+        object.insert(
+            "typing".into(),
+            serde_json::to_value(&self.typing).context("encode typing config")?,
+        );
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("create config directory {}", parent.display()))?;
@@ -479,7 +549,7 @@ impl Config {
             anyhow::bail!("margins must not be negative");
         }
         if !valid_theme(&self.keyboard.theme) {
-            anyhow::bail!("keyboard.theme must be 'dark' or 'light'");
+            anyhow::bail!("keyboard.theme must be 'dark', 'light' or 'system'");
         }
         if !(FONT_SIZE_MIN..=FONT_SIZE_MAX).contains(&self.keyboard.font_size) {
             anyhow::bail!("keyboard.font_size must be between {FONT_SIZE_MIN} and {FONT_SIZE_MAX}");
@@ -488,6 +558,9 @@ impl Config {
             anyhow::bail!(
                 "keyboard.key_height must be between {KEY_HEIGHT_MIN} and {KEY_HEIGHT_MAX}"
             );
+        }
+        if self.keyboard.corner_radius > CORNER_RADIUS_MAX {
+            anyhow::bail!("keyboard.corner_radius must be at most {CORNER_RADIUS_MAX}");
         }
         if !(OPACITY_MIN..=100).contains(&self.keyboard.opacity) {
             anyhow::bail!("keyboard.opacity must be between {OPACITY_MIN} and 100");
@@ -833,5 +906,50 @@ mod tests {
         assert!(Config::from_json("not json").is_err());
         assert!(Config::from_json("[1,2]").is_err());
         assert!(Config::from_json("null").is_err());
+    }
+    #[test]
+    fn typing_defaults_roundtrip_and_lenient_parse() {
+        let config = Config::default();
+        assert!(config.typing.double_space_period);
+        assert!(!config.typing.capitalize_sentences);
+        assert!(config.typing.shortcuts);
+        assert!(!config.typing.next_word);
+        assert!(config.typing.middle_correction);
+        assert!(config.typing.nearby_correction);
+        let json = config.to_json().expect("encode");
+        assert_eq!(Config::from_json(&json).expect("decode"), config);
+        let (parsed, warnings) = Config::from_json_report(
+            r#"{"typing":{"next_word":true,"shortcuts":false,"capitalize_sentences":"yes"}}"#,
+        )
+        .expect("lenient");
+        assert!(parsed.typing.next_word);
+        assert!(!parsed.typing.shortcuts);
+        assert!(!parsed.typing.capitalize_sentences);
+        assert_eq!(warnings, vec!["typing.capitalize_sentences".to_string()]);
+    }
+
+    #[test]
+    fn corner_radius_and_system_theme_are_validated() {
+        let (parsed, warnings) =
+            Config::from_json_report(r#"{"keyboard":{"corner_radius":16,"theme":"system"}}"#)
+                .expect("valid");
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(parsed.keyboard.corner_radius, 16);
+        assert_eq!(parsed.keyboard.theme, "system");
+        let (parsed, warnings) =
+            Config::from_json_report(r#"{"keyboard":{"corner_radius":99,"theme":"neon"}}"#)
+                .expect("lenient");
+        assert_eq!(parsed, Config::default());
+        assert_eq!(
+            warnings,
+            vec![
+                "keyboard.theme".to_string(),
+                "keyboard.corner_radius".to_string()
+            ]
+        );
+        let mut bad = Config::default();
+        bad.keyboard.corner_radius = 25;
+        assert!(bad.to_json().is_ok());
+        assert!(bad.validate().is_err());
     }
 }
