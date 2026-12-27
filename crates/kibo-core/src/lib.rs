@@ -10,6 +10,7 @@
 //! * [`suggest`]: local word-completion suggestions (small built-in word list).
 //! * [`dictionary`]: personal dictionary for the suggestion bar (WA-08).
 
+pub mod alternates;
 pub mod config;
 pub mod dictionary;
 pub mod digits;

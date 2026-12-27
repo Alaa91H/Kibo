@@ -13,7 +13,36 @@ use serde_json::{Map, Value};
 pub struct Config {
     pub keyboard: KeyboardConfig,
     pub translation: TranslationConfig,
+    pub long_press: LongPressConfig,
 }
+
+/// Long-press alternate-symbol bubble settings (completion plan Phase 2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LongPressConfig {
+    /// When false, a key press has no delay and no alternate-symbol bubble.
+    pub enabled: bool,
+    /// Hold time in milliseconds before the bubble opens (150 to 1500).
+    pub delay_ms: u32,
+}
+
+impl Default for LongPressConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            delay_ms: 400,
+        }
+    }
+}
+
+/// Lowest and highest accepted `long_press.delay_ms`.
+pub const LONG_PRESS_DELAY_MIN_MS: u32 = 150;
+pub const LONG_PRESS_DELAY_MAX_MS: u32 = 1500;
+/// Lowest and highest accepted keyboard window font size.
+pub const FONT_SIZE_MIN: u32 = 10;
+pub const FONT_SIZE_MAX: u32 = 32;
+/// Lowest and highest accepted window opacity in percent.
+pub const OPACITY_MIN: u8 = 40;
 
 /// Keyboard window settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +59,17 @@ pub struct KeyboardConfig {
     pub layout_override: Option<String>,
     /// Show local word-completion suggestions above the keys (WA-01).
     pub suggestions: bool,
+    /// Show the fixed number row `1 2 3 4 5 6 7 8 9 0` above the letter rows.
+    pub number_row: bool,
+    /// Window theme: `dark` (default) or `light`.
+    pub theme: String,
+    /// Key label font size in pixels (10 to 32).
+    pub font_size: u32,
+    /// Window opacity in percent (40 to 100).
+    pub opacity: u8,
+    /// User overrides of long-press alternate symbols per key label
+    /// (`keyboard.alternates`); an empty list disables that key's alternates.
+    pub alternates: crate::alternates::AlternateMap,
 }
 
 /// Translation CLI settings (`kibo translate`).
@@ -70,6 +110,11 @@ impl Default for KeyboardConfig {
             always_on_top: true,
             layout_override: None,
             suggestions: true,
+            number_row: false,
+            theme: "dark".into(),
+            font_size: 17,
+            opacity: 100,
+            alternates: crate::alternates::AlternateMap::new(),
         }
     }
 }
@@ -114,6 +159,10 @@ fn valid_language_field(field_name: &str, value: &str) -> bool {
     }
 }
 
+fn valid_theme(theme: &str) -> bool {
+    matches!(theme, "dark" | "light")
+}
+
 fn valid_url(url: &str) -> bool {
     let trimmed = url.trim();
     let scheme_ok = trimmed.starts_with("https://") || trimmed.starts_with("http://");
@@ -142,7 +191,7 @@ impl Config {
             .context("invalid config JSON: root is not an object")?;
         let mut config = Self::default();
         let mut warnings: Vec<String> = Vec::new();
-        for section in ["keyboard", "translation"] {
+        for section in ["keyboard", "translation", "long_press"] {
             if root.contains_key(section) && !root.get(section).is_some_and(Value::is_object) {
                 warnings.push(section.to_string());
             }
@@ -178,6 +227,60 @@ impl Config {
                 match field::<bool>(keyboard, "suggestions") {
                     Some(value) => config.keyboard.suggestions = value,
                     None => warnings.push("keyboard.suggestions".to_string()),
+                }
+            }
+            if keyboard.contains_key("number_row") {
+                match field::<bool>(keyboard, "number_row") {
+                    Some(value) => config.keyboard.number_row = value,
+                    None => warnings.push("keyboard.number_row".to_string()),
+                }
+            }
+            if keyboard.contains_key("theme") {
+                match field::<String>(keyboard, "theme") {
+                    Some(value) if valid_theme(&value) => config.keyboard.theme = value,
+                    _ => warnings.push("keyboard.theme".to_string()),
+                }
+            }
+            if keyboard.contains_key("font_size") {
+                match field::<u32>(keyboard, "font_size") {
+                    Some(value) if (FONT_SIZE_MIN..=FONT_SIZE_MAX).contains(&value) => {
+                        config.keyboard.font_size = value;
+                    }
+                    _ => warnings.push("keyboard.font_size".to_string()),
+                }
+            }
+            if keyboard.contains_key("opacity") {
+                match field::<u8>(keyboard, "opacity") {
+                    Some(value) if (OPACITY_MIN..=100).contains(&value) => {
+                        config.keyboard.opacity = value;
+                    }
+                    _ => warnings.push("keyboard.opacity".to_string()),
+                }
+            }
+            if keyboard.contains_key("alternates") {
+                match field::<crate::alternates::AlternateMap>(keyboard, "alternates") {
+                    Some(map) if crate::alternates::validate_custom(&map).is_ok() => {
+                        config.keyboard.alternates = crate::alternates::normalize_custom(&map);
+                    }
+                    _ => warnings.push("keyboard.alternates".to_string()),
+                }
+            }
+        }
+        if let Some(long_press) = root.get("long_press").and_then(Value::as_object) {
+            if long_press.contains_key("enabled") {
+                match field::<bool>(long_press, "enabled") {
+                    Some(value) => config.long_press.enabled = value,
+                    None => warnings.push("long_press.enabled".to_string()),
+                }
+            }
+            if long_press.contains_key("delay_ms") {
+                match field::<u32>(long_press, "delay_ms") {
+                    Some(value)
+                        if (LONG_PRESS_DELAY_MIN_MS..=LONG_PRESS_DELAY_MAX_MS).contains(&value) =>
+                    {
+                        config.long_press.delay_ms = value;
+                    }
+                    _ => warnings.push("long_press.delay_ms".to_string()),
                 }
             }
         }
@@ -272,6 +375,10 @@ impl Config {
             "translation".into(),
             serde_json::to_value(&self.translation).context("encode translation config")?,
         );
+        object.insert(
+            "long_press".into(),
+            serde_json::to_value(&self.long_press).context("encode long-press config")?,
+        );
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("create config directory {}", parent.display()))?;
@@ -319,6 +426,21 @@ impl Config {
     fn validate(&self) -> Result<()> {
         if self.keyboard.side_margin < 0 || self.keyboard.bottom_margin < 0 {
             anyhow::bail!("margins must not be negative");
+        }
+        if !valid_theme(&self.keyboard.theme) {
+            anyhow::bail!("keyboard.theme must be 'dark' or 'light'");
+        }
+        if !(FONT_SIZE_MIN..=FONT_SIZE_MAX).contains(&self.keyboard.font_size) {
+            anyhow::bail!("keyboard.font_size must be between {FONT_SIZE_MIN} and {FONT_SIZE_MAX}");
+        }
+        if !(OPACITY_MIN..=100).contains(&self.keyboard.opacity) {
+            anyhow::bail!("keyboard.opacity must be between {OPACITY_MIN} and 100");
+        }
+        if !(LONG_PRESS_DELAY_MIN_MS..=LONG_PRESS_DELAY_MAX_MS).contains(&self.long_press.delay_ms)
+        {
+            anyhow::bail!(
+                "long_press.delay_ms must be between {LONG_PRESS_DELAY_MIN_MS} and {LONG_PRESS_DELAY_MAX_MS}"
+            );
         }
         if let Some(name) = &self.keyboard.layout_override
             && !valid_layout_override(Some(name.as_str()))
@@ -535,6 +657,69 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).expect("read"), "{not json");
         assert!(!path.with_extension("json.tmp").exists());
         let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+    }
+
+    #[test]
+    fn phase1_settings_defaults_and_lenient_values() {
+        let config = Config::default();
+        assert!(!config.keyboard.number_row);
+        assert_eq!(config.keyboard.theme, "dark");
+        assert_eq!(config.keyboard.font_size, 17);
+        assert_eq!(config.keyboard.opacity, 100);
+        assert!(config.long_press.enabled);
+        assert_eq!(config.long_press.delay_ms, 400);
+
+        let ok = Config::from_json(
+            r#"{"keyboard":{"number_row":true,"theme":"light","font_size":22,"opacity":80,"side_margin":12,"bottom_margin":8,"always_on_top":false},"long_press":{"enabled":false,"delay_ms":150}}"#,
+        )
+        .expect("valid phase 1 settings");
+        assert!(ok.keyboard.number_row);
+        assert_eq!(ok.keyboard.theme, "light");
+        assert_eq!(ok.keyboard.font_size, 22);
+        assert_eq!(ok.keyboard.opacity, 80);
+        assert_eq!(ok.keyboard.side_margin, 12);
+        assert_eq!(ok.keyboard.bottom_margin, 8);
+        assert!(!ok.keyboard.always_on_top);
+        assert!(!ok.long_press.enabled);
+        assert_eq!(ok.long_press.delay_ms, 150);
+        let json = ok.to_json().expect("encode");
+        assert_eq!(Config::from_json(&json).expect("decode"), ok);
+
+        let (fallback, warnings) = Config::from_json_report(
+            r#"{"keyboard":{"number_row":"yes","theme":"neon","font_size":99,"opacity":5},"long_press":{"enabled":1,"delay_ms":99}}"#,
+        )
+        .expect("lenient parse");
+        assert_eq!(fallback, Config::default());
+        assert_eq!(
+            warnings,
+            vec![
+                "keyboard.number_row",
+                "keyboard.theme",
+                "keyboard.font_size",
+                "keyboard.opacity",
+                "long_press.enabled",
+                "long_press.delay_ms",
+            ]
+        );
+        let (_, section) = Config::from_json_report(r#"{"long_press":true}"#).expect("bad section");
+        assert_eq!(section, vec!["long_press".to_string()]);
+    }
+
+    #[test]
+    fn alternates_are_parsed_leniently_and_digits_are_converted() {
+        let config = Config::from_json(r#"{"keyboard":{"alternates":{"q":["١","@"],"x":[]}}}"#)
+            .expect("valid alternates");
+        assert_eq!(config.keyboard.alternates["q"], vec!["1", "@"]);
+        assert!(config.keyboard.alternates["x"].is_empty());
+        let (fallback, warnings) =
+            Config::from_json_report(r#"{"keyboard":{"alternates":{"":["a"]}}}"#)
+                .expect("bad alternates fall back");
+        assert!(fallback.keyboard.alternates.is_empty());
+        assert_eq!(warnings, vec!["keyboard.alternates".to_string()]);
+        let (bad_type, warnings) = Config::from_json_report(r#"{"keyboard":{"alternates":["q"]}}"#)
+            .expect("wrong type falls back");
+        assert!(bad_type.keyboard.alternates.is_empty());
+        assert_eq!(warnings, vec!["keyboard.alternates".to_string()]);
     }
 
     #[test]

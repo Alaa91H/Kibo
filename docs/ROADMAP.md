@@ -116,10 +116,10 @@ Toolbar button opens a focusable panel with: arrows, selection mode, select all,
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Three known bugs, digits rule, config warning, cancellation | Complete (2026-12-26) |
-| 1 | Focusable settings window, number row | Planned (next; waits for approval) |
-| 2 | Long-press alternates, more keys, modifiers, repeat | Planned |
-| 3 | Text-editing panel | Planned |
-| 4 | Persistent clipboard history | Planned |
+| 1 | Focusable settings window, number row | Complete (2026-12-27) |
+| 2 | Long-press alternates, more keys, modifiers, repeat | Complete (2026-12-27) |
+| 3 | Text-editing panel | Complete (2026-12-27) |
+| 4 | Persistent clipboard history | Planned (next) |
 | 5 | Hunspell dictionaries, frequency ranking, autocorrect, hints | Planned |
 | 6 | Emoji 18.0, kaomoji, search, skins, ZWJ | Planned |
 | 7 | Translation extras and layout watcher | Planned |

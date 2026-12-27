@@ -5,6 +5,7 @@ use gtk4::prelude::*;
 use gtk4::{
     Align, Application, ApplicationWindow, Box as GtkBox, Button, CssProvider, Label, Orientation,
 };
+use kibo_core::config::KeyboardConfig;
 
 use crate::i18n::Strings;
 
@@ -15,7 +16,10 @@ pub(crate) struct Shell {
     pub mode_button: Button,
     pub emoji_button: Button,
     pub clip_button: Button,
+    pub fn_button: Button,
+    pub edit_button: Button,
     pub translate_button: Button,
+    pub bubble_box: GtkBox,
     pub translate_box: GtkBox,
     pub translate_target: Button,
     pub translate_source: Button,
@@ -25,9 +29,38 @@ pub(crate) struct Shell {
     pub translate_close: Button,
     pub suggest_buttons: [Button; 3],
     pub lang_button: Button,
+    pub settings_button: Button,
     pub hide_button: Button,
     pub status_label: Label,
     pub grip: GtkBox,
+    pub style_provider: CssProvider,
+}
+
+/// CSS applied on top of the base style for the chosen theme and font size.
+pub(crate) fn dynamic_css(config: &KeyboardConfig) -> String {
+    let font = config.font_size;
+    let mut css = format!(".kibo-key {{ font-size: {font}px; }}\n");
+    if config.theme == "light" {
+        css.push_str(
+            "window.kibo-window { background-color: #eef3f5; }\n\
+             .kibo-title { color: #14323d; }\n\
+             .kibo-key { background: #cfe3ea; color: #0e232b; }\n\
+             .kibo-key:hover { background: #b9d6e0; }\n\
+             .kibo-key:active { background: #9cc4d2; }\n\
+             .kibo-key-active { background: #e0a030; color: #14323d; }\n\
+             .kibo-chip { background: #cfe3ea; color: #0e232b; }\n\
+             .kibo-chip:hover { background: #b9d6e0; }\n\
+             .kibo-chip-active { background: #e0a030; color: #14323d; }\n\
+             .kibo-status { color: #8a4b00; }\n\
+             .kibo-translate { background: #dde9ee; }\n\
+             .kibo-translate-text { color: #14323d; }\n\
+             .kibo-translate-empty { color: #5d7c86; }\n\
+             .kibo-suggest { background: #dde9ee; color: #14323d; }\n\
+             .kibo-suggest:hover { background: #cfe3ea; }\n\
+             .kibo-grip { background: #dde9ee; color: #45636c; }\n",
+        );
+    }
+    css
 }
 
 const CSS: &str = r#"
@@ -62,6 +95,13 @@ window.kibo-window { background-color: #14323d; }
 .kibo-suggest:hover { background: #1f5d70; }
 .kibo-suggest:disabled { background: #0e232b; color: #0e232b; }
 .kibo-grip { background: #0e232b; border-radius: 6px; color: #9fc4ce; }
+.kibo-bubble {
+    background: #0e232b; border-radius: 8px; padding: 4px 6px;
+}
+.kibo-alt { background: #e0a030; color: #14323d; font-weight: bold; }
+.kibo-alt:hover { background: #efb64f; }
+.kibo-alt-hint { font-size: 9px; color: #e0a030; padding: 0 3px; }
+.kibo-mod-active { background: #e0a030; color: #14323d; }
 "#;
 
 fn install_css() {
@@ -74,6 +114,18 @@ fn install_css() {
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
     }
+}
+
+fn install_dynamic_css() -> CssProvider {
+    let provider = CssProvider::new();
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+        );
+    }
+    provider
 }
 
 pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell {
@@ -124,12 +176,33 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     clip_button.set_tooltip_text(Some(strings.clipboard_tooltip));
     toolbar.append(&clip_button);
 
+    let fn_button = Button::with_label("Fn");
+    fn_button.set_focus_on_click(false);
+    fn_button.set_can_focus(false);
+    fn_button.add_css_class("kibo-chip");
+    fn_button.set_tooltip_text(Some(strings.fn_tooltip));
+    toolbar.append(&fn_button);
+
+    let edit_button = Button::with_label("✏");
+    edit_button.set_focus_on_click(false);
+    edit_button.set_can_focus(false);
+    edit_button.add_css_class("kibo-chip");
+    edit_button.set_tooltip_text(Some(strings.edit_tooltip));
+    toolbar.append(&edit_button);
+
     let translate_button = Button::with_label("🌐");
     translate_button.set_focus_on_click(false);
     translate_button.set_can_focus(false);
     translate_button.add_css_class("kibo-chip");
     translate_button.set_tooltip_text(Some(strings.translate_tooltip));
     toolbar.append(&translate_button);
+
+    let settings_button = Button::with_label("⚙");
+    settings_button.set_focus_on_click(false);
+    settings_button.set_can_focus(false);
+    settings_button.add_css_class("kibo-chip");
+    settings_button.set_tooltip_text(Some(strings.settings_tooltip));
+    toolbar.append(&settings_button);
 
     let lang_button = Button::with_label("EN ⇄");
     lang_button.set_focus_on_click(false);
@@ -146,11 +219,14 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     toolbar.append(&hide_button);
     root.append(&toolbar);
 
-    // Status line (hidden unless there is something to report).
+    // Status line: always allocated at a fixed height so showing a message
+    // never changes the window height (test geometry stays valid).
     let status_label = Label::new(None);
     status_label.add_css_class("kibo-status");
-    status_label.set_wrap(true);
-    status_label.set_visible(false);
+    status_label.set_wrap(false);
+    status_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    status_label.set_size_request(-1, 18);
+    status_label.set_visible(true);
     root.append(&status_label);
 
     // Translation panel (hidden unless opened from the toolbar).
@@ -215,6 +291,13 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     }
     root.append(&suggest_bar);
 
+    // Long-press alternate bubble (hidden unless a key with alternates is held).
+    let bubble_box = GtkBox::new(Orientation::Horizontal, 6);
+    bubble_box.add_css_class("kibo-bubble");
+    bubble_box.set_halign(Align::Center);
+    bubble_box.set_visible(false);
+    root.append(&bubble_box);
+
     // Key rows, rebuilt from the active layout.
     let rows_box = GtkBox::new(Orientation::Vertical, 4);
     root.append(&rows_box);
@@ -236,7 +319,10 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
         mode_button,
         emoji_button,
         clip_button,
+        fn_button,
+        edit_button,
         translate_button,
+        bubble_box,
         translate_box,
         translate_target,
         translate_source,
@@ -246,8 +332,10 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
         translate_close,
         suggest_buttons,
         lang_button,
+        settings_button,
         hide_button,
         status_label,
         grip,
+        style_provider: install_dynamic_css(),
     }
 }

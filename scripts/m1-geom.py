@@ -3,7 +3,8 @@
 
 Modes:
   meta                 -> xkb|layout_name|shift|width|height
-  page                 -> letters|symbols|emoji|clipboard
+  page                 -> letters|symbols|emoji|clipboard|...
+  edit                 -> select|terminal (text-editing panel modes)
   key <row> <col>      -> label|x|y
   find <label>         -> row|col|x|y  (first key with that label)
   button <name>        -> x|y
@@ -41,6 +42,7 @@ def main() -> int:
     }
 
     page = re.search(r"KIBO page name=(\S+)", block)
+    edit = re.search(r"KIBO edit mode select=(\d) terminal=(\d)", block)
 
     if mode == "meta":
         if not meta:
@@ -51,6 +53,11 @@ def main() -> int:
         if not page:
             return 1
         print(page.group(1))
+        return 0
+    if mode == "edit":
+        if not edit:
+            return 1
+        print("|".join(edit.groups()))
         return 0
     if mode == "key" and len(sys.argv) >= 5:
         row, col = int(sys.argv[3]), int(sys.argv[4])

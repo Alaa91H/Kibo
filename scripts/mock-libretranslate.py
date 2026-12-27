@@ -49,6 +49,12 @@ class Handler(BaseHTTPRequestHandler):
             # Long reply (5000 chars) for the UI-responsiveness and cancel tests.
             self.reply(200, {"translatedText": "مرحبا" * 1000})
             return
+        if str(body.get("q", "")).startswith("ط") and len(str(body.get("q", ""))) > 4:
+            # 5000 Latin characters for the X11 cancel test. Under the Arabic
+            # layout X11 cannot type Latin directly, so it uses the slower
+            # spare-key-code path and hide reliably lands while typing runs.
+            self.reply(200, {"translatedText": "abcde" * 1000})
+            return
         if body.get("q") == "boom":
             self.reply(400, {"error": "bad input"})
             return

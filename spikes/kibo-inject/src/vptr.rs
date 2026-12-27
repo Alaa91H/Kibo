@@ -150,6 +150,16 @@ impl VirtualPointer {
         Ok(())
     }
 
+    /// Press the left button at `(x, y)`, hold it for `ms`, then release
+    /// (used by the long-press tests).
+    pub fn hold_at(&mut self, x: i32, y: i32, ms: u64) -> Result<()> {
+        self.move_to(x, y)?;
+        self.button(ButtonState::Pressed)?;
+        sleep(Duration::from_millis(ms));
+        self.button(ButtonState::Released)?;
+        Ok(())
+    }
+
     /// Press at `(from)`, move in steps to `(to)`, then release.
     pub fn drag(&mut self, from: (i32, i32), to: (i32, i32), steps: u32) -> Result<()> {
         let steps = steps.max(2);

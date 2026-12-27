@@ -22,7 +22,10 @@ Current release: **0.2.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 | M3b | Writing aid: personal dictionary (`kibo dictionary`) merged into suggestions | Complete |
 | 0.2.0 | Desktop entry, SVG icon, install script and release tarball integration | Complete |
 | Completion plan Phase 0 | Fixed digits rule, injection cancellation on hide/quit, visible warnings for rejected config values | Complete |
-| Completion plan Phases 1–9 | Settings window and number row, long-press and modifiers, text-editing panel, persistent clipboard history, Hunspell dictionaries, emoji and kaomoji, translation extras, packaging and desktops, voice input | Planned; see [docs/ROADMAP.md](docs/ROADMAP.md) |
+| Completion plan Phase 1 | Focusable settings window, number row, modifier row, Fn page | Complete |
+| Completion plan Phase 2 | Long-press alternates, modifier keys, Caps Lock, key repeat | Complete |
+| Completion plan Phase 3 | Text-editing panel | Complete |
+| Completion plan Phases 4–9 | Persistent clipboard history, Hunspell dictionaries, emoji data and kaomoji, translation extras, packaging and desktops, voice input | Planned; see [docs/ROADMAP.md](docs/ROADMAP.md) |
 
 ## Features
 
@@ -32,7 +35,12 @@ Current release: **0.2.0**. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 - **Layout switching** — Sway IPC and X11 XKB groups; the language button switches the system layout, and rows rebuild for the new layout.
 - **Digits** — Kibo types and displays only the Latin digits `0`–`9`. Arabic-Indic (٠–٩) and Extended Arabic-Indic/Persian digits are converted before text is stored, shown or typed: keys, suggestions, the translation panel, translation results, the dictionary and clipboard history (on save and on paste). There is no toggle.
 - **Pages** — `123` numbers and symbols (fixed Latin digit row `1234567890`), an emoji picker (32 emoji), and clipboard history (last 8 text entries, in memory only).
-- **Control keys** — Tab, Left, Right, Delete, Up, Down, Home, End, PageUp and PageDown on a fourth row of the letters page. Long-press alternates, more keys and key repeat are planned for completion-plan Phase 2.
+- **Control keys** — Tab, Left, Right, Delete, Up, Down, Home, End, PageUp and PageDown, plus Ctrl, Alt, Super and Esc on the letters page.
+- **Long-press alternates and repeat** — holding a key that has alternates opens a bubble without taking focus (for example `. → ، ؟ !`, `ا → أ إ آ`); a small hint marks the first alternate. Space, Backspace, Delete and the arrow keys repeat while held. Configure `long_press.enabled`, `long_press.delay_ms` (150–1500) and custom `alternates` in the config or with `kibo set`.
+- **Modifiers and Caps Lock** — Ctrl, Alt, Super and Shift latch for one key; a double press locks the modifier; a double Shift is Caps Lock. Hiding or closing the keyboard clears every modifier.
+- **Function page** — the `Fn` toolbar button opens F1–F12.
+- **Settings window** — the `⚙` toolbar button (or `kibo settings`) opens a separate focusable window for language, appearance (theme, font size, opacity), keyboard (number row, margins, always-on-top, suggestions), long-press and translation. Changes apply at once and save to `config.json`.
+- **Text-editing panel** — the `✏` toolbar button opens a page with word jumps (`Ctrl+Left/Right`), arrows, Home/End, Select (arrows send Shift+arrows), All, Copy, Cut, Paste, Undo, Redo, Backspace, Delete, Up, Down and a Terminal mode that uses `Ctrl+Shift+C/X/V`. Paste converts forbidden digits before `Ctrl+V`, restores the previous clipboard text, and logs `KIBO edit paste mods=... digits_converted=0|1 chars=N`.
 - **Translation (online only)** — MyMemory (default) or a LibreTranslate server URL you configure. Network use requires explicit consent. No local translation engine and no model downloads.
 - **Translation panel** — toolbar button opens an in-window panel with editable text, target-language and source-language pickers, direction swap, Translate and Close buttons. The result is typed into the focused application.
 - **Word suggestions** — a fixed three-slot bar above the keys shows up to three completions for the word typed on Kibo, from built-in English (305 words) and Arabic (280 words) lists plus your personal dictionary. Shortest completions come first, and Arabic matching ignores hamza spelling, so `th` offers `the` and `ان` offers `أنا`. Accepting a suggestion types only the missing letters, or replaces the typed prefix when the Arabic spelling differs.
@@ -90,11 +98,16 @@ This installs `kibo` to `$PREFIX/bin` (default `~/.local/bin`), the desktop entr
 | `kibo doctor [--json]` | Report platform capabilities and feature status with reasons |
 | `kibo translate ...` | Translate text through the configured online provider |
 | `kibo dictionary list\|add WORD\|remove WORD\|import FILE\|export FILE\|reset\|path` | Manage the local personal dictionary used by word suggestions |
+| `kibo settings [--close]` | Open the settings window in the running instance, or close it |
+| `kibo set <key> <value>` | Change one setting (for example `kibo set number_row on`, `kibo set font_size 18`) and save it |
 | `kibo --version` | Print the version (release builds take it from the git tag) |
 
 ### Pages
 
-The toolbar has buttons for `123` (numbers and symbols), `😀` (32 emoji) and `📋` (clipboard history); pressing an open page button returns to the letters page.
+The toolbar has buttons for `123` (numbers and symbols), `😀` (32 emoji), `📋` (clipboard history), `Fn` (F1–F12), `✏` (text-editing panel), `⚙` (settings window) and the language button; pressing an open page button returns to the letters page.
+
+- **Text-editing panel** — word jumps, arrows (Shift+arrows in Select mode), Home/End, Select, All, Copy, Cut, Paste, Undo, Redo, Backspace, Delete, Up, Down, space and Enter. Terminal mode sends `Ctrl+Shift+C/X/V`. Paste converts Arabic-Indic digits to Latin digits before `Ctrl+V` by placing the converted text on the clipboard, and restores the previous clipboard text after 900 ms.
+- **Settings** — a separate focusable GTK window; every change is validated, applied immediately and saved to `config.json`.
 
 - **Clipboard** — watched without focus through `wlr-data-control` on Wayland or XFixes on X11. The last 8 text entries are kept in memory, newest first, without duplicates; Arabic digits are stored and typed as Latin digits. Offers that carry the KDE password-manager hint (`x-kde-passwordManagerHint`) are skipped and never stored or shown (checked in the Wayland MIME list and the X11 `TARGETS` list). Text longer than 2000 characters is refused with a message; X11 large transfers (`INCR`) are refused with an explicit error. Clicking an entry types its text in the background; multi-line text sends Enter between lines and turns tabs into spaces. A persistent, protected history is planned for completion-plan Phase 4.
 - **Emoji** — a fixed curated list, without search or categories yet.
@@ -185,6 +198,10 @@ printf 'نص من لوحة' | kibo translate --provider mymemory --allow-network
 - `side_margin`, `bottom_margin` — initial position (layer-shell margins on Wayland, starting position on X11).
 - `always_on_top` — applies on X11 (`_NET_WM_STATE_ABOVE`); on Wayland the window always sits in the `top` layer.
 - `layout_override` — XKB layout name used instead of the system layout (for example `"ara"`).
+- `number_row` — show the fixed Latin number row `1234567890` (default `true`).
+- `theme` (`system`, `dark`, `light`), `font_size` (10–28), `opacity` (30–100) — appearance; applied at once.
+- `alternates` — custom long-press alternate lists per key label (for example `{"a": ["à", "á"]}`); digits move to the top row when `number_row` is off.
+- `long_press.enabled` (default `true`) and `long_press.delay_ms` (150–1500, default 400) — long-press bubble.
 - `suggestions` — show the word-suggestion bar (default `true`).
 - `translation` — settings for the CLI and the panel: `provider` (`mymemory`, `libretranslate`, or `null` to disable), `libretranslate_url`, `source` (`auto` or a language code), `target`, and `network_consent` (default `false`).
 

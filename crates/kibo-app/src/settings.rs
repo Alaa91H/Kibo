@@ -1,0 +1,528 @@
+//! Focusable settings window (completion plan Phase 1).
+//!
+//! The keyboard window never takes focus; this separate window does, so it can
+//! be used with the keyboard. Every change applies at once and is saved to
+//! `config.json`.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gtk4 as gtk;
+use gtk4::glib::{self, Propagation};
+use gtk4::prelude::*;
+use gtk4::{
+    Align, Box as GtkBox, Button, DropDown, Label, Orientation, SpinButton, Switch, Window,
+};
+use gtk4_layer_shell::LayerShell;
+use kibo_core::config::{
+    FONT_SIZE_MAX, FONT_SIZE_MIN, LONG_PRESS_DELAY_MAX_MS, LONG_PRESS_DELAY_MIN_MS, OPACITY_MIN,
+};
+use kibo_platform::inject::BackendKind;
+
+use crate::app::{KeyboardApp, escape, x11_position};
+use crate::{rows, ui, x11};
+
+/// Apply the visual part of the keyboard config (theme, font size, opacity).
+pub(crate) fn apply_visual(st: &KeyboardApp) {
+    st.style_provider
+        .load_from_string(&ui::dynamic_css(&st.config.keyboard));
+    st.window
+        .set_opacity(f64::from(st.config.keyboard.opacity) / 100.0);
+}
+
+enum SettingValue {
+    Margin(i32),
+    Flag(bool),
+    Text(String),
+    Number(u32),
+    LongPressEnabled(bool),
+    LongPressDelay(u32),
+}
+
+fn parse_bool(value: &str) -> Option<bool> {
+    match value {
+        "on" | "true" | "1" | "yes" => Some(true),
+        "off" | "false" | "0" | "no" => Some(false),
+        _ => None,
+    }
+}
+
+fn parse_i32(value: &str) -> Option<i32> {
+    value.parse::<i32>().ok()
+}
+
+fn parse_u32(value: &str, min: u32, max: u32) -> Option<u32> {
+    value
+        .parse::<u32>()
+        .ok()
+        .filter(|v| (min..=max).contains(v))
+}
+
+fn parse_u8(value: &str, min: u8, max: u8) -> Option<u8> {
+    value.parse::<u8>().ok().filter(|v| (min..=max).contains(v))
+}
+
+fn fail(state: &Rc<RefCell<KeyboardApp>>, key: &str, message: &str) {
+    let mut st = state.borrow_mut();
+    st.set_status(message);
+    st.emit(&format!(
+        "KIBO settings error key=\"{}\" error=\"{}\"",
+        escape(key),
+        escape(message)
+    ));
+}
+
+/// Apply one setting by name and value, save it and update the live window.
+///
+/// This is the single path used by the settings window controls and by the
+/// `--test-io` `set <key> <value>` command.
+pub(crate) fn apply_setting(state: &Rc<RefCell<KeyboardApp>>, key: &str, value: &str) {
+    let parsed: Result<SettingValue, &'static str> = match key {
+        "side_margin" => parse_i32(value)
+            .filter(|v| *v >= 0)
+            .map(SettingValue::Margin)
+            .ok_or("invalid side_margin"),
+        "bottom_margin" => parse_i32(value)
+            .filter(|v| *v >= 0)
+            .map(SettingValue::Margin)
+            .ok_or("invalid bottom_margin"),
+        "always_on_top" => parse_bool(value)
+            .map(SettingValue::Flag)
+            .ok_or("invalid always_on_top"),
+        "number_row" => parse_bool(value)
+            .map(SettingValue::Flag)
+            .ok_or("invalid number_row"),
+        "suggestions" => parse_bool(value)
+            .map(SettingValue::Flag)
+            .ok_or("invalid suggestions"),
+        "theme" => match value {
+            "dark" | "light" => Ok(SettingValue::Text(value.to_string())),
+            _ => Err("invalid theme"),
+        },
+        "font_size" => parse_u32(value, FONT_SIZE_MIN, FONT_SIZE_MAX)
+            .map(SettingValue::Number)
+            .ok_or("invalid font_size"),
+        "opacity" => parse_u8(value, OPACITY_MIN, 100)
+            .map(|v| SettingValue::Number(u32::from(v)))
+            .ok_or("invalid opacity"),
+        "long_press" => parse_bool(value)
+            .map(SettingValue::LongPressEnabled)
+            .ok_or("invalid long_press"),
+        "long_press_delay" => parse_u32(value, LONG_PRESS_DELAY_MIN_MS, LONG_PRESS_DELAY_MAX_MS)
+            .map(SettingValue::LongPressDelay)
+            .ok_or("invalid long_press_delay"),
+        _ => Err("unknown setting"),
+    };
+    let parsed = match parsed {
+        Ok(value) => value,
+        Err(message) => {
+            fail(state, key, message);
+            return;
+        }
+    };
+    let saved = {
+        let mut st = state.borrow_mut();
+        let kb = &mut st.config.keyboard;
+        match parsed {
+            SettingValue::Margin(v) if key == "side_margin" => kb.side_margin = v,
+            SettingValue::Margin(v) => kb.bottom_margin = v,
+            SettingValue::Flag(v) if key == "always_on_top" => kb.always_on_top = v,
+            SettingValue::Flag(v) if key == "number_row" => kb.number_row = v,
+            SettingValue::Flag(v) => kb.suggestions = v,
+            SettingValue::Text(v) => kb.theme = v,
+            SettingValue::Number(v) if key == "font_size" => kb.font_size = v,
+            SettingValue::Number(v) => kb.opacity = u8::try_from(v).unwrap_or(100),
+            SettingValue::LongPressEnabled(v) => st.config.long_press.enabled = v,
+            SettingValue::LongPressDelay(v) => st.config.long_press.delay_ms = v,
+        }
+        st.config.save().err().map(|err| format!("{err:#}"))
+    };
+    if let Some(err) = saved {
+        eprintln!("kibo: cannot save settings: {err}");
+        let mut st = state.borrow_mut();
+        let message = format!("{}: {err}", st.strings.settings_save_failed);
+        st.set_status(&message);
+        st.emit(&format!(
+            "KIBO settings save_failed error=\"{}\"",
+            escape(&err)
+        ));
+    }
+    {
+        let mut st = state.borrow_mut();
+        apply_visual(&st);
+        let backend = st.backend;
+        let margins = (
+            st.config.keyboard.side_margin,
+            st.config.keyboard.bottom_margin,
+        );
+        if backend == BackendKind::WaylandVkbd {
+            st.window
+                .set_margin(gtk4_layer_shell::Edge::Left, margins.0);
+            st.window
+                .set_margin(gtk4_layer_shell::Edge::Bottom, margins.1);
+            st.wayland_side = margins.0;
+            st.wayland_bottom = margins.1;
+        }
+        if backend == BackendKind::X11Xtest
+            && let Some(xid) = st.xid
+            && matches!(key, "always_on_top" | "bottom_margin")
+        {
+            let after = st.config.keyboard.always_on_top;
+            if let Err(err) = x11::apply_x11_hints(xid, after, false) {
+                eprintln!("kibo: X11 hints update failed: {err:#}");
+            }
+            if key == "bottom_margin" && st.x11_placed {
+                let (_, y) = x11_position(st.window.width(), st.window.height(), margins.1);
+                let (x, _) = st.x11_pos;
+                if let Err(err) = x11::place_x11(xid, x, y) {
+                    eprintln!("kibo: X11 move failed: {err:#}");
+                } else {
+                    st.x11_pos = (x, y);
+                }
+            }
+        }
+        st.emit(&format!(
+            "KIBO settings changed key=\"{}\" value=\"{}\"",
+            escape(key),
+            escape(value)
+        ));
+    }
+    if matches!(
+        key,
+        "number_row" | "suggestions" | "long_press" | "long_press_delay"
+    ) {
+        rows::rebuild_rows(state);
+    }
+}
+
+/// Save a long-press alternate edit (or reset one key / all keys when
+/// `values` is `None`). Applies at once to the live key rows.
+pub(crate) fn apply_alternates(state: &Rc<RefCell<KeyboardApp>>, key: &str, values: Option<&str>) {
+    let key = key.trim();
+    if values.is_some() && key.is_empty() {
+        let mut st = state.borrow_mut();
+        let message = st.strings.alternates_bad_key.to_string();
+        st.set_status(&message);
+        st.emit("KIBO alternates error=\"empty key\"");
+        return;
+    }
+    let saved = {
+        let mut st = state.borrow_mut();
+        let custom = &mut st.config.keyboard.alternates;
+        if let Some(text) = values {
+            let list: Vec<String> = text.split_whitespace().map(str::to_string).collect();
+            match kibo_core::alternates::set_list(custom, key, &list) {
+                Ok(_) => {}
+                Err(message) => {
+                    st.emit(&format!("KIBO alternates error=\"{}\"", escape(&message)));
+                    st.set_status(&message);
+                    return;
+                }
+            }
+        } else if key.is_empty() {
+            kibo_core::alternates::reset(custom, None);
+        } else {
+            kibo_core::alternates::reset(custom, Some(key));
+        }
+        st.config.save().err().map(|err| format!("{err:#}"))
+    };
+    if let Some(err) = saved {
+        eprintln!("kibo: cannot save alternates: {err}");
+        let mut st = state.borrow_mut();
+        let message = format!("{}: {err}", st.strings.settings_save_failed);
+        st.set_status(&message);
+        return;
+    }
+    {
+        let st = state.borrow();
+        let values = values.unwrap_or("default");
+        st.emit(&format!(
+            "KIBO alternates changed key=\"{}\" values=\"{}\"",
+            escape(key),
+            escape(values)
+        ));
+    }
+    rows::rebuild_rows(state);
+}
+
+fn add_row(grid: &gtk::Grid, row: i32, title: &str, control: &impl IsA<gtk::Widget>) {
+    let label = Label::new(Some(title));
+    label.set_halign(Align::Start);
+    label.set_hexpand(true);
+    grid.attach(&label, 0, row, 1, 1);
+    grid.attach(control, 1, row, 1, 1);
+}
+
+fn add_switch_row(
+    grid: &gtk::Grid,
+    row: i32,
+    state: &Rc<RefCell<KeyboardApp>>,
+    title: &str,
+    key: &'static str,
+    active: bool,
+) {
+    let switch = Switch::new();
+    switch.set_active(active);
+    switch.set_halign(Align::End);
+    let st = Rc::clone(state);
+    switch.connect_state_set(move |_, value| {
+        apply_setting(&st, key, if value { "on" } else { "off" });
+        Propagation::Proceed
+    });
+    add_row(grid, row, title, &switch);
+}
+
+fn add_spin_row(
+    grid: &gtk::Grid,
+    row: i32,
+    state: &Rc<RefCell<KeyboardApp>>,
+    key: &'static str,
+    min: f64,
+    max: f64,
+    value: f64,
+) {
+    let spin = SpinButton::with_range(min, max, 1.0);
+    spin.set_value(value);
+    spin.set_numeric(true);
+    spin.set_halign(Align::End);
+    let st = Rc::clone(state);
+    spin.connect_value_changed(move |spin| {
+        let text = format!("{}", spin.value_as_int());
+        apply_setting(&st, key, &text);
+    });
+    let strings = state.borrow().strings;
+    let title = match key {
+        "side_margin" => strings.settings_side_margin,
+        "bottom_margin" => strings.settings_bottom_margin,
+        "font_size" => strings.settings_font_size,
+        "opacity" => strings.settings_opacity,
+        _ => strings.settings_long_press_delay,
+    };
+    add_row(grid, row, title, &spin);
+}
+
+/// Open the settings window, or present it when it already exists.
+pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
+    if let Some(window) = state.borrow().settings_window.clone() {
+        window.present();
+        state.borrow().emit("KIBO settings open");
+        return;
+    }
+    let (strings, config) = {
+        let st = state.borrow();
+        (st.strings, st.config.clone())
+    };
+    let window = Window::builder()
+        .title(strings.settings_title)
+        .resizable(false)
+        .default_width(380)
+        .build();
+    window.set_can_focus(true);
+    let root = GtkBox::new(Orientation::Vertical, 12);
+    root.set_margin_top(16);
+    root.set_margin_bottom(16);
+    root.set_margin_start(16);
+    root.set_margin_end(16);
+    let heading = Label::new(Some(strings.settings_title));
+    heading.add_css_class("kibo-title");
+    heading.set_halign(Align::Start);
+    root.append(&heading);
+
+    let grid = gtk::Grid::new();
+    grid.set_row_spacing(10);
+    grid.set_column_spacing(16);
+    let mut row = 0;
+
+    add_spin_row(
+        &grid,
+        row,
+        state,
+        "side_margin",
+        0.0,
+        2000.0,
+        f64::from(config.keyboard.side_margin),
+    );
+    row += 1;
+    add_spin_row(
+        &grid,
+        row,
+        state,
+        "bottom_margin",
+        0.0,
+        2000.0,
+        f64::from(config.keyboard.bottom_margin),
+    );
+    row += 1;
+    add_switch_row(
+        &grid,
+        row,
+        state,
+        strings.settings_always_on_top,
+        "always_on_top",
+        config.keyboard.always_on_top,
+    );
+    row += 1;
+    add_switch_row(
+        &grid,
+        row,
+        state,
+        strings.settings_number_row,
+        "number_row",
+        config.keyboard.number_row,
+    );
+    row += 1;
+    add_switch_row(
+        &grid,
+        row,
+        state,
+        strings.settings_suggestions,
+        "suggestions",
+        config.keyboard.suggestions,
+    );
+    row += 1;
+
+    let theme_box =
+        DropDown::from_strings(&[strings.settings_theme_dark, strings.settings_theme_light]);
+    theme_box.set_selected(u32::from(config.keyboard.theme == "light"));
+    theme_box.set_halign(Align::End);
+    {
+        let st = Rc::clone(state);
+        theme_box.connect_selected_notify(move |combo| {
+            let theme = if combo.selected() == 1 {
+                "light"
+            } else {
+                "dark"
+            };
+            apply_setting(&st, "theme", theme);
+        });
+    }
+    add_row(&grid, row, strings.settings_theme, &theme_box);
+    row += 1;
+    add_spin_row(
+        &grid,
+        row,
+        state,
+        "font_size",
+        f64::from(FONT_SIZE_MIN),
+        f64::from(FONT_SIZE_MAX),
+        f64::from(config.keyboard.font_size),
+    );
+    row += 1;
+    add_spin_row(
+        &grid,
+        row,
+        state,
+        "opacity",
+        f64::from(OPACITY_MIN),
+        100.0,
+        f64::from(config.keyboard.opacity),
+    );
+    row += 1;
+    add_switch_row(
+        &grid,
+        row,
+        state,
+        strings.settings_long_press,
+        "long_press",
+        config.long_press.enabled,
+    );
+    row += 1;
+    add_spin_row(
+        &grid,
+        row,
+        state,
+        "long_press_delay",
+        f64::from(LONG_PRESS_DELAY_MIN_MS),
+        f64::from(LONG_PRESS_DELAY_MAX_MS),
+        f64::from(config.long_press.delay_ms),
+    );
+    root.append(&grid);
+
+    // Long-press alternate editor: key label + space-separated symbols.
+    let alt_heading = Label::new(Some(strings.settings_alternates));
+    alt_heading.set_halign(Align::Start);
+    root.append(&alt_heading);
+    let alt_box = GtkBox::new(Orientation::Horizontal, 6);
+    let alt_key = gtk::Entry::new();
+    alt_key.set_placeholder_text(Some(strings.alternates_key));
+    alt_key.set_width_chars(3);
+    alt_key.set_max_width_chars(4);
+    let alt_values = gtk::Entry::new();
+    alt_values.set_placeholder_text(Some(strings.alternates_values));
+    alt_values.set_hexpand(true);
+    let alt_apply = Button::with_label(strings.alternates_apply);
+    let alt_reset = Button::with_label(strings.alternates_reset);
+    alt_box.append(&alt_key);
+    alt_box.append(&alt_values);
+    alt_box.append(&alt_apply);
+    alt_box.append(&alt_reset);
+    root.append(&alt_box);
+    {
+        let st = Rc::clone(state);
+        let key_entry = alt_key.clone();
+        let value_entry = alt_values.clone();
+        alt_apply.connect_clicked(move |_| {
+            let key = key_entry.text().to_string();
+            let values = value_entry.text().to_string();
+            apply_alternates(&st, &key, Some(&values));
+        });
+    }
+    {
+        let st = Rc::clone(state);
+        let key_entry = alt_key.clone();
+        alt_reset.connect_clicked(move |_| {
+            let key = key_entry.text().to_string();
+            apply_alternates(&st, &key, None);
+        });
+    }
+
+    let close = Button::with_label(strings.settings_close);
+    close.set_halign(Align::End);
+    {
+        let st = Rc::clone(state);
+        close.connect_clicked(move |_| close_settings(&st));
+    }
+    root.append(&close);
+    window.set_child(Some(&root));
+    {
+        let st = Rc::clone(state);
+        window.connect_close_request(move |win| {
+            win.set_visible(false);
+            st.borrow().emit("KIBO settings closed");
+            glib::Propagation::Stop
+        });
+    }
+    state.borrow_mut().settings_window = Some(window.clone());
+    window.present();
+    state.borrow().emit("KIBO settings open");
+}
+
+fn close_settings(state: &Rc<RefCell<KeyboardApp>>) {
+    if let Some(window) = state.borrow().settings_window.clone() {
+        window.set_visible(false);
+        state.borrow().emit("KIBO settings closed");
+    }
+}
+
+/// Hide the settings window when it exists (Ctrl+W / test command).
+pub(crate) fn close(state: &Rc<RefCell<KeyboardApp>>) {
+    close_settings(state);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn setting_values_are_validated() {
+        assert_eq!(parse_bool("on"), Some(true));
+        assert_eq!(parse_bool("off"), Some(false));
+        assert_eq!(parse_bool("maybe"), None);
+        assert_eq!(parse_u32("400", 150, 1500), Some(400));
+        assert_eq!(parse_u32("149", 150, 1500), None);
+        assert_eq!(parse_u8("100", OPACITY_MIN, 100), Some(100));
+        assert_eq!(parse_u8("10", OPACITY_MIN, 100), None);
+        assert_eq!(parse_i32("24"), Some(24));
+        assert_eq!(parse_i32("-1").filter(|v| *v >= 0), None);
+    }
+}

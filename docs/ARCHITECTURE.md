@@ -131,6 +131,13 @@ The personal dictionary is stored separately at `$XDG_DATA_HOME/kibo/dictionary.
 - `scripts/install.sh` installs the binary into `$PREFIX/bin` and the desktop entry and icon into `$PREFIX/share` (default `$PREFIX=$HOME/.local`).
 - The release tarball includes the binary, `README.md`, `CHANGELOG.md`, `LICENSE`, and the same `share/applications` and `share/icons/hicolor/scalable/apps` files.
 
+## Settings, modifiers and edit panel (completion plan Phases 1–3)
+
+- `settings.rs` builds the separate focusable settings window from `Config`; every control validates its value, applies it at once and saves through the same atomic save path as the CLI (`kibo settings`, `kibo settings --close`, `kibo set <key> <value>`).
+- `kibo-app` holds modifier state (`ctrl`/`alt`/`super` one-shot or locked, Shift latch and Caps Lock) in one place; `shift_active()` drives key labels, and hide/close/layout change call `clear_modifiers()`. Chords go through `Injector::tap_chord`: on Wayland `vkbd::tap_chord` uploads the `us` keymap, sends `zwp_virtual_keyboard_v1.modifiers(mask, 0, 0, 0)` around the key, then clears it; on X11 `xtest::tap_chord` holds the modifier key codes around the key.
+- Long-press alternates (`kibo-core::alternates`, `rows.rs`) use a Capture-phase `GestureClick` plus a GLib timeout; the bubble is built inside the keyboard window so focus never leaves the app. Repeat uses the same press/release gesture for space, Backspace, Delete and arrows.
+- `edit.rs` implements the `Page::Edit` keys; it queues the same `InjectAction` chords as the rest of the app. Paste reads the raw clipboard text kept in memory, converts forbidden digits, places the converted text on the clipboard (`wl-copy`/`xclip`), queues `Ctrl+V`, and restores the original text after 900 ms. The status line has a fixed 18 px single-line height so status messages do not change window geometry.
+
 ## Test architecture
 
 - `kibo --test-io` prints key geometry blocks (`KIBO keys_begin`, `KIBO key_geom`, `KIBO button name=... x= y= w= h=`, `KIBO keys_end`) and reads commands from stdin. Log lines such as `KIBO ready`, `KIBO page`, `KIBO key control=...`, `KIBO suggest accept ...` and translation events let the end-to-end suites assert behaviour precisely.

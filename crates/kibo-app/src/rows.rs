@@ -1,27 +1,68 @@
 //! Dynamic key rows, key-click handling and test geometry reports.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gtk4 as gtk;
 use gtk4::Button;
 use gtk4::glib::{self, ControlFlow};
 use gtk4::prelude::*;
 use kibo_core::keys::display_label;
-use kibo_platform::inject::{ControlKey, InjectAction, InjectDone};
+use kibo_platform::inject::{ControlKey, InjectAction, InjectDone, Modifier};
 
 use crate::app::{KeyKind, KeyWidget, KeyboardApp, Page, codepoints, escape};
 
+/// Hold time before a held key starts repeating (space, Backspace, Delete,
+/// arrows only; alternates use the configured long-press delay instead).
+const REPEAT_DELAY_MS: u64 = 450;
+/// Interval between repeated key taps.
+const REPEAT_INTERVAL_MS: u64 = 70;
+
+fn is_repeatable(kind: &KeyKind) -> bool {
+    matches!(kind, KeyKind::Text(text) if text == " ")
+        || matches!(
+            kind,
+            KeyKind::Control(
+                ControlKey::Backspace
+                    | ControlKey::Delete
+                    | ControlKey::Left
+                    | ControlKey::Right
+                    | ControlKey::Up
+                    | ControlKey::Down
+            )
+        )
+}
+
 /// Create the key buttons for the current layout, replacing the old rows.
 pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
-    let (rows_box, specs, shift_latched) = {
+    let (rows_box, specs, shift_active, alternates, long_press, delay_ms) = {
         let st = state.borrow();
-        (st.rows_box.clone(), st.key_specs(), st.shift_latched)
+        (
+            st.rows_box.clone(),
+            st.key_specs(),
+            st.shift_active(),
+            crate::specs::alternate_map(&st),
+            st.config.long_press.enabled,
+            st.config.long_press.delay_ms,
+        )
     };
     while let Some(child) = rows_box.first_child() {
         rows_box.remove(&child);
     }
+    let modifier_states: [u8; 4] = {
+        let st = state.borrow();
+        [
+            st.modifier_state(Modifier::Ctrl),
+            st.modifier_state(Modifier::Alt),
+            st.modifier_state(Modifier::Shift),
+            st.modifier_state(Modifier::Super),
+        ]
+    };
+    let (edit_select, edit_terminal) = {
+        let st = state.borrow();
+        (st.edit_select_mode, st.edit_terminal_mode)
+    };
 
     let mut widgets = Vec::new();
     for (row_index, row) in specs.into_iter().enumerate() {
@@ -34,10 +75,24 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
             button.add_css_class("kibo-key");
             match &spec.kind {
                 KeyKind::Shift => {
-                    if shift_latched {
+                    if shift_active {
                         button.add_css_class("kibo-key-active");
                     }
                     button.set_size_request(52, 44);
+                }
+                KeyKind::Modifier(modifier) => {
+                    let state_code = match modifier {
+                        Modifier::Ctrl => modifier_states[0],
+                        Modifier::Alt => modifier_states[1],
+                        Modifier::Super => modifier_states[3],
+                        Modifier::Shift => modifier_states[2],
+                    };
+                    if state_code == 1 {
+                        button.add_css_class("kibo-mod-active");
+                    } else if state_code == 2 {
+                        button.add_css_class("kibo-key-active");
+                    }
+                    button.set_size_request(58, 44);
                 }
                 KeyKind::Control(ControlKey::Backspace) | KeyKind::Control(ControlKey::Delete) => {
                     button.set_size_request(56, 44)
@@ -46,20 +101,76 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                     ControlKey::Home | ControlKey::End | ControlKey::PageUp | ControlKey::PageDown,
                 ) => button.set_size_request(62, 44),
                 KeyKind::Control(ControlKey::Enter) => button.set_size_request(64, 44),
+                KeyKind::Control(
+                    ControlKey::F1
+                    | ControlKey::F2
+                    | ControlKey::F3
+                    | ControlKey::F4
+                    | ControlKey::F5
+                    | ControlKey::F6
+                    | ControlKey::F7
+                    | ControlKey::F8
+                    | ControlKey::F9
+                    | ControlKey::F10
+                    | ControlKey::F11
+                    | ControlKey::F12,
+                ) => button.set_size_request(62, 44),
+                KeyKind::EditSelect | KeyKind::EditTerminal | KeyKind::EditPaste => {
+                    let active = (matches!(spec.kind, KeyKind::EditSelect) && edit_select)
+                        || (matches!(spec.kind, KeyKind::EditTerminal) && edit_terminal);
+                    if active {
+                        button.add_css_class("kibo-chip-active");
+                    }
+                    button.set_size_request(64, 44);
+                }
+                KeyKind::Chord { .. } => button.set_size_request(58, 44),
                 KeyKind::Control(_) | KeyKind::Language(_) | KeyKind::LanguageAuto => {
                     button.set_size_request(52, 44)
                 }
                 KeyKind::Text(text) if text == " " => button.set_size_request(200, 44),
                 KeyKind::Text(_) => {}
             }
-            let click_state = Rc::clone(state);
-            let kind = spec.kind.clone();
-            button.connect_clicked(move |_| on_key_clicked(&click_state, &kind));
-            row_box.append(&button);
+            let alternates_for_key: Vec<String> = if long_press {
+                alternates.get(&spec.label).cloned().unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            if !alternates_for_key.is_empty() {
+                attach_alternates(
+                    &button,
+                    state,
+                    &spec.kind,
+                    &spec.label,
+                    &alternates_for_key,
+                    delay_ms,
+                );
+            } else if is_repeatable(&spec.kind) {
+                attach_repeat(&button, state, &spec.kind);
+            } else {
+                let click_state = Rc::clone(state);
+                let kind = spec.kind.clone();
+                button.connect_clicked(move |_| on_key_clicked(&click_state, &kind));
+            }
+            // Small corner hint marks the first alternate.
+            let hint = alternates_for_key.first().cloned();
+            if let Some(hint_text) = &hint {
+                let overlay = gtk::Overlay::new();
+                overlay.set_child(Some(&button));
+                let label = gtk::Label::new(Some(hint_text));
+                label.add_css_class("kibo-alt-hint");
+                label.set_halign(gtk::Align::End);
+                label.set_valign(gtk::Align::Start);
+                label.set_can_target(false);
+                overlay.add_overlay(&label);
+                row_box.append(&overlay);
+            } else {
+                row_box.append(&button);
+            }
             widgets.push(KeyWidget {
                 row: row_index,
                 col: col_index,
                 label: spec.label.clone(),
+                hint,
                 button,
             });
         }
@@ -83,6 +194,8 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
             (&st.mode_button, st.page == Page::Symbols),
             (&st.emoji_button, st.page == Page::Emoji),
             (&st.clip_button, st.page == Page::Clipboard),
+            (&st.fn_button, st.page == Page::Function),
+            (&st.edit_button, st.page == Page::Edit),
         ] {
             if active {
                 button.add_css_class("kibo-chip-active");
@@ -104,6 +217,180 @@ pub(crate) fn request_rebuild(state: &Rc<RefCell<KeyboardApp>>) {
     glib::idle_add_local_once(move || rebuild_rows(&st));
 }
 
+/// Hold a key with alternates: after the configured delay show the bubble and
+/// treat the release as "choose an alternate", not as a normal key press. A
+/// short click still sends the base key. Never takes focus.
+fn attach_alternates(
+    button: &Button,
+    state: &Rc<RefCell<KeyboardApp>>,
+    kind: &KeyKind,
+    label: &str,
+    options: &[String],
+    delay_ms: u32,
+) {
+    let press = gtk::GestureClick::new();
+    press.set_button(1);
+    // Capture phase so the button's own click gesture cannot swallow the
+    // press/release pair; the key action is sent from `released` instead.
+    press.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let fired = Rc::new(Cell::new(false));
+    let pending: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
+    {
+        let fired = Rc::clone(&fired);
+        let pending = Rc::clone(&pending);
+        let st = Rc::clone(state);
+        let label = label.to_string();
+        let options = options.to_vec();
+        let delay = Duration::from_millis(u64::from(delay_ms));
+        press.connect_pressed(move |_, _, _, _| {
+            fired.set(false);
+            if let Some(id) = pending.borrow_mut().take() {
+                id.remove();
+            }
+            let st = Rc::clone(&st);
+            let label = label.clone();
+            let options = options.clone();
+            let fired_later = Rc::clone(&fired);
+            let pending_later = Rc::clone(&pending);
+            let timeout = glib::timeout_add_local_once(delay, move || {
+                *pending_later.borrow_mut() = None;
+                fired_later.set(true);
+                show_bubble(&st, &label, &options);
+            });
+            *pending.borrow_mut() = Some(timeout);
+        });
+    }
+    {
+        let fired = Rc::clone(&fired);
+        let pending = Rc::clone(&pending);
+        let st = Rc::clone(state);
+        let kind = kind.clone();
+        press.connect_released(move |_, _, _, _| {
+            if let Some(id) = pending.borrow_mut().take() {
+                id.remove();
+            }
+            if !fired.replace(false) {
+                on_key_clicked(&st, &kind);
+            }
+        });
+    }
+    button.add_controller(press);
+}
+
+/// Repeat a held key (space, Backspace, Delete and the arrows only). A short
+/// click sends one key on release; holding repeats until release.
+fn attach_repeat(button: &Button, state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
+    let press = gtk::GestureClick::new();
+    press.set_button(1);
+    press.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let held = Rc::new(Cell::new(false));
+    let repeated = Rc::new(Cell::new(false));
+    let source: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
+    {
+        let held = Rc::clone(&held);
+        let repeated = Rc::clone(&repeated);
+        let source = Rc::clone(&source);
+        let st = Rc::clone(state);
+        let kind = kind.clone();
+        press.connect_pressed(move |_, _, _, _| {
+            held.set(true);
+            repeated.set(false);
+            let held = Rc::clone(&held);
+            let repeated = Rc::clone(&repeated);
+            let st = Rc::clone(&st);
+            let kind = kind.clone();
+            let mut next = Instant::now() + Duration::from_millis(REPEAT_DELAY_MS);
+            let id = glib::timeout_add_local(Duration::from_millis(30), move || {
+                if !held.get() {
+                    return ControlFlow::Break;
+                }
+                if Instant::now() >= next {
+                    repeated.set(true);
+                    on_key_clicked(&st, &kind);
+                    next = Instant::now() + Duration::from_millis(REPEAT_INTERVAL_MS);
+                }
+                ControlFlow::Continue
+            });
+            *source.borrow_mut() = Some(id);
+        });
+    }
+    {
+        let held = Rc::clone(&held);
+        let repeated = Rc::clone(&repeated);
+        let source = Rc::clone(&source);
+        let st = Rc::clone(state);
+        let kind = kind.clone();
+        press.connect_released(move |_, _, _, _| {
+            held.set(false);
+            if let Some(id) = source.borrow_mut().take() {
+                id.remove();
+            }
+            if !repeated.replace(false) {
+                on_key_clicked(&st, &kind);
+            }
+        });
+    }
+    button.add_controller(press);
+}
+
+/// Show the alternate-symbol bubble inside the keyboard window.
+pub(crate) fn show_bubble(state: &Rc<RefCell<KeyboardApp>>, label: &str, options: &[String]) {
+    let bubble = state.borrow().bubble_box.clone();
+    while let Some(child) = bubble.first_child() {
+        bubble.remove(&child);
+    }
+    let mut buttons = Vec::new();
+    for option in options {
+        let button = Button::with_label(&display_label(option));
+        button.set_focus_on_click(false);
+        button.set_can_focus(false);
+        button.add_css_class("kibo-key");
+        button.add_css_class("kibo-alt");
+        let option = option.clone();
+        let st = Rc::clone(state);
+        button.connect_clicked(move |_| {
+            hide_bubble(&st);
+            press_text(&st, &option);
+        });
+        bubble.append(&button);
+        buttons.push(button);
+    }
+    bubble.set_visible(true);
+    {
+        let mut st = state.borrow_mut();
+        st.bubble_visible = true;
+        st.bubble_key = label.to_string();
+        st.bubble_options = options.to_vec();
+        st.bubble_buttons = buttons;
+        st.emit(&format!(
+            "KIBO bubble key=\"{}\" options=\"{}\"",
+            escape(label),
+            escape(&options.join("|"))
+        ));
+    }
+    schedule_geometry(state);
+}
+
+/// Hide the alternate-symbol bubble and forget its options.
+pub(crate) fn hide_bubble(state: &Rc<RefCell<KeyboardApp>>) {
+    let bubble = {
+        let mut st = state.borrow_mut();
+        if !st.bubble_visible && st.bubble_buttons.is_empty() {
+            return;
+        }
+        st.bubble_visible = false;
+        st.bubble_key.clear();
+        st.bubble_options.clear();
+        st.bubble_buttons.clear();
+        st.bubble_box.clone()
+    };
+    while let Some(child) = bubble.first_child() {
+        bubble.remove(&child);
+    }
+    bubble.set_visible(false);
+    schedule_geometry(state);
+}
+
 /// What to log and update when one queued injection finishes (in order).
 pub(crate) enum InjectionTag {
     Key {
@@ -111,6 +398,10 @@ pub(crate) enum InjectionTag {
         text: String,
     },
     Control(ControlKey),
+    Chord {
+        mods: String,
+        key: ControlKey,
+    },
     Suggestion {
         completed: String,
         chars: usize,
@@ -201,6 +492,28 @@ fn finish_injection(st: &mut KeyboardApp, tag: InjectionTag, result: Result<(), 
                 }
             }
         },
+        InjectionTag::Chord { mods, key } => match result {
+            Ok(()) => st.emit(&format!(
+                "KIBO key chord mods={mods} key={} injected=true",
+                key.name()
+            )),
+            Err(err) => {
+                st.emit(&format!(
+                    "KIBO key chord mods={mods} key={} injected=false error=\"{}\"",
+                    key.name(),
+                    escape(&err)
+                ));
+                if !is_cancel(&err) {
+                    let msg = format!(
+                        "{} ({} + {}): {err}",
+                        st.strings.injection_failed,
+                        mods,
+                        key.name()
+                    );
+                    st.set_status(&msg);
+                }
+            }
+        },
         InjectionTag::Suggestion { completed, chars } => match result {
             Ok(()) => st.emit(&format!(
                 "KIBO suggest accept word=\"{}\" chars={chars} inserted=true",
@@ -253,49 +566,182 @@ pub(crate) fn clean_key_text(raw: &str) -> String {
     kibo_core::digits::latin_digits(raw)
 }
 
+pub(crate) fn mods_string(mods: &[Modifier]) -> String {
+    mods.iter().map(|m| m.name()).collect::<Vec<_>>().join("+")
+}
+
+/// Type text through the normal path (tracker, suggestions, shift and
+/// one-shot modifier reset, queued injection).
+fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
+    // Fixed digits rule (ADR-0015): keys never type Arabic digits.
+    let text = clean_key_text(raw);
+    let had_latched = {
+        let mut st = state.borrow_mut();
+        let label = display_label(&text);
+        st.tracker.on_text(&text);
+        crate::assist::refresh(&mut st);
+        let had_latched = st.shift_latched;
+        st.clear_oneshot_modifiers();
+        queue_injection(
+            &mut st,
+            InjectionTag::Key {
+                label,
+                text: text.clone(),
+            },
+            InjectAction::TypeText(text.clone()),
+        );
+        had_latched
+    };
+    if had_latched {
+        request_rebuild(state);
+    }
+}
+
+fn toggle_modifier(state: &Rc<RefCell<KeyboardApp>>, modifier: Modifier) {
+    let code = {
+        let mut st = state.borrow_mut();
+        let Some(slot) = KeyboardApp::mod_slot(modifier) else {
+            return;
+        };
+        if st.mod_locked[slot] {
+            st.mod_locked[slot] = false;
+            st.mod_once[slot] = false;
+            0
+        } else if st.mod_once[slot] {
+            st.mod_once[slot] = false;
+            st.mod_locked[slot] = true;
+            2
+        } else {
+            st.mod_once[slot] = true;
+            1
+        }
+    };
+    let name = match code {
+        1 => "once",
+        2 => "locked",
+        _ => "off",
+    };
+    state.borrow().emit(&format!(
+        "KIBO key modifier name={} state={name}",
+        modifier.name()
+    ));
+    request_rebuild(state);
+}
+
+fn toggle_shift(state: &Rc<RefCell<KeyboardApp>>) {
+    let (latched, locked) = {
+        let mut st = state.borrow_mut();
+        if st.shift_locked {
+            st.shift_locked = false;
+            st.shift_latched = false;
+            (false, false)
+        } else if st.shift_latched {
+            st.shift_latched = false;
+            st.shift_locked = true;
+            (false, true)
+        } else {
+            st.shift_latched = true;
+            st.shift_locked = false;
+            (true, false)
+        }
+    };
+    let st = state.borrow();
+    st.emit(&format!(
+        "KIBO key shift latched={}",
+        if latched { 1 } else { 0 }
+    ));
+    if locked {
+        st.emit("KIBO key shift locked=1");
+    } else if !latched {
+        st.emit("KIBO key shift locked=0");
+    }
+    drop(st);
+    request_rebuild(state);
+}
+
 fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
     // Shift belongs to the key rows even while the translation panel is open,
     // so shifted characters (uppercase, Arabic hamza forms) work in the panel.
     if matches!(kind, KeyKind::Shift) {
-        let latched = {
-            let mut st = state.borrow_mut();
-            st.shift_latched = !st.shift_latched;
-            st.shift_latched
-        };
-        println!("KIBO key shift latched={}", if latched { 1 } else { 0 });
-        request_rebuild(state);
+        hide_bubble(state);
+        toggle_shift(state);
+        return;
+    }
+    if let KeyKind::Modifier(modifier) = kind {
+        hide_bubble(state);
+        toggle_modifier(state, *modifier);
         return;
     }
     if crate::translator::handle_key(state, kind) {
         return;
     }
+    hide_bubble(state);
     match kind {
-        KeyKind::Shift => {}
-        KeyKind::Text(raw) => {
-            // Fixed digits rule (ADR-0015): keys never type Arabic digits.
-            let text = clean_key_text(raw);
-            let was_shift = {
+        KeyKind::Shift | KeyKind::Modifier(_) => {}
+        KeyKind::Chord { mods, key } => {
+            let mods = mods.clone();
+            let key = *key;
+            let had_latched = {
                 let mut st = state.borrow_mut();
-                let label = display_label(&text);
-                st.tracker.on_text(&text);
+                let had_latched = st.shift_latched;
+                st.clear_oneshot_modifiers();
+                st.tracker.on_break();
                 crate::assist::refresh(&mut st);
-                let was_shift = st.shift_latched;
-                if was_shift {
-                    st.shift_latched = false;
-                }
                 queue_injection(
                     &mut st,
-                    InjectionTag::Key {
-                        label,
-                        text: text.clone(),
+                    InjectionTag::Chord {
+                        mods: mods_string(&mods),
+                        key,
                     },
-                    InjectAction::TypeText(text.clone()),
+                    InjectAction::TapChord {
+                        mods: mods.clone(),
+                        key,
+                    },
                 );
-                was_shift
+                had_latched
             };
-            if was_shift {
+            if had_latched {
                 request_rebuild(state);
             }
+        }
+        KeyKind::EditSelect => crate::edit::toggle_select(state),
+        KeyKind::EditTerminal => crate::edit::toggle_terminal(state),
+        KeyKind::EditPaste => crate::edit::paste(state),
+        KeyKind::Text(raw) => {
+            // With Ctrl, Alt or Super held, a letter key becomes a chord
+            // (Ctrl+C, Ctrl+V, Ctrl+A, Ctrl+X, Ctrl+Y, Ctrl+Z).
+            let active = state.borrow().active_modifiers();
+            let has_command_mod = active.iter().any(|m| !matches!(m, Modifier::Shift));
+            let text = clean_key_text(raw);
+            if has_command_mod && text.chars().count() == 1 {
+                let ch = text.chars().next().unwrap_or(' ').to_ascii_lowercase();
+                if let Some(key) = ControlKey::letter(ch) {
+                    let had_latched = {
+                        let mut st = state.borrow_mut();
+                        let had_latched = st.shift_latched;
+                        st.clear_oneshot_modifiers();
+                        st.tracker.on_break();
+                        crate::assist::refresh(&mut st);
+                        queue_injection(
+                            &mut st,
+                            InjectionTag::Chord {
+                                mods: mods_string(&active),
+                                key,
+                            },
+                            InjectAction::TapChord {
+                                mods: active.clone(),
+                                key,
+                            },
+                        );
+                        had_latched
+                    };
+                    if had_latched {
+                        request_rebuild(state);
+                    }
+                    return;
+                }
+            }
+            press_text(state, &text);
         }
         KeyKind::Language(code) => {
             if state.borrow().language_pick_source {
@@ -307,17 +753,41 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
         KeyKind::LanguageAuto => crate::translator::set_source_auto(state),
         KeyKind::Control(key) => {
             let key = *key;
-            let mut st = state.borrow_mut();
-            match key {
-                ControlKey::Backspace => st.tracker.on_backspace(),
-                _ => st.tracker.on_break(),
+            let (mods, had_latched) = {
+                let mut st = state.borrow_mut();
+                match key {
+                    ControlKey::Backspace => st.tracker.on_backspace(),
+                    _ => st.tracker.on_break(),
+                }
+                crate::assist::refresh(&mut st);
+                let mods = st.active_modifiers();
+                let had_latched = st.shift_latched;
+                if mods.is_empty() {
+                    queue_injection(
+                        &mut st,
+                        InjectionTag::Control(key),
+                        InjectAction::TapControl(key),
+                    );
+                } else {
+                    st.clear_oneshot_modifiers();
+                    queue_injection(
+                        &mut st,
+                        InjectionTag::Chord {
+                            mods: mods_string(&mods),
+                            key,
+                        },
+                        InjectAction::TapChord {
+                            mods: mods.clone(),
+                            key,
+                        },
+                    );
+                }
+                (mods, had_latched)
+            };
+            let _ = mods;
+            if had_latched {
+                request_rebuild(state);
             }
-            crate::assist::refresh(&mut st);
-            queue_injection(
-                &mut st,
-                InjectionTag::Control(key),
-                InjectAction::TapControl(key),
-            );
         }
     }
 }
@@ -392,17 +862,26 @@ fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32, previous: Optio
         "KIBO keys_begin layout={} layout_name=\"{}\" shift={} size={}x{}",
         st.layout.id().name,
         escape(&st.layout_name),
-        if st.shift_latched { 1 } else { 0 },
+        if st.shift_active() { 1 } else { 0 },
         window.width(),
         window.height()
     ));
     lines.push(format!("KIBO page name={}", st.page.name()));
+    lines.push(format!(
+        "KIBO edit mode select={} terminal={}",
+        if st.edit_select_mode { 1 } else { 0 },
+        if st.edit_terminal_mode { 1 } else { 0 }
+    ));
     for key in &st.key_widgets {
         if let Some(bounds) = key.button.compute_bounds(window) {
             let x = bounds.x() + bounds.width() / 2.0;
             let y = bounds.y() + bounds.height() / 2.0;
+            let hint = match &key.hint {
+                Some(hint) => format!(" hint=\"{}\"", escape(hint)),
+                None => String::new(),
+            };
             lines.push(format!(
-                "KIBO key_geom row={} col={} label=\"{}\" x={:.0} y={:.0}",
+                "KIBO key_geom row={} col={} label=\"{}\" x={:.0} y={:.0}{hint}",
                 key.row,
                 key.col,
                 escape(&key.label),
@@ -416,9 +895,23 @@ fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32, previous: Optio
         ("mode", &st.mode_button),
         ("emoji", &st.emoji_button),
         ("clip", &st.clip_button),
+        ("fn", &st.fn_button),
+        ("edit", &st.edit_button),
         ("tr", &st.translate_button),
+        ("settings", &st.settings_button),
         ("lang", &st.lang_button),
     ];
+    if st.bubble_visible {
+        for (index, button) in st.bubble_buttons.iter().enumerate() {
+            if let Some(bounds) = button.compute_bounds(window) {
+                extra.push(format!(
+                    "KIBO button name=alt{index} x={:.0} y={:.0}",
+                    bounds.x() + bounds.width() / 2.0,
+                    bounds.y() + bounds.height() / 2.0
+                ));
+            }
+        }
+    }
     if st.translator_open {
         buttons.push(("tr_target", &st.translate_target));
         buttons.push(("tr_source", &st.translate_source));

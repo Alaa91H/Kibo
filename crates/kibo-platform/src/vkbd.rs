@@ -166,6 +166,36 @@ impl Vkbd {
         self.tap_evdev(evdev, delay)
     }
 
+    /// Hold modifiers around one key tap (Ctrl+C, Shift+Left, ...) using the
+    /// compiled `us` layout keymap.
+    pub fn tap_chord(&mut self, mods: &[crate::inject::Modifier], evdev: u16) -> Result<()> {
+        if evdev == 0 || evdev > EVDEV_MAX_KEYCODE {
+            bail!("evdev key code {evdev} is outside the supported range");
+        }
+        let keymap = layout_keymap_text("us", "")?;
+        self.set_keymap(&keymap)?;
+        let delay = Duration::from_millis(8);
+        // Clients learn the modifier state from wl_keyboard.modifiers, which
+        // the compositor only sends after a `modifiers` request (pressing a
+        // modifier key event alone does not reach clients as a modifier).
+        let mask = mods
+            .iter()
+            .fold(0u32, |acc, modifier| acc | modifier.xkb_mask());
+        self.keyboard.modifiers(mask, 0, 0, 0);
+        self.conn.flush().context("flush chord modifiers press")?;
+        sleep(delay);
+        let press = self.tick();
+        self.keyboard.key(press, u32::from(evdev), 1);
+        let release = self.tick();
+        self.keyboard.key(release, u32::from(evdev), 0);
+        self.conn.flush().context("flush chord key")?;
+        sleep(delay);
+        self.keyboard.modifiers(0, 0, 0, 0);
+        self.conn.flush().context("flush chord modifiers release")?;
+        sleep(delay);
+        Ok(())
+    }
+
     /// Inject arbitrary text through a temporary keymap generated for its code
     /// points. `cancelled` is checked before every character; when it returns
     /// true the call fails with `cancelled`.

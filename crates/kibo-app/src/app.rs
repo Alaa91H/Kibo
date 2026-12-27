@@ -14,7 +14,7 @@ use kibo_core::config::Config;
 use kibo_core::layout::{KeyboardLayout, LayoutId};
 use kibo_core::suggest::WordTracker;
 use kibo_platform::clipboard::{self, ClipboardBackend, ClipboardEvent};
-use kibo_platform::inject::{BackendKind, ControlKey, InjectDone, InjectHandle};
+use kibo_platform::inject::{BackendKind, ControlKey, InjectDone, InjectHandle, Modifier};
 use kibo_platform::input_source::InputSource;
 use kibo_platform::probe::Capabilities;
 use kibo_platform::tray::{TrayCommand, spawn as spawn_tray};
@@ -30,7 +30,17 @@ use crate::{assist, rows, ui, window, x11};
 pub enum KeyKind {
     Text(String),
     Shift,
+    Modifier(Modifier),
     Control(ControlKey),
+    /// A direct chord from the text-editing panel (for example Ctrl+A, or
+    /// Shift+Left while selection mode is active).
+    Chord {
+        mods: Vec<Modifier>,
+        key: ControlKey,
+    },
+    EditSelect,
+    EditPaste,
+    EditTerminal,
     Language(&'static str),
     LanguageAuto,
 }
@@ -46,6 +56,7 @@ pub struct KeyWidget {
     pub row: usize,
     pub col: usize,
     pub label: String,
+    pub hint: Option<String>,
     pub button: Button,
 }
 
@@ -55,7 +66,11 @@ pub struct KeyboardApp {
     pub mode_button: Button,
     pub emoji_button: Button,
     pub clip_button: Button,
+    pub fn_button: Button,
+    pub edit_button: Button,
     pub translate_button: Button,
+    pub bubble_box: gtk::Box,
+    pub bubble_buttons: Vec<Button>,
     pub translate_box: gtk::Box,
     pub translate_target: Button,
     pub translate_source: Button,
@@ -65,9 +80,12 @@ pub struct KeyboardApp {
     pub translate_close: Button,
     pub suggest_buttons: [Button; 3],
     pub lang_button: Button,
+    pub settings_button: Button,
     pub hide_button: Button,
     pub status_label: Label,
     pub grip: gtk::Box,
+    pub settings_window: Option<gtk::Window>,
+    pub style_provider: gtk::CssProvider,
     pub key_widgets: Vec<KeyWidget>,
     pub backend: BackendKind,
     pub config: Config,
@@ -76,6 +94,17 @@ pub struct KeyboardApp {
     pub layout_name: String,
     pub page: Page,
     pub shift_latched: bool,
+    pub shift_locked: bool,
+    /// Text-editing panel: arrows select text; copy and paste use Ctrl+Shift.
+    pub edit_select_mode: bool,
+    pub edit_terminal_mode: bool,
+    /// One-shot state for Ctrl, Alt and Super (index 0, 1, 2).
+    pub mod_once: [bool; 3],
+    /// Locked state for Ctrl, Alt and Super (double press).
+    pub mod_locked: [bool; 3],
+    pub bubble_visible: bool,
+    pub bubble_key: String,
+    pub bubble_options: Vec<String>,
     pub injector: InjectHandle,
     pub injection_rx: Receiver<InjectDone>,
     pub injection_seq: u64,
@@ -90,6 +119,9 @@ pub struct KeyboardApp {
     pub wayland_bottom: i32,
     pub tray_active: bool,
     pub clipboard_items: Vec<String>,
+    /// Raw text of the newest clipboard item before digit conversion (kept in
+    /// memory only, for the paste conversion and clipboard restore).
+    pub clipboard_raw: Option<String>,
     pub clipboard_status: Option<String>,
     pub clipboard_rx: Receiver<ClipboardEvent>,
     pub translator_open: bool,
@@ -239,7 +271,11 @@ impl KeyboardApp {
             mode_button: shell.mode_button,
             emoji_button: shell.emoji_button,
             clip_button: shell.clip_button,
+            fn_button: shell.fn_button,
+            edit_button: shell.edit_button,
             translate_button: shell.translate_button,
+            bubble_box: shell.bubble_box,
+            bubble_buttons: Vec::new(),
             translate_box: shell.translate_box,
             translate_target: shell.translate_target,
             translate_source: shell.translate_source,
@@ -249,9 +285,12 @@ impl KeyboardApp {
             translate_close: shell.translate_close,
             suggest_buttons: shell.suggest_buttons,
             lang_button: shell.lang_button,
+            settings_button: shell.settings_button,
             hide_button: shell.hide_button,
             status_label: shell.status_label,
             grip: shell.grip,
+            settings_window: None,
+            style_provider: shell.style_provider,
             key_widgets: Vec::new(),
             backend: kind,
             config,
@@ -260,6 +299,14 @@ impl KeyboardApp {
             layout_name,
             page: Page::Letters,
             shift_latched: false,
+            shift_locked: false,
+            edit_select_mode: false,
+            edit_terminal_mode: false,
+            mod_once: [false; 3],
+            mod_locked: [false; 3],
+            bubble_visible: false,
+            bubble_key: String::new(),
+            bubble_options: Vec::new(),
             injector,
             injection_rx,
             injection_seq: 0,
@@ -274,6 +321,7 @@ impl KeyboardApp {
             wayland_bottom: margins.1,
             tray_active,
             clipboard_items: Vec::new(),
+            clipboard_raw: None,
             clipboard_status: None,
             clipboard_rx,
             translator_open: false,
@@ -295,6 +343,13 @@ impl KeyboardApp {
                 .borrow()
                 .hide_button
                 .connect_clicked(move |_| window::hide_window(&st));
+        }
+        {
+            let st = Rc::clone(&state);
+            state
+                .borrow()
+                .settings_button
+                .connect_clicked(move |_| crate::settings::open(&st));
         }
         {
             let st = Rc::clone(&state);
@@ -351,9 +406,36 @@ impl KeyboardApp {
                 }
             });
         }
+        {
+            let st = Rc::clone(&state);
+            state.borrow().fn_button.connect_clicked(move |_| {
+                let target = if st.borrow().page == Page::Function {
+                    Page::Letters
+                } else {
+                    Page::Function
+                };
+                if st.borrow_mut().set_page(target) {
+                    rows::rebuild_rows(&st);
+                }
+            });
+        }
+        {
+            let st = Rc::clone(&state);
+            state.borrow().edit_button.connect_clicked(move |_| {
+                let target = if st.borrow().page == Page::Edit {
+                    Page::Letters
+                } else {
+                    Page::Edit
+                };
+                if st.borrow_mut().set_page(target) {
+                    rows::rebuild_rows(&st);
+                }
+            });
+        }
         translator::wire(&state);
         assist::wire(&state);
         window::attach_drag(&state);
+        crate::settings::apply_visual(&state.borrow());
 
         if kind == BackendKind::X11Xtest {
             let st_realize = Rc::clone(&state);
@@ -424,12 +506,82 @@ impl KeyboardApp {
 
     pub fn set_status(&mut self, text: &str) {
         self.status_label.set_label(text);
-        self.status_label.set_visible(!text.is_empty());
+        self.status_label.set_visible(true);
     }
 
     /// Stop the action being typed and drop queued actions (hide and quit).
     pub fn cancel_injection(&mut self) {
         self.injector.cancel();
+    }
+
+    /// True when the Shift level is active (one-shot or Caps Lock).
+    pub fn shift_active(&self) -> bool {
+        self.shift_latched || self.shift_locked
+    }
+
+    pub(crate) fn mod_slot(modifier: Modifier) -> Option<usize> {
+        match modifier {
+            Modifier::Ctrl => Some(0),
+            Modifier::Alt => Some(1),
+            Modifier::Super => Some(2),
+            Modifier::Shift => None,
+        }
+    }
+
+    /// 0 = off, 1 = one-shot, 2 = locked.
+    pub fn modifier_state(&self, modifier: Modifier) -> u8 {
+        match Self::mod_slot(modifier) {
+            Some(slot) => {
+                if self.mod_locked[slot] {
+                    2
+                } else if self.mod_once[slot] {
+                    1
+                } else {
+                    0
+                }
+            }
+            None => {
+                if self.shift_locked {
+                    2
+                } else if self.shift_latched {
+                    1
+                } else {
+                    0
+                }
+            }
+        }
+    }
+
+    /// Active modifiers in chord order (Ctrl, Alt, Shift, Super).
+    pub fn active_modifiers(&self) -> Vec<Modifier> {
+        let mut mods = Vec::new();
+        if self.modifier_state(Modifier::Ctrl) > 0 {
+            mods.push(Modifier::Ctrl);
+        }
+        if self.modifier_state(Modifier::Alt) > 0 {
+            mods.push(Modifier::Alt);
+        }
+        if self.shift_active() {
+            mods.push(Modifier::Shift);
+        }
+        if self.modifier_state(Modifier::Super) > 0 {
+            mods.push(Modifier::Super);
+        }
+        mods
+    }
+
+    /// Clear the one-shot modifiers after a key or chord was used.
+    pub fn clear_oneshot_modifiers(&mut self) {
+        self.shift_latched = false;
+        self.mod_once = [false; 3];
+    }
+
+    /// Clear every modifier (hide, close and page changes must not leave one stuck).
+    pub fn clear_modifiers(&mut self) {
+        self.shift_latched = false;
+        self.shift_locked = false;
+        self.mod_once = [false; 3];
+        self.mod_locked = [false; 3];
     }
 
     pub(crate) fn emit(&self, line: &str) {
@@ -452,8 +604,17 @@ impl KeyboardApp {
         if page != Page::Letters {
             self.shift_latched = false;
         }
+        self.mod_once = [false; 3];
+        self.bubble_visible = false;
+        self.bubble_key.clear();
+        self.bubble_options.clear();
+        self.bubble_box.set_visible(false);
         if page != Page::Languages {
             self.language_pick_source = false;
+        }
+        if page != Page::Edit {
+            self.edit_select_mode = false;
+            self.edit_terminal_mode = false;
         }
         let msg = match page {
             Page::Clipboard => {

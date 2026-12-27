@@ -42,6 +42,66 @@ pub enum ControlKey {
     End,
     PageUp,
     PageDown,
+    Escape,
+    F1,
+    F2,
+    F3,
+    F4,
+    F5,
+    F6,
+    F7,
+    F8,
+    F9,
+    F10,
+    F11,
+    F12,
+    KeyA,
+    KeyC,
+    KeyV,
+    KeyX,
+    KeyY,
+    KeyZ,
+}
+
+/// Modifier keys held around another key (chords and shortcuts).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Modifier {
+    Ctrl,
+    Alt,
+    Shift,
+    Super,
+}
+
+impl Modifier {
+    /// Linux evdev key code (LeftCtrl 29, LeftAlt 56, LeftShift 42, LeftMeta 125).
+    pub fn evdev(self) -> u16 {
+        match self {
+            Modifier::Ctrl => 29,
+            Modifier::Alt => 56,
+            Modifier::Shift => 42,
+            Modifier::Super => 125,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Modifier::Ctrl => "ctrl",
+            Modifier::Alt => "alt",
+            Modifier::Shift => "shift",
+            Modifier::Super => "super",
+        }
+    }
+
+    /// XKB effective modifier mask for the standard `us` keymap
+    /// (Shift 1, Control 4, Mod1/Alt 8, Mod4/Super 64).
+    pub fn xkb_mask(self) -> u32 {
+        match self {
+            Modifier::Shift => 1,
+            Modifier::Ctrl => 4,
+            Modifier::Alt => 8,
+            Modifier::Super => 64,
+        }
+    }
 }
 
 impl ControlKey {
@@ -62,6 +122,25 @@ impl ControlKey {
             ControlKey::Down => 108,
             ControlKey::PageDown => 109,
             ControlKey::Delete => 111,
+            ControlKey::Escape => 1,
+            ControlKey::F1 => 59,
+            ControlKey::F2 => 60,
+            ControlKey::F3 => 61,
+            ControlKey::F4 => 62,
+            ControlKey::F5 => 63,
+            ControlKey::F6 => 64,
+            ControlKey::F7 => 65,
+            ControlKey::F8 => 66,
+            ControlKey::F9 => 67,
+            ControlKey::F10 => 68,
+            ControlKey::F11 => 87,
+            ControlKey::F12 => 88,
+            ControlKey::KeyA => 30,
+            ControlKey::KeyC => 46,
+            ControlKey::KeyV => 47,
+            ControlKey::KeyX => 45,
+            ControlKey::KeyY => 21,
+            ControlKey::KeyZ => 44,
         }
     }
 
@@ -80,6 +159,38 @@ impl ControlKey {
             ControlKey::End => "end",
             ControlKey::PageUp => "pageup",
             ControlKey::PageDown => "pagedown",
+            ControlKey::Escape => "escape",
+            ControlKey::F1 => "f1",
+            ControlKey::F2 => "f2",
+            ControlKey::F3 => "f3",
+            ControlKey::F4 => "f4",
+            ControlKey::F5 => "f5",
+            ControlKey::F6 => "f6",
+            ControlKey::F7 => "f7",
+            ControlKey::F8 => "f8",
+            ControlKey::F9 => "f9",
+            ControlKey::F10 => "f10",
+            ControlKey::F11 => "f11",
+            ControlKey::F12 => "f12",
+            ControlKey::KeyA => "a",
+            ControlKey::KeyC => "c",
+            ControlKey::KeyV => "v",
+            ControlKey::KeyX => "x",
+            ControlKey::KeyY => "y",
+            ControlKey::KeyZ => "z",
+        }
+    }
+
+    /// Letter key for a single lowercase ASCII letter, when a chord can use it.
+    pub fn letter(ch: char) -> Option<ControlKey> {
+        match ch {
+            'a' => Some(ControlKey::KeyA),
+            'c' => Some(ControlKey::KeyC),
+            'v' => Some(ControlKey::KeyV),
+            'x' => Some(ControlKey::KeyX),
+            'y' => Some(ControlKey::KeyY),
+            'z' => Some(ControlKey::KeyZ),
+            _ => None,
         }
     }
 }
@@ -112,11 +223,20 @@ impl Injector {
     }
 
     /// Send a control key (Backspace, Tab, Enter, Delete, arrows, Home, End,
-    /// PageUp, PageDown) to the focused application.
+    /// PageUp, PageDown, Escape, F1–F12, or a chord letter) to the focused
+    /// application.
     pub fn tap_control(&mut self, key: ControlKey) -> Result<()> {
         match &mut self.inner {
             Inner::Wayland(vkbd) => vkbd.tap_layout_key(key.evdev(), Duration::from_millis(8)),
             Inner::X11(xtest) => xtest.tap_evdev(key.evdev(), Duration::from_millis(8)),
+        }
+    }
+
+    /// Hold the given modifiers around one key tap (Ctrl+C, Shift+Left, ...).
+    pub fn tap_chord(&mut self, mods: &[Modifier], key: ControlKey) -> Result<()> {
+        match &mut self.inner {
+            Inner::Wayland(vkbd) => vkbd.tap_chord(mods, key.evdev()),
+            Inner::X11(xtest) => xtest.tap_chord(mods, key.evdev()),
         }
     }
 
@@ -152,6 +272,11 @@ pub enum InjectAction {
     /// Replace the last `backspaces` characters with `text` (used when a
     /// suggestion differs from the typed prefix in Arabic hamza forms).
     Replace { backspaces: usize, text: String },
+    /// Hold modifiers around one key tap.
+    TapChord {
+        mods: Vec<Modifier>,
+        key: ControlKey,
+    },
 }
 
 /// Result of one queued injection action, in the same order as queued.
@@ -212,6 +337,7 @@ impl InjectHandle {
                         match action {
                             InjectAction::TypeText(text) => injector.type_block(&text, &cancelled),
                             InjectAction::TapControl(key) => injector.tap_control(key),
+                            InjectAction::TapChord { mods, key } => injector.tap_chord(&mods, key),
                             InjectAction::Replace { backspaces, text } => (|| {
                                 for _ in 0..backspaces {
                                     if cancelled() {
@@ -280,6 +406,29 @@ mod tests {
         assert_eq!(ControlKey::End.evdev(), 107);
         assert_eq!(ControlKey::PageUp.evdev(), 104);
         assert_eq!(ControlKey::PageDown.evdev(), 109);
+    }
+
+    #[test]
+    fn phase2_keys_and_modifiers_have_codes_and_names() {
+        assert_eq!(ControlKey::Escape.evdev(), 1);
+        assert_eq!(ControlKey::F1.evdev(), 59);
+        assert_eq!(ControlKey::F10.evdev(), 68);
+        assert_eq!(ControlKey::F11.evdev(), 87);
+        assert_eq!(ControlKey::F12.evdev(), 88);
+        assert_eq!(ControlKey::KeyC.evdev(), 46);
+        assert_eq!(ControlKey::KeyV.evdev(), 47);
+        assert_eq!(ControlKey::F12.name(), "f12");
+        assert_eq!(Modifier::Shift.xkb_mask(), 1);
+        assert_eq!(Modifier::Ctrl.xkb_mask(), 4);
+        assert_eq!(Modifier::Alt.xkb_mask(), 8);
+        assert_eq!(Modifier::Super.xkb_mask(), 64);
+        assert_eq!(ControlKey::letter('c'), Some(ControlKey::KeyC));
+        assert_eq!(ControlKey::letter('q'), None);
+        assert_eq!(Modifier::Ctrl.evdev(), 29);
+        assert_eq!(Modifier::Alt.evdev(), 56);
+        assert_eq!(Modifier::Shift.evdev(), 42);
+        assert_eq!(Modifier::Super.evdev(), 125);
+        assert_eq!(Modifier::Super.name(), "super");
     }
 
     #[test]

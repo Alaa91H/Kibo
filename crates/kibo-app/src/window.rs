@@ -195,21 +195,34 @@ pub fn show_window(state: &Rc<RefCell<KeyboardApp>>) {
 /// Hide the keyboard window (quit keeps running in the tray). Hiding also
 /// stops the action being typed and drops queued injections.
 pub fn hide_window(state: &Rc<RefCell<KeyboardApp>>) {
-    let mut s = state.borrow_mut();
-    s.injector.cancel();
-    if s.backend == BackendKind::X11Xtest {
-        // Iconify instead of un-mapping through GTK: the window manager maps
-        // the same window again later and the no-focus WM_HINTS written on the
-        // first map stay in place (GTK must not re-map the window).
-        if let Some(xid) = s.xid
-            && let Err(err) = x11::iconify_window(xid)
-        {
-            eprintln!("kibo: X11 hide failed: {err:#}");
+    {
+        let mut s = state.borrow_mut();
+        s.injector.cancel();
+        // No modifier may stay stuck after hide or close (ADR-0017).
+        s.clear_modifiers();
+        s.bubble_visible = false;
+        s.bubble_key.clear();
+        s.bubble_options.clear();
+        s.bubble_buttons.clear();
+        while let Some(child) = s.bubble_box.first_child() {
+            s.bubble_box.remove(&child);
         }
-        s.x11_hidden = true;
-    } else {
-        s.window.set_visible(false);
+        s.bubble_box.set_visible(false);
+        if s.backend == BackendKind::X11Xtest {
+            // Iconify instead of un-mapping through GTK: the window manager maps
+            // the same window again later and the no-focus WM_HINTS written on the
+            // first map stay in place (GTK must not re-map the window).
+            if let Some(xid) = s.xid
+                && let Err(err) = x11::iconify_window(xid)
+            {
+                eprintln!("kibo: X11 hide failed: {err:#}");
+            }
+            s.x11_hidden = true;
+        } else {
+            s.window.set_visible(false);
+        }
     }
+    crate::rows::request_rebuild(state);
 }
 
 /// True when the keyboard window is on screen.
@@ -266,6 +279,8 @@ fn handle_test_command(state: &Rc<RefCell<KeyboardApp>>, app: &Application, line
         }
         "hide" => hide_window(state),
         "show" => show_window(state),
+        "settings" => crate::settings::open(state),
+        "settings close" => crate::settings::close(state),
         "toggle" => {
             if is_shown(state) {
                 hide_window(state);
@@ -273,7 +288,16 @@ fn handle_test_command(state: &Rc<RefCell<KeyboardApp>>, app: &Application, line
                 show_window(state);
             }
         }
-        other => println!("KIBO unknown_command=\"{}\"", escape(other)),
+        other => {
+            if let Some(rest) = other.strip_prefix("set ") {
+                let mut parts = rest.splitn(2, ' ');
+                let key = parts.next().unwrap_or("");
+                let value = parts.next().unwrap_or("");
+                crate::settings::apply_setting(state, key, value);
+            } else {
+                println!("KIBO unknown_command=\"{}\"", escape(other));
+            }
+        }
     }
 }
 

@@ -17,7 +17,10 @@ Last updated: 2026-12-26. Release: **0.2.0** (tag `v0.2.0`).
 | 0.2.0 | Desktop entry, SVG icon, install script, tarball share files | Complete |
 | Post-0.2.0 fixes (unreleased) | Background injection worker, direct X11 layout typing, lenient config, suggestions order with Arabic hamza matching, clipboard password hint, Shift in the translation panel | Complete |
 | Completion plan Phase 0 | Fixed digits rule (Latin digits only), injection cancellation on hide/quit, visible warning for rejected config values | Complete; Sway PASS=162, X11 PASS=116, 105 unit tests |
-| Completion plan Phases 1–9 | Settings window and number row, long-press and modifiers, text-editing panel, persistent clipboard history, Hunspell dictionaries, emoji data and kaomoji, translation extras, packaging and desktops, voice input | Planned; see [ROADMAP.md](ROADMAP.md). Phase 1 waits for approval |
+| Completion plan Phase 1 | Focusable settings window, fixed Latin number row, modifier row, Fn page, `kibo settings`/`kibo set` | Complete (2026-12-27); Sway and X11 PASS |
+| Completion plan Phase 2 | Long-press alternates, extended keys, one-shot/locked modifiers, Caps Lock, key repeat | Complete (2026-12-27); Sway and X11 PASS |
+| Completion plan Phase 3 | Text-editing panel with selection/terminal modes and digit-converting paste | Complete (2026-12-27); Sway and X11 PASS |
+| Completion plan Phases 4–9 | Persistent clipboard history, Hunspell dictionaries, emoji data and kaomoji, translation extras, packaging and desktops, voice input | Planned; see [ROADMAP.md](ROADMAP.md) |
 | M3c–M3d | Autocorrect, grammar/spell checking, profanity filter | Planned (Phase 5) |
 | Voice | Voice input | Planned (Phase 9) |
 
@@ -27,9 +30,9 @@ All results are from WSL2 Ubuntu 24.04 on a Windows host (Sway 1.9 headless, wlr
 
 | Suite | Command | Result | Evidence |
 |---|---|---|---|
-| Formatting, Clippy, unit tests, debug build | `scripts/check-product.sh` | Pass; 105 unit tests (kibo-core 56, kibo-platform 37, kibo-app 12) | `target/test-logs/` after a local run; CI log on GitHub |
-| Sway end-to-end | `scripts/test-m1-sway.sh` | PASS=162 FAIL=0, including Wayland cancellation of a 5000-character translation result with `kibo hide` (recorded run: field settled at 26 chars, start 14) | `target/test-logs/sway/m1-sway.log` |
-| X11 end-to-end | `scripts/test-m1-x11.sh` | PASS=116 FAIL=0, no process aborts; 300-character Arabic entry typed in about 0.3 s; 5000-character translation result: a page click was answered in 373 ms while the text was still arriving (recorded run), and `kibo hide` cancelled a second 5000-character insertion (field stopped at 4417 of 5001 chars); seeded config with `translation.target=arabic` reported `warnings=1 fields=translation.target` and kept provider settings | `target/test-logs/x11/m1-x11.log` |
+| Formatting, Clippy, unit tests, debug build | `scripts/check-product.sh` | Pass; 116 unit tests (kibo-core 62, kibo-platform 39, kibo-app 15) | `target/test-logs/` after a local run; CI log on GitHub |
+| Sway end-to-end | `scripts/test-m1-sway.sh` | PASS=234 FAIL=0, including Phases 1–3 (settings window and `kibo set`, number row, Fn page, modifiers/Caps Lock, long-press bubble, repeat, edit panel chords, paste with digit conversion and clipboard restore) | `target/test-logs/sway/m1-sway.log` |
+| X11 end-to-end | `scripts/test-m1-x11.sh` | PASS=189 FAIL=0, including Phases 1–3 on X11 and the Phase 0 checks (layout-aware typing, translation panel, 5000-character result with UI response and cancellation, config warning) | `target/test-logs/x11/m1-x11.log` |
 | Translation CLI | `scripts/test-translate.sh` | PASS=28 FAIL=0, against a local mock server | `target/test-logs/translate/translate.log` |
 | Phase 0 spikes | `scripts/check-spikes.sh` | Pass (fmt, Clippy, unit tests for all spike crates) | local run |
 
@@ -46,7 +49,11 @@ Legend: **Verified (simulated)** — tested end to end in WSL2 with a headless c
 | Keyboard | Language button switches system layout (Sway IPC, X11 XKB groups) | Working | Verified (simulated) |
 | Keyboard | Drag handle, hide/show/toggle/quit over D-Bus, position kept | Working | Verified (simulated) |
 | Keyboard | Up, Down, Home, End, PageUp, PageDown keys | Working | Verified (simulated) |
-| Keyboard | Key repeat | Not implemented | — |
+| Keyboard | Key repeat for space, Backspace, Delete and arrows while held | Working | Verified (simulated) |
+| Keyboard | Long-press alternates bubble with hints and editable alternates; digits on the top row when the number row is off | Working | Verified (simulated) |
+| Keyboard | One-shot and locked Ctrl/Alt/Super/Shift, Caps Lock (double Shift), Fn page F1–F12, Esc; chords via Wayland `modifiers` request and X11 XTest | Working | Verified (simulated) |
+| Settings | Focusable settings window (`⚙`, `kibo settings`, `kibo settings --close`), `kibo set <key> <value>`, validated save keeping translation settings | Working | Verified (simulated) |
+| Edit panel | Word jumps, arrows, Home/End, Select/All/Copy/Cut/Paste/Undo/Redo, Backspace/Delete/Up/Down, terminal mode Ctrl+Shift+C/X/V, paste digit conversion with clipboard restore, mode reset on leaving | Working | Verified (simulated) |
 | Window | Wayland layer-shell (`top`, `keyboard_mode=none`), no focus steal | Working | Verified (simulated) |
 | Window | X11 hints (`input=False`, above, utility, no decorations), first-map focus restore | Working | Verified (simulated) |
 | Injection | Wayland `zwp_virtual_keyboard_v1` with persistent connection and text keymap | Working | Verified (simulated) |
@@ -96,7 +103,7 @@ Legend: **Verified (simulated)** — tested end to end in WSL2 with a headless c
 - **Word suggestions**: completions come only from small built-in lists plus the personal dictionary (not Hunspell); tracked word comes from Kibo key presses only, so text pasted or translated ends the word; injection-failure logging path and extending an accepted word have no end-to-end test (the failure path cannot be disabled easily in the harness); hamza replacement is tested for `ان` → `أنا` and `انَ` → `أنا` (fatha erased too), other hamza words follow the same rule.
 - **Injection**: a single background worker handles injections in click order, so clicks made while a long entry is being typed run after it. `hide` and `quit` cancel the running action and queued actions; on X11, key events already delivered to the X server before the cancel are still processed by the application, so a cancelled action can leave a short suffix in the field. X11 direct typing covers characters the active group produces as one Unicode code point (dead keys and ligatures use the remap fallback); Wayland text keys use a fixed key map and remap a spare key code for non-ASCII text.
 - **Personal dictionary**: plain text file (not encrypted), maximum 5000 words, ASCII Latin or Arabic letters only (no digits or punctuation), Latin words stored lowercase, Arabic diacritics and tatweel removed; no in-app editor (CLI only).
-- **Control keys**: key repeat is missing; the control row appears on the letters page only.
+- **Control keys and modifiers**: key repeat applies to space, Backspace, Delete and the arrows only; the control and modifier rows appear on the letters page. Touch long-press, portal/libei, real GNOME/KDE sessions and physical hardware are not verified.
 - **Clipboard**: history is in memory only (lost on exit) until completion-plan Phase 4; text longer than 2000 characters and X11 `INCR` transfers are refused; no direct paste, images or files; only the KDE password-manager hint is honored (other password managers are not detected), and the X11 hint is read from the `TARGETS` reply (700 ms timeout) with the text read if the owner does not answer. Entries are stored with Latin digits.
 - **Window**: X11 depends on window manager support for `WM_HINTS.input` and `_NET_WM_STATE_ABOVE`; the first X11 map takes focus once and Kibo restores the previous window; window height follows rows on Wayland bottom anchoring.
 - **Sway**: in a headless session without a physical keyboard, layout switching after the first text injection is not possible; the X11 suite covers layout switching after typing.

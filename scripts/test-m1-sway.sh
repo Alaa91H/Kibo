@@ -58,6 +58,7 @@ cleanup() {
   [ -n "$FIELD_PID" ] && kill "$FIELD_PID" 2>/dev/null
   [ -n "$SWAY_PID" ] && kill "$SWAY_PID" 2>/dev/null
   sleep 0.2
+  [ -n "${ROOT:-}" ] && [ -f "$RT/kibo.log" ] && cp "$RT/kibo.log" "$ROOT/target/test-logs/sway/kibo-last.log" 2>/dev/null
   rm -rf "$RT"
 }
 trap cleanup EXIT
@@ -183,6 +184,16 @@ wait_log() { # pattern [tries] -> 0 when the log contains a matching line
   done
   return 1
 }
+count_log() { grep -c "$1" "$RT/kibo.log" 2>/dev/null || true; }
+wait_count() { # pattern before -> 0 when the matching line count grows
+  local pat=$1 before=${2:-0} cur
+  for _ in $(seq 1 80); do
+    cur=$(grep -c "$pat" "$RT/kibo.log" 2>/dev/null || true)
+    [ "${cur:-0}" -gt "$before" ] && return 0
+    sleep 0.1
+  done
+  return 1
+}
 bbox_take() {
   grim "$1" 2>"$RT/grim.err" || grim -o HEADLESS-1 "$1" 2>>"$RT/grim.err"
   python3 "$ROOT/scripts/m1-bbox.py" "$1" 2>/dev/null
@@ -286,12 +297,12 @@ if [ "$M_LAYOUT" = "us" ] && [ "$M_NAME" = "English (US)" ] && [ "$M_SHIFT" = "0
 else
   fail "A initial meta unexpected: $META"
 fi
-K00=$(geom key 0 0); K11=$(geom key 1 1); ROW2_LAST=$(geom key 2 12); R33=$(geom key 3 3)
-echo "us keys: row0col0=$K00 row1col1=$K11 row2col12=$ROW2_LAST row3col3=$R33"
+K00=$(geom key 0 0); K11=$(geom key 1 1); ROW2_LAST=$(geom key 2 12); R33=$(geom key 4 3)
+echo "us keys: row0col0=$K00 row1col1=$K11 row2col12=$ROW2_LAST row4col3=$R33"
 [ "$(echo "$K00" | cut -d'|' -f1)" = "q" ] && pass "A us row0 col0 = q" || fail "A us row0 col0 label: $K00"
 [ "$(echo "$K11" | cut -d'|' -f1)" = "s" ] && pass "A us row1 col1 = s" || fail "A us row1 col1 label: $K11"
 [ "$(echo "$ROW2_LAST" | cut -d'|' -f1)" = "⌫" ] && pass "A home row ends with Backspace (row2 col12)" || fail "A row2 col12 label: $ROW2_LAST"
-[ "$(echo "$R33" | cut -d'|' -f1)" = "⏎" ] && pass "A bottom row ends with Enter (row3 col3)" || fail "A row3 col3 label: $R33"
+[ "$(echo "$R33" | cut -d'|' -f1)" = "⏎" ] && pass "A bottom row ends with Enter (row4 col3)" || fail "A row4 col3 label: $R33"
 
 take_bbox "$RT/shot_initial.png" initial
 if [ "$OX" -lt 0 ]; then fail "A keyboard window not found in screenshot"; exit 1; fi
@@ -333,7 +344,7 @@ EXP=$(python3 -c 'print("sss",end="")')
 if wait_field "$EXP"; then pass "A Backspace removed the last character"; else fail "A after backspace expected \"$EXP\" got \"$(field_get text)\""; fi
 wait_log '^KIBO key control=backspace injected=true' && pass "A Backspace sent as key event (control=backspace)" || fail "A no backspace control log"
 ACT0=$(field_get activations); [ -n "$ACT0" ] || ACT0=0
-click_key 3 3
+click_key 4 3
 ACT_OK=0
 for _ in $(seq 1 40); do
   ACT=$(field_get activations)
@@ -579,9 +590,15 @@ if wait_field "$EXP_SRC"; then pass "A explicit-source result was typed into the
 TXT2=$(field_get text)
 # Choose Auto again so the following swap test sees the same auto source.
 click_button tr_source
-N=$(wait_keys "$N") || fail "A no geometry block after source button (Auto)"
+for _ in $(seq 1 60); do [ "$(geom page 2>/dev/null)" = "languages" ] && break; sleep 0.1; done
+[ "$(geom page)" = "languages" ] || fail "A language page did not open for the Auto pick"
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
+C=$(count_log '^KIBO translate source=auto saved=true')
 click_label "Auto"
-N=$(wait_keys "$N") || fail "A no geometry block after picking Auto source"
+wait_count '^KIBO translate source=auto saved=true' "$C" || fail "A Auto source not logged"
+for _ in $(seq 1 60); do [ "$(geom page 2>/dev/null)" = "letters" ] && break; sleep 0.1; done
+N=$(count_log '^KIBO keys_begin')
+META_P=$(geom meta); P_H=$(echo "$META_P" | cut -d'|' -f5); OX=24; OY=$((720 - 24 - P_H))
 if [ "$(geom page)" = "letters" ] && grep -q '^KIBO translate source=auto saved=true' "$RT/kibo.log"; then pass "A picking Auto restores local source detection (source=auto)"; else fail "A Auto source pick failed: page=$(geom page) log=$(grep '^KIBO translate source' "$RT/kibo.log" | tail -1)"; fi
 if python3 - "$RT/config/kibo/config.json" <<'PY'
 import json,sys
@@ -957,11 +974,318 @@ BIG_ERR=0
 for _ in $(seq 1 60); do grep -q '^KIBO clipboard error=.*too large.*2500' "$RT/kibo.log" && { BIG_ERR=1; break; }; sleep 0.1; done
 [ "$BIG_ERR" = "1" ] && pass "D oversized clipboard text (2500 chars) refused with an honest error (limit 2000)" || fail "D no too-large error: $(grep '^KIBO clipboard' "$RT/kibo.log" | tail -2)"
 
+echo "--- D: completion plan Phase 1: settings window, number row, appearance ---"
+FIELD_TXT_P1=$(field_get text)
+"$KIBO" settings > "$RT/settings.out" 2>&1
+if wait_log '^KIBO settings open'; then pass "D settings opens a separate window"; else fail "D settings window did not open: $(cat "$RT/settings.out")"; fi
+"$KIBO" settings --close > "$RT/settings_close.out" 2>&1
+if wait_log '^KIBO settings closed'; then pass "D settings window closes"; else fail "D settings window did not close"; fi
+swaymsg -q '[title="KiboField"] focus' 2>/dev/null
+sleep 0.3
+"$KIBO" set theme light >/dev/null 2>&1
+"$KIBO" set font_size 22 >/dev/null 2>&1
+"$KIBO" set opacity 80 >/dev/null 2>&1
+"$KIBO" set always_on_top off >/dev/null 2>&1
+"$KIBO" set long_press off >/dev/null 2>&1
+"$KIBO" set long_press_delay 300 >/dev/null 2>&1
+wait_log '^KIBO settings changed key="long_press_delay" value="300"' || fail "D long_press_delay setting not logged"
+if python3 - "$RT/config/kibo/config.json" <<'PY'
+import json,sys
+c=json.load(open(sys.argv[1],encoding="utf-8"))
+kb=c["keyboard"]; lp=c["long_press"]; tr=c["translation"]
+assert kb["theme"]=="light" and kb["font_size"]==22 and kb["opacity"]==80 and kb["always_on_top"] is False, kb
+assert lp["enabled"] is False and lp["delay_ms"]==300, lp
+assert tr["provider"]=="libretranslate" and tr["network_consent"] is True, tr
+PY
+then pass "D appearance and feature settings apply at once and save without losing the translation config"; else fail "D saved config unexpected: $(cat "$RT/config/kibo/config.json")"; fi
+"$KIBO" set font_size 99 >/dev/null 2>&1
+if wait_log '^KIBO settings error key="font_size"'; then pass "D an invalid setting value is rejected with an error"; else fail "D invalid value had no error"; fi
+FS_SAVED=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["keyboard"]["font_size"])' "$RT/config/kibo/config.json")
+[ "$FS_SAVED" = "22" ] && pass "D rejected value leaves the saved setting unchanged (font_size=22)" || fail "D config changed after invalid value: $FS_SAVED"
+"$KIBO" set number_row on >/dev/null 2>&1
+for _ in $(seq 1 60); do [ "$(geom key 0 0 2>/dev/null | cut -d'|' -f1)" = "1" ] && break; sleep 0.1; done
+N=$(count_log '^KIBO keys_begin')
+sync_origin
+ROW0=""
+for C in 0 1 2 3 4 5 6 7 8 9; do ROW0="$ROW0$(geom key 0 "$C" | cut -d'|' -f1)"; done
+[ "$ROW0" = "1234567890" ] && pass "D number row shows 1 2 3 4 5 6 7 8 9 0 in the same order" || fail "D number row labels: $ROW0"
+click_label "7"
+if wait_field "${FIELD_TXT_P1}7"; then pass "D clicking the number row typed 7"; else fail "D number row key failed: got $(field_get text)"; fi
+click_label "⌫"
+if wait_field "$FIELD_TXT_P1"; then pass "D Backspace after the number row key restored the field"; else fail "D field not restored: got $(field_get text)"; fi
+"$KIBO" set number_row off >/dev/null 2>&1
+for _ in $(seq 1 60); do geom find "7" > /dev/null 2>&1 || break; sleep 0.1; done
+N=$(count_log '^KIBO keys_begin')
+sync_origin
+if geom find "7" > /dev/null 2>&1; then fail "D number row still present after disabling"; else pass "D disabling the number row removes the digit keys"; fi
+"$KIBO" set side_margin 30 >/dev/null 2>&1
+"$KIBO" set bottom_margin 40 >/dev/null 2>&1
+wait_log '^KIBO settings changed key="bottom_margin" value="40"' || fail "D bottom margin setting not logged"
+H=$(geom meta | cut -d'|' -f5)
+OX=30; OY=$((720 - 40 - H))
+click_label "q"
+if wait_field "${FIELD_TXT_P1}q"; then pass "D new side and bottom margins moved the window and clicks still land"; else fail "D click after margin change failed: got $(field_get text)"; fi
+click_label "⌫"
+wait_field "$FIELD_TXT_P1" || fail "D field not restored after the margin-change click"
+"$KIBO" set side_margin 24 >/dev/null 2>&1
+"$KIBO" set bottom_margin 24 >/dev/null 2>&1
+"$KIBO" set theme dark >/dev/null 2>&1
+"$KIBO" set font_size 17 >/dev/null 2>&1
+"$KIBO" set opacity 100 >/dev/null 2>&1
+"$KIBO" set always_on_top on >/dev/null 2>&1
+"$KIBO" set long_press on >/dev/null 2>&1
+"$KIBO" set long_press_delay 400 >/dev/null 2>&1
+wait_log '^KIBO settings changed key="long_press_delay" value="400"' || fail "D restoring the settings did not log"
+sync_origin
+
+echo "--- D: completion plan Phase 2: modifiers, Fn keys, long-press bubble, repeat ---"
+TEXT_P2=$(field_get text)
+LEN_P2=$(field_len)
+if grep -q 'KIBO key_geom .*label="q".*hint="1"' "$RT/kibo.log"; then pass "D alternate hint marks the first alternate on q"; else fail "D alternate hint missing on q"; fi
+# Fn page: F1 to F12
+click_button fn
+for _ in $(seq 1 60); do [ "$(geom page 2>/dev/null)" = "function" ] && break; sleep 0.1; done
+N=$(count_log '^KIBO keys_begin')
+sync_origin
+[ "$(geom page)" = "function" ] && pass "D Fn button opens the function page (page=function)" || fail "D Fn page: $(geom page)"
+if geom find "F1" > /dev/null && geom find "F12" > /dev/null; then pass "D function page has F1 to F12"; else fail "D F1/F12 missing on function page"; fi
+C=$(count_log '^KIBO key control=f1 injected=true'); click_label "F1"
+wait_count '^KIBO key control=f1 injected=true' "$C" && pass "D F1 sends a function key event" || fail "D F1 not logged"
+C=$(count_log '^KIBO key control=f12 injected=true'); click_label "F12"
+wait_count '^KIBO key control=f12 injected=true' "$C" && pass "D F12 sends a function key event" || fail "D F12 not logged"
+click_button fn
+for _ in $(seq 1 60); do [ "$(geom page 2>/dev/null)" = "letters" ] && break; sleep 0.1; done
+N=$(count_log '^KIBO keys_begin')
+sync_origin
+[ "$(field_len)" = "$LEN_P2" ] || fail "D function keys changed the field"
+C=$(count_log '^KIBO key control=escape injected=true'); click_label "Esc"
+wait_count '^KIBO key control=escape injected=true' "$C" && pass "D Esc sends the escape key" || fail "D Esc not logged"
+if geom find "Alt" > /dev/null && geom find "Super" > /dev/null && geom find "Ctrl" > /dev/null; then pass "D modifier row has Ctrl, Alt and Super keys"; else fail "D modifier keys missing from the letters page"; fi
+# Ctrl one-shot chord
+C=$(count_log '^KIBO key modifier name=ctrl state=once'); click_label "Ctrl"
+wait_count '^KIBO key modifier name=ctrl state=once' "$C" && pass "D Ctrl latches one-shot" || fail "D Ctrl one-shot not logged"
+C=$(count_log '^KIBO key chord mods=ctrl key=c injected=true'); click_label "c"
+wait_count '^KIBO key chord mods=ctrl key=c injected=true' "$C" && pass "D one-shot Ctrl + c sends a Ctrl+C chord" || fail "D Ctrl+C chord not logged: $(grep '^KIBO key' "$RT/kibo.log" | tail -2)"
+sleep 0.3
+[ "$(field_len)" = "$LEN_P2" ] && pass "D the chord did not type text into the field" || fail "D chord changed field len $(field_len)"
+click_label "c"
+for _ in $(seq 1 40); do [ "$(field_len)" = "$((LEN_P2 + 1))" ] && break; sleep 0.1; done
+[ "$(field_len)" = "$((LEN_P2 + 1))" ] && pass "D the one-shot Ctrl was consumed (next c typed text)" || fail "D next c did not type: len=$(field_len)"
+click_label "⌫"
+for _ in $(seq 1 40); do [ "$(field_len)" = "$LEN_P2" ] && break; sleep 0.1; done
+# Double press locks Ctrl
+C=$(count_log '^KIBO key modifier name=ctrl state=once'); click_label "Ctrl"
+wait_count '^KIBO key modifier name=ctrl state=once' "$C" || fail "D Ctrl press for lock not logged"
+C=$(count_log '^KIBO key modifier name=ctrl state=locked'); click_label "Ctrl"
+wait_count '^KIBO key modifier name=ctrl state=locked' "$C" && pass "D double press locks Ctrl" || fail "D Ctrl lock not logged"
+C=$(count_log '^KIBO key chord mods=ctrl key=c injected=true'); click_label "c"
+wait_count '^KIBO key chord mods=ctrl key=c injected=true' "$C" && pass "D locked Ctrl sends Ctrl+C" || fail "D locked Ctrl chord not logged"
+C=$(count_log '^KIBO key modifier name=ctrl state=off'); click_label "Ctrl"
+wait_count '^KIBO key modifier name=ctrl state=off' "$C" && pass "D a third press turns Ctrl off" || fail "D Ctrl off not logged"
+# Shift + Left chord
+N=$(wait_keys "$N") || fail "D no geometry block after Ctrl off"
+sync_origin
+C=$(count_log '^KIBO key shift latched=1'); click_label "⇧"
+wait_count '^KIBO key shift latched=1' "$C" || fail "D Shift latch not logged"
+C=$(count_log '^KIBO key chord mods=shift key=left injected=true'); click_label "←"
+wait_count '^KIBO key chord mods=shift key=left injected=true' "$C" && pass "D Shift + Left arrow sends a Shift+Left chord" || fail "D Shift+Left not logged"
+N=$(wait_keys "$N") || fail "D no geometry block after Shift+Left chord"
+sync_origin
+# Put the caret at the end again: Shift+Left selected the last character.
+C=$(count_log '^KIBO key control=end injected=true'); click_label "End"
+wait_count '^KIBO key control=end injected=true' "$C" || fail "D End before Caps Lock not logged"
+sleep 0.2
+# Double Shift = Caps Lock
+C=$(count_log '^KIBO key shift latched=1'); click_label "⇧"
+wait_count '^KIBO key shift latched=1' "$C" || fail "D first Shift for Caps Lock not logged"
+C=$(count_log '^KIBO key shift locked=1'); click_label "⇧"
+wait_count '^KIBO key shift locked=1' "$C" && pass "D double Shift locks Caps Lock" || fail "D Caps Lock lock not logged"
+for _ in $(seq 1 60); do [ "$(meta_shift 2>/dev/null)" = "1" ] && geom find "H" > /dev/null 2>&1 && break; sleep 0.1; done
+N=$(count_log '^KIBO keys_begin')
+sync_origin
+[ "$(meta_shift)" = "1" ] && geom find "H" > /dev/null 2>&1 && pass "D Caps Lock keeps the shifted labels (H key shown)" || fail "D Caps Lock meta: $(geom meta)"
+click_label "H"
+for _ in $(seq 1 40); do [ "$(field_len)" = "$((LEN_P2 + 1))" ] && break; sleep 0.1; done
+sleep 0.2
+[ "$(meta_shift)" = "1" ] && [ "$(field_len)" = "$((LEN_P2 + 1))" ] && pass "D Caps Lock stays on and typed uppercase H" || fail "D Caps Lock dropped: $(geom meta) len=$(field_len) active=$(field_get active) cycles=$(field_get focus_cycles) tail=$(field_get text | tail -c 6)"
+C=$(count_log '^KIBO key shift locked=0'); click_label "⇧"
+wait_count '^KIBO key shift locked=0' "$C" && pass "D pressing Shift again clears Caps Lock" || fail "D Caps Lock clear not logged"
+for _ in $(seq 1 60); do [ "$(meta_shift 2>/dev/null)" = "0" ] && break; sleep 0.1; done
+N=$(count_log '^KIBO keys_begin')
+sync_origin
+[ "$(meta_shift)" = "0" ] && pass "D Shift labels return after clearing Caps Lock" || fail "D Shift meta after clear: $(geom meta)"
+click_label "⌫"
+for _ in $(seq 1 40); do [ "$(field_len)" = "$LEN_P2" ] && break; sleep 0.1; done
+# Long-press bubble on '.'
+sync_origin
+DOT=$(geom find ".") || fail "D dot key missing"
+DX=$(echo "$DOT" | cut -d'|' -f3); DY=$(echo "$DOT" | cut -d'|' -f4)
+"$INJECT" pointer-hold --x $((OX + DX)) --y $((OY + DY)) --ms 700 --screen-width 1280 --screen-height 720 >/dev/null 2>>"$RT/click.err" || fail "D pointer-hold failed: $(tail -1 "$RT/click.err")"
+BUB=0
+for _ in $(seq 1 40); do grep -qF 'KIBO bubble key="." options=",|?|!"' "$RT/kibo.log" && { BUB=1; break; }; sleep 0.1; done
+[ "$BUB" = "1" ] && pass "D long-press on '.' opens the alternate bubble (, ? !)" || fail "D no bubble log: $(grep '^KIBO bubble' "$RT/kibo.log" | tail -1)"
+N=$(wait_keys "$N") || fail "D no geometry block after the bubble opened"
+sync_origin
+[ "$(field_len)" = "$LEN_P2" ] && pass "D opening the bubble did not type the base key" || fail "D bubble leaked text: len=$(field_len)"
+click_button alt0
+if wait_field "${TEXT_P2},"; then pass "D choosing the first alternate typed ',' into the field"; else fail "D alternate click failed: got \"$(field_get text)\""; fi
+N=$(wait_keys "$N") || fail "D no geometry block after choosing an alternate"
+sync_origin
+click_label "⌫"
+wait_field "$TEXT_P2" || fail "D field not restored after the alternate"
+# Repeat on held space
+LEN_R=$(field_len)
+SP=$(geom key 4 1) || fail "D space key missing"
+SX=$(echo "$SP" | cut -d'|' -f2); SY=$(echo "$SP" | cut -d'|' -f3)
+"$INJECT" pointer-hold --x $((OX + SX)) --y $((OY + SY)) --ms 950 --screen-width 1280 --screen-height 720 >/dev/null 2>>"$RT/click.err" || fail "D pointer-hold on space failed"
+REP=0
+for _ in $(seq 1 40); do [ "$(field_len)" -ge "$((LEN_R + 2))" ] && { REP=1; break; }; sleep 0.1; done
+[ "$REP" = "1" ] && pass "D holding space repeats (len $(field_len) from $LEN_R)" || fail "D space did not repeat: len=$(field_len) base=$LEN_R"
+for _ in $(seq 1 12); do [ "$(field_len)" -le "$LEN_R" ] && break; click_label "⌫"; sleep 0.08; done
+for _ in $(seq 1 20); do [ "$(field_len)" = "$LEN_R" ] && break; sleep 0.1; done
+[ "$(field_len)" = "$LEN_R" ] || fail "D could not clear repeated spaces: len=$(field_len)"
+# Hide clears modifiers and Caps Lock
+C=$(count_log '^KIBO key modifier name=ctrl state=once'); click_label "Ctrl"
+wait_count '^KIBO key modifier name=ctrl state=once' "$C" || fail "D Ctrl latch before hide not logged"
+C=$(count_log '^KIBO key shift latched=1'); click_label "⇧"
+wait_count '^KIBO key shift latched=1' "$C" || fail "D Shift latch before hide not logged"
+C=$(count_log '^KIBO key shift locked=1'); click_label "⇧"
+wait_count '^KIBO key shift locked=1' "$C" || fail "D Caps Lock before hide not logged"
+"$KIBO" hide > "$RT/hide-p2.out" 2>&1
+sleep 0.4
+"$KIBO" show > "$RT/show-p2.out" 2>&1
+sleep 0.6
+N=$(wait_keys "$N") || fail "D no geometry block after hide/show (Phase 2)"
+sync_origin
+[ "$(meta_shift)" = "0" ] && pass "D hide clears Caps Lock and Shift (meta_shift=0)" || fail "D Caps Lock survived hide: $(geom meta)"
+CH0=$(count_log '^KIBO key chord')
+click_label "c"
+for _ in $(seq 1 40); do [ "$(field_len)" = "$((LEN_R + 1))" ] && break; sleep 0.1; done
+sleep 0.2
+CH1=$(count_log '^KIBO key chord')
+if [ "$(field_len)" = "$((LEN_R + 1))" ] && [ "$CH0" = "$CH1" ]; then pass "D hide clears a latched Ctrl (next c typed text, no chord)"; else fail "D Ctrl survived hide: len=$(field_len) chords $CH0->$CH1"; fi
+click_label "⌫"
+for _ in $(seq 1 40); do [ "$(field_len)" = "$LEN_R" ] && break; sleep 0.1; done
+
+echo "--- D: completion plan Phase 3: text-editing panel ---"
+sync_origin
+LEN_P3=$(field_len)
+click_button edit
+for _ in $(seq 1 60); do [ "$(geom page 2>/dev/null)" = "edit" ] && break; sleep 0.1; done
+N=$(count_log '^KIBO keys_begin')
+sync_origin
+[ "$(geom page)" = "edit" ] && pass "D edit button opens the text-editing panel (page=edit)" || fail "D edit page: $(geom page)"
+MISS=0
+for L in "⇤" "←" "→" "⇥" "Home" "End" "Select" "All" "Copy" "Cut" "Paste" "Undo" "Redo" "⌫" "⌦" "↑" "↓" "Term"; do
+  geom find "$L" > /dev/null 2>&1 || { MISS=$((MISS + 1)); echo "missing edit key: $L"; }
+done
+[ "$MISS" = "0" ] && pass "D edit panel shows arrows, word jumps, select, all, copy, cut, paste, undo, redo, Home/End, Backspace/Delete, up/down and terminal" || fail "D edit panel is missing $MISS keys"
+C=$(count_log '^KIBO key chord mods=ctrl key=a injected=true'); click_label "All"
+wait_count '^KIBO key chord mods=ctrl key=a injected=true' "$C" && pass "D select all sends Ctrl+A" || fail "D Ctrl+A not logged"
+C=$(count_log '^KIBO key chord mods=ctrl key=left injected=true'); click_label "⇤"
+wait_count '^KIBO key chord mods=ctrl key=left injected=true' "$C" && pass "D word-left sends Ctrl+Left" || fail "D Ctrl+Left not logged"
+C=$(count_log '^KIBO key chord mods=ctrl key=right injected=true'); click_label "⇥"
+wait_count '^KIBO key chord mods=ctrl key=right injected=true' "$C" && pass "D word-right sends Ctrl+Right" || fail "D Ctrl+Right not logged"
+C=$(count_log '^KIBO edit select=1'); click_label "Select"
+wait_count '^KIBO edit select=1' "$C" && pass "D Select turns selection mode on" || fail "D select mode on not logged"
+for _ in $(seq 1 60); do [ "$(geom edit 2>/dev/null)" = "1|0" ] && break; sleep 0.1; done
+N=$(count_log '^KIBO keys_begin')
+[ "$(geom edit)" = "1|0" ] || fail "D geometry did not show selection mode: $(geom edit)"
+C=$(count_log '^KIBO key chord mods=shift key=left injected=true'); click_label "←"
+wait_count '^KIBO key chord mods=shift key=left injected=true' "$C" && pass "D selection mode turns Left into Shift+Left" || fail "D Shift+Left in select mode not logged"
+C=$(count_log '^KIBO edit select=0'); click_label "Select"
+wait_count '^KIBO edit select=0' "$C" && pass "D Select again turns selection mode off" || fail "D select mode off not logged"
+for _ in $(seq 1 60); do [ "$(geom edit 2>/dev/null)" = "0|0" ] && break; sleep 0.1; done
+N=$(count_log '^KIBO keys_begin')
+C=$(count_log '^KIBO key control=left injected=true'); click_label "←"
+wait_count '^KIBO key control=left injected=true' "$C" && pass "D plain mode turns Left back into a plain arrow key" || fail "D plain Left not logged"
+C=$(count_log '^KIBO edit terminal=1'); click_label "Term"
+wait_count '^KIBO edit terminal=1' "$C" && pass "D Term turns terminal mode on" || fail "D terminal mode on not logged"
+for _ in $(seq 1 60); do [ "$(geom edit 2>/dev/null)" = "0|1" ] && break; sleep 0.1; done
+N=$(count_log '^KIBO keys_begin')
+C=$(count_log '^KIBO key chord mods=ctrl+shift key=c injected=true'); click_label "Copy"
+wait_count '^KIBO key chord mods=ctrl+shift key=c injected=true' "$C" && pass "D terminal mode Copy sends Ctrl+Shift+C" || fail "D terminal Copy not logged"
+C=$(count_log '^KIBO key chord mods=ctrl+shift key=x injected=true'); click_label "Cut"
+wait_count '^KIBO key chord mods=ctrl+shift key=x injected=true' "$C" && pass "D terminal mode Cut sends Ctrl+Shift+X" || fail "D terminal Cut not logged"
+printf 'Z' | wl-copy 2>>"$RT/wl-copy.err" || fail "D wl-copy Z failed"
+C=$(count_log '^KIBO clipboard text chars=1 '); wait_count '^KIBO clipboard text chars=1 ' "$C" || fail "D clipboard Z not seen by Kibo"
+click_label "End"
+LEN_T=$(field_len)
+C=$(count_log '^KIBO key chord mods=ctrl+shift key=v injected=true'); click_label "Paste"
+wait_count '^KIBO key chord mods=ctrl+shift key=v injected=true' "$C" && pass "D terminal mode Paste sends Ctrl+Shift+V" || fail "D terminal Paste not logged"
+sleep 0.3
+# A plain GTK Entry does not bind Ctrl+Shift+V (terminal emulators do); the chord log is the check.
+[ "$(field_len)" = "$LEN_T" ] && pass "D terminal paste chord sent without typing into a non-terminal field" || fail "D terminal paste changed field: len=$(field_len) base=$LEN_T"
+C=$(count_log '^KIBO edit terminal=0'); click_label "Term"
+wait_count '^KIBO edit terminal=0' "$C" && pass "D Term again turns terminal mode off" || fail "D terminal mode off not logged"
+for _ in $(seq 1 60); do [ "$(geom edit 2>/dev/null)" = "0|0" ] && break; sleep 0.1; done
+N=$(count_log '^KIBO keys_begin')
+LEN_B=$(field_len)
+printf 'x١٢٣' | wl-copy 2>>"$RT/wl-copy.err" || fail "D wl-copy digits failed"
+C=$(count_log '^KIBO clipboard text chars=4 '); wait_count '^KIBO clipboard text chars=4 ' "$C" || fail "D clipboard digits text not seen by Kibo"
+click_label "End"
+C=$(count_log '^KIBO edit paste mods=ctrl digits_converted=1 chars=4'); click_label "Paste"
+wait_count '^KIBO edit paste mods=ctrl digits_converted=1 chars=4' "$C" && pass "D Paste logs digits_converted=1 for clipboard digits" || fail "D digits paste log missing: $(grep '^KIBO edit paste' "$RT/kibo.log" | tail -2)"
+for _ in $(seq 1 50); do [ "$(field_len)" = "$((LEN_B + 4))" ] && break; sleep 0.1; done
+[ "$(field_len)" = "$((LEN_B + 4))" ] && pass "D Paste typed four characters (digits converted before Ctrl+V)" || fail "D digits paste len=$(field_len) base=$LEN_B"
+TXT_NOW=$(field_get text)
+case "$TXT_NOW" in *x123) pass "D pasted text carries Latin digits x123";; *) fail "D pasted text unexpected: $(printf '%s' "$TXT_NOW" | tail -c 12)";; esac
+RESTORED=0
+for _ in $(seq 1 40); do [ "$(wl-paste --no-newline 2>/dev/null)" = "x١٢٣" ] && { RESTORED=1; break; }; sleep 0.1; done
+[ "$RESTORED" = "1" ] && pass "D previous clipboard text was restored after the converted paste" || fail "D clipboard not restored: $(wl-paste --no-newline 2>/dev/null | head -c 30)"
+for _ in $(seq 1 8); do [ "$(field_len)" -le "$LEN_B" ] && break; click_label "⌫"; sleep 0.1; done
+for _ in $(seq 1 30); do [ "$(field_len)" = "$LEN_B" ] && break; sleep 0.1; done
+[ "$(field_len)" = "$LEN_B" ] || fail "D could not clear pasted digits: len=$(field_len)"
+printf 'ok' | wl-copy 2>>"$RT/wl-copy.err" || fail "D wl-copy ok failed"
+C=$(count_log '^KIBO clipboard text chars=2 '); wait_count '^KIBO clipboard text chars=2 ' "$C" || fail "D clipboard ok not seen by Kibo"
+click_label "End"
+C=$(count_log '^KIBO edit paste mods=ctrl digits_converted=0 chars=2'); click_label "Paste"
+wait_count '^KIBO edit paste mods=ctrl digits_converted=0 chars=2' "$C" && pass "D Paste logs digits_converted=0 for clean clipboard text" || fail "D clean paste log missing"
+for _ in $(seq 1 40); do [ "$(field_len)" = "$((LEN_B + 2))" ] && break; sleep 0.1; done
+[ "$(field_len)" = "$((LEN_B + 2))" ] && pass "D plain Paste inserted the clipboard text via Ctrl+V" || fail "D clean paste len=$(field_len) base=$LEN_B"
+for _ in $(seq 1 4); do [ "$(field_len)" -le "$LEN_B" ] && break; click_label "⌫"; sleep 0.1; done
+for _ in $(seq 1 30); do [ "$(field_len)" = "$LEN_B" ] && break; sleep 0.1; done
+[ "$(field_len)" = "$LEN_B" ] && pass "D two edit Backspaces removed the pasted text" || fail "D cleanup backspaces len=$(field_len) base=$LEN_B"
+# One more Backspace at the end of the line must delete the last character.
+C=$(count_log '^KIBO key control=backspace injected=true'); click_label "⌫"
+wait_count '^KIBO key control=backspace injected=true' "$C" && pass "D Backspace sends the Backspace key" || fail "D edit Backspace not logged"
+for _ in $(seq 1 40); do [ "$(field_len)" = "$((LEN_B - 1))" ] && break; sleep 0.1; done
+[ "$(field_len)" = "$((LEN_B - 1))" ] && pass "D edit Backspace removed one character at the end of the line" || fail "D edit Backspace len=$(field_len) base=$((LEN_B - 1))"
+LEN_E=$((LEN_B - 1))
+C=$(count_log '^KIBO key control=end injected=true'); click_label "End"
+wait_count '^KIBO key control=end injected=true' "$C" && pass "D End sends the End key" || fail "D End not logged"
+sleep 0.2
+C=$(count_log '^KIBO key control=delete injected=true'); click_label "⌦"
+wait_count '^KIBO key control=delete injected=true' "$C" && pass "D Delete sends the Delete key" || fail "D Delete not logged"
+sleep 0.3
+[ "$(field_len)" = "$LEN_E" ] && pass "D Delete at the end of the line removed nothing" || fail "D Delete changed field: len=$(field_len)"
+C=$(count_log '^KIBO key control=home injected=true'); click_label "Home"
+wait_count '^KIBO key control=home injected=true' "$C" && pass "D Home sends the Home key" || fail "D Home not logged"
+C=$(count_log '^KIBO key control=up injected=true'); click_label "↑"
+wait_count '^KIBO key control=up injected=true' "$C" && pass "D Up sends the Up arrow" || fail "D Up not logged"
+C=$(count_log '^KIBO key control=down injected=true'); click_label "↓"
+wait_count '^KIBO key control=down injected=true' "$C" && pass "D Down sends the Down arrow" || fail "D Down not logged"
+C=$(count_log '^KIBO key chord mods=ctrl key=c injected=true'); click_label "Copy"
+wait_count '^KIBO key chord mods=ctrl key=c injected=true' "$C" && pass "D Copy sends Ctrl+C" || fail "D Copy not logged"
+C=$(count_log '^KIBO key chord mods=ctrl key=x injected=true'); click_label "Cut"
+wait_count '^KIBO key chord mods=ctrl key=x injected=true' "$C" && pass "D Cut sends Ctrl+X" || fail "D Cut not logged"
+C=$(count_log '^KIBO key chord mods=ctrl key=z injected=true'); click_label "Undo"
+wait_count '^KIBO key chord mods=ctrl key=z injected=true' "$C" && pass "D Undo sends Ctrl+Z" || fail "D Undo not logged"
+C=$(count_log '^KIBO key chord mods=ctrl key=y injected=true'); click_label "Redo"
+wait_count '^KIBO key chord mods=ctrl key=y injected=true' "$C" && pass "D Redo sends Ctrl+Y" || fail "D Redo not logged"
+click_button edit
+for _ in $(seq 1 60); do [ "$(geom page 2>/dev/null)" = "letters" ] && break; sleep 0.1; done
+N=$(count_log '^KIBO keys_begin')
+sync_origin
+[ "$(geom page)" = "letters" ] && pass "D edit button again returns to the letter rows" || fail "D page after leaving edit: $(geom page)"
+[ "$(geom edit)" = "0|0" ] && pass "D leaving the edit panel resets selection and terminal modes" || fail "D edit modes after leaving: $(geom edit)"
+
 "$KIBO" quit > "$RT/quit_d.out" 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "D quit closed the pages instance"; KIBO_PID=""; else fail "D pages instance still running"; fi
 
 echo "kibo log errors (stderr lines, phase D):"
 grep -vE '^(KIBO |$)' "$RT/kibo.log" | head -10
+cp "$RT/kibo.log" "$ROOT/target/test-logs/sway/kibo-last.log" 2>/dev/null || true
 echo "=== RESULT: PASS=$PASS FAIL=$FAIL ==="
 [ "$FAIL" = "0" ]

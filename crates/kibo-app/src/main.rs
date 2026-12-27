@@ -4,8 +4,10 @@ mod app;
 mod assist;
 mod clipboard;
 mod dictionary_cli;
+mod edit;
 mod i18n;
 mod rows;
+mod settings;
 mod specs;
 mod translate_cli;
 mod translator;
@@ -86,6 +88,19 @@ enum Command {
         #[command(subcommand)]
         action: dictionary_cli::DictionaryCommand,
     },
+    /// Open the settings window (or close it with --close)
+    Settings {
+        /// Close the settings window
+        #[arg(long)]
+        close: bool,
+    },
+    /// Change one setting in the running keyboard and save it
+    Set {
+        /// Setting name (for example number_row, theme, font_size, opacity)
+        key: String,
+        /// New value (for example on, off, light, 22, 80)
+        value: String,
+    },
 }
 
 type Runtime = Rc<RefCell<Option<Rc<RefCell<KeyboardApp>>>>>;
@@ -112,6 +127,16 @@ fn main() -> ExitCode {
             json,
         }),
         Some(Command::Dictionary { action }) => dictionary_cli::run(action),
+        Some(Command::Settings { close }) => {
+            if close {
+                launch_extra("settings", &["close"], cli.test_io)
+            } else {
+                launch_extra("settings", &[], cli.test_io)
+            }
+        }
+        Some(Command::Set { key, value }) => {
+            launch_extra("set", &[key.as_str(), value.as_str()], cli.test_io)
+        }
         Some(Command::Show) | None => launch("show", cli.test_io),
         Some(Command::Hide) => launch("hide", cli.test_io),
         Some(Command::Toggle) => launch("toggle", cli.test_io),
@@ -134,11 +159,17 @@ fn action_arg(action: &str) -> &'static str {
         "hide" => "hide",
         "toggle" => "toggle",
         "quit" => "quit",
+        "settings" => "settings",
+        "set" => "set",
         _ => "show",
     }
 }
 
 fn launch(action: &str, test_io: bool) -> ExitCode {
+    launch_extra(action, &[], test_io)
+}
+
+fn launch_extra(action: &str, extra: &[&str], test_io: bool) -> ExitCode {
     let app = Application::builder()
         .application_id(APP_ID)
         .flags(ApplicationFlags::HANDLES_COMMAND_LINE)
@@ -162,14 +193,55 @@ fn launch(action: &str, test_io: bool) -> ExitCode {
     {
         let rt = Rc::clone(&runtime);
         app.connect_command_line(move |app, cmdline| {
-            let args = cmdline.arguments();
-            let action = args
+            let words: Vec<String> = cmdline
+                .arguments()
                 .iter()
-                .find_map(|arg| {
-                    arg.to_str().and_then(|value| match value {
-                        "show" | "hide" | "toggle" | "quit" => Some(value),
-                        _ => None,
-                    })
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect();
+            if let Some(pos) = words.iter().position(|w| w == "set") {
+                let key = words.get(pos + 1).cloned().unwrap_or_default();
+                let value = words.get(pos + 2).cloned().unwrap_or_default();
+                let code = match ensure_app(app, &rt, test_io) {
+                    Ok(state) => {
+                        crate::settings::apply_setting(&state, &key, &value);
+                        0
+                    }
+                    Err(reason) => {
+                        println!(
+                            "KIBO unsupported status=unsupported reason=\"{}\"",
+                            app::escape(&reason)
+                        );
+                        2
+                    }
+                };
+                return GlibExitCode::from(u8::try_from(code).unwrap_or(1));
+            }
+            if words.iter().any(|w| w == "settings") {
+                let close = words.iter().any(|w| w == "close");
+                let code = match ensure_app(app, &rt, test_io) {
+                    Ok(state) => {
+                        if close {
+                            crate::settings::close(&state);
+                        } else {
+                            crate::settings::open(&state);
+                        }
+                        0
+                    }
+                    Err(reason) => {
+                        println!(
+                            "KIBO unsupported status=unsupported reason=\"{}\"",
+                            app::escape(&reason)
+                        );
+                        2
+                    }
+                };
+                return GlibExitCode::from(u8::try_from(code).unwrap_or(1));
+            }
+            let action = words
+                .iter()
+                .find_map(|value| match value.as_str() {
+                    "show" | "hide" | "toggle" | "quit" => Some(value.as_str()),
+                    _ => None,
                 })
                 .unwrap_or("show");
             let code = apply_action(app, &rt, action, &mut |rt, app| {
@@ -179,7 +251,9 @@ fn launch(action: &str, test_io: bool) -> ExitCode {
         });
     }
 
-    let status = app.run_with_args(&["kibo", action_arg(action)]);
+    let mut run_args: Vec<&str> = vec!["kibo", action_arg(action)];
+    run_args.extend(extra.iter().copied());
+    let status = app.run_with_args(&run_args);
     ExitCode::from(u8::from(status))
 }
 
@@ -256,6 +330,8 @@ mod tests {
         assert_eq!(action_arg("quit"), "quit");
         assert_eq!(action_arg("hide"), "hide");
         assert_eq!(action_arg("toggle"), "toggle");
+        assert_eq!(action_arg("settings"), "settings");
+        assert_eq!(action_arg("set"), "set");
         assert_eq!(action_arg("other"), "show");
     }
 }

@@ -2,6 +2,16 @@
 
 Short record of completed development sessions. Dates use the project time zone (UTC+3).
 
+## 2026-12-27
+
+### Completion plan Phases 1–3 — settings, modifiers, edit panel
+
+- Phase 1: added the focusable settings window (`settings.rs`, `⚙` toolbar button), `kibo settings [--close]` and `kibo set <key> <value>`, new config fields (`number_row`, `theme`, `font_size`, `opacity`, `alternates`, `long_press`), the fixed Latin number row, the Ctrl/Alt/Super/Esc row and the Fn page (F1–F12). Validation rejects bad values with an error message; saving keeps translation settings.
+- Phase 2: `kibo-core::alternates` (us/ara defaults, digit alternates when the number row is off, custom add/remove/reorder/reset), extended `ControlKey` (Escape, F1–F12, letter chords), `Modifier` and `TapChord`, one-shot/locked modifiers, Caps Lock on double Shift, long-press bubble via Capture-phase `GestureClick` plus GLib timeout (GTK 4.14 has no `GtkGestureLongPress` delay property), key repeat for space/Backspace/Delete/arrows, and `zwp_virtual_keyboard_v1.modifiers` around Wayland chords (clients only learn modifier state from `wl_keyboard.modifiers`). Hiding clears modifiers and the bubble.
+- Phase 3: text-editing panel (`edit.rs`, `Page::Edit`), word jumps, arrows, Home/End, Select/All/Copy/Cut/Paste/Undo/Redo, Backspace/Delete/Up/Down, terminal mode (`Ctrl+Shift+C/X/V`), digit-converting paste with `wl-copy`/`xclip`, original clipboard restored after 900 ms, raw clipboard text kept in memory only, modes reset on leaving the page, geometry `edit` mode line.
+- Fixes found by the suites: status line now keeps a fixed 18 px single-line height (showing a status no longer changes the window height and invalidates test geometry); `wl-copy`/`xclip` children are spawned without piped stdout/stderr so the forked selection owner does not block the GTK loop; X11 test synchronization for panel, layout, Caps Lock and clipboard checks; the mock LibreTranslate server returns 5000 Latin characters for a five-character `طويل…` input so the X11 cancel test uses the slower spare-key-code path.
+- Verified: `scripts/check-product.sh` passed (116 unit tests: kibo-core 62, kibo-platform 39, kibo-app 15); Sway PASS=234 FAIL=0; X11 PASS=189 FAIL=0. Not verified: real touch long-press, portal/libei, real GNOME/KDE sessions, physical hardware.
+
 ## 2026-12-26
 
 ### Phase 0 — feasibility spikes

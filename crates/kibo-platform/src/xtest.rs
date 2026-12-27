@@ -295,6 +295,33 @@ impl Xtest {
         Ok(())
     }
 
+    /// Hold modifiers around one key tap (Ctrl+C, Shift+Left, ...).
+    pub fn tap_chord(&mut self, mods: &[crate::inject::Modifier], evdev: u16) -> Result<()> {
+        let delay = Duration::from_millis(8);
+        let keycode_of = |code: u16| -> Result<u8> {
+            let xcode = u32::from(code) + XKB_EVDEV_OFFSET;
+            u8::try_from(xcode).map_err(|_| anyhow!("key code {xcode} out of range"))
+        };
+        if evdev == 0 || evdev > 127 {
+            bail!("evdev key code {evdev} is outside the supported range");
+        }
+        let key = keycode_of(evdev)?;
+        let mut pressed: Vec<u8> = Vec::with_capacity(mods.len());
+        for modifier in mods {
+            let code = keycode_of(modifier.evdev())?;
+            sleep(delay);
+            self.fake_key(true, code)?;
+            pressed.push(code);
+        }
+        sleep(delay);
+        self.tap_keycode(key)?;
+        for code in pressed.into_iter().rev() {
+            self.fake_key(false, code)?;
+        }
+        sleep(delay);
+        Ok(())
+    }
+
     /// Type text with XTest.
     ///
     /// Characters the active layout already produces are sent directly with

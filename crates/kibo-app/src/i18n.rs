@@ -60,6 +60,40 @@ pub struct Strings {
     pub language_auto: &'static str,
     pub suggestion_tooltip: &'static str,
     pub config_invalid_values: &'static str,
+    pub settings_title: &'static str,
+    pub settings_tooltip: &'static str,
+    pub settings_side_margin: &'static str,
+    pub settings_bottom_margin: &'static str,
+    pub settings_always_on_top: &'static str,
+    pub settings_number_row: &'static str,
+    pub settings_suggestions: &'static str,
+    pub settings_theme: &'static str,
+    pub settings_theme_dark: &'static str,
+    pub settings_theme_light: &'static str,
+    pub settings_font_size: &'static str,
+    pub settings_opacity: &'static str,
+    pub settings_long_press: &'static str,
+    pub settings_long_press_delay: &'static str,
+    pub settings_close: &'static str,
+    pub settings_save_failed: &'static str,
+    pub fn_tooltip: &'static str,
+    pub settings_alternates: &'static str,
+    pub alternates_key: &'static str,
+    pub alternates_values: &'static str,
+    pub alternates_apply: &'static str,
+    pub alternates_reset: &'static str,
+    pub alternates_bad_key: &'static str,
+    pub edit_tooltip: &'static str,
+    pub edit_select: &'static str,
+    pub edit_all: &'static str,
+    pub edit_copy: &'static str,
+    pub edit_cut: &'static str,
+    pub edit_paste: &'static str,
+    pub edit_undo: &'static str,
+    pub edit_redo: &'static str,
+    pub edit_terminal: &'static str,
+    pub edit_clipboard_empty: &'static str,
+    pub edit_digits_converted: &'static str,
 }
 
 pub fn strings(lang: Lang) -> Strings {
@@ -99,6 +133,40 @@ pub fn strings(lang: Lang) -> Strings {
             language_auto: "تلقائي",
             suggestion_tooltip: "إكمال الكلمة (مساعد الكتابة المحلي)",
             config_invalid_values: "قيم إعدادات غير صالحة تم تجاهلها",
+            settings_title: "إعدادات Kibo",
+            settings_tooltip: "فتح الإعدادات",
+            settings_side_margin: "الهامش الجانبي",
+            settings_bottom_margin: "الهامش السفلي",
+            settings_always_on_top: "البقاء في الأعلى",
+            settings_number_row: "صف الأرقام",
+            settings_suggestions: "اقتراحات الكلمات",
+            settings_theme: "المظهر",
+            settings_theme_dark: "داكن",
+            settings_theme_light: "فاتح",
+            settings_font_size: "حجم الخط",
+            settings_opacity: "الشفافية",
+            settings_long_press: "الضغط المطوّل للرموز البديلة",
+            settings_long_press_delay: "مدة الضغط المطوّل (مللي ثانية)",
+            settings_close: "إغلاق",
+            settings_save_failed: "تعذر حفظ الإعدادات",
+            fn_tooltip: "مفاتيح الوظائف F1 إلى F12",
+            settings_alternates: "الرموز البديلة (الضغط المطوّل)",
+            alternates_key: "المفتاح",
+            alternates_values: "الرموز مفصولة بمسافة",
+            alternates_apply: "تطبيق",
+            alternates_reset: "استعادة الافتراضي",
+            alternates_bad_key: "اكتب رمز مفتاح واحد",
+            edit_tooltip: "تحرير النص",
+            edit_select: "تحديد",
+            edit_all: "الكل",
+            edit_copy: "نسخ",
+            edit_cut: "قص",
+            edit_paste: "لصق",
+            edit_undo: "تراجع",
+            edit_redo: "إعادة",
+            edit_terminal: "طرفية",
+            edit_clipboard_empty: "لا يوجد نص في الحافظة للصقه",
+            edit_digits_converted: "حُوّلت الأرقام إلى أرقام لاتينية قبل اللصق",
         },
         Lang::En => Strings {
             app_title: "Kibo",
@@ -135,6 +203,40 @@ pub fn strings(lang: Lang) -> Strings {
             language_auto: "Auto",
             suggestion_tooltip: "Complete the word (local writing aid)",
             config_invalid_values: "Invalid settings ignored",
+            settings_title: "Kibo settings",
+            settings_tooltip: "Open settings",
+            settings_side_margin: "Side margin",
+            settings_bottom_margin: "Bottom margin",
+            settings_always_on_top: "Stay on top",
+            settings_number_row: "Number row",
+            settings_suggestions: "Word suggestions",
+            settings_theme: "Theme",
+            settings_theme_dark: "Dark",
+            settings_theme_light: "Light",
+            settings_font_size: "Font size",
+            settings_opacity: "Opacity",
+            settings_long_press: "Long-press alternate symbols",
+            settings_long_press_delay: "Long-press delay (ms)",
+            settings_close: "Close",
+            settings_save_failed: "Cannot save the settings",
+            fn_tooltip: "Function keys F1 to F12",
+            settings_alternates: "Long-press alternates",
+            alternates_key: "Key",
+            alternates_values: "Symbols separated by spaces",
+            alternates_apply: "Apply",
+            alternates_reset: "Reset to default",
+            alternates_bad_key: "Enter one key label",
+            edit_tooltip: "Text editing",
+            edit_select: "Select",
+            edit_all: "All",
+            edit_copy: "Copy",
+            edit_cut: "Cut",
+            edit_paste: "Paste",
+            edit_undo: "Undo",
+            edit_redo: "Redo",
+            edit_terminal: "Term",
+            edit_clipboard_empty: "No clipboard text to paste",
+            edit_digits_converted: "Digits converted to Latin digits before pasting",
         },
     }
 }
@@ -174,6 +276,40 @@ mod tests {
             assert!(!s.language_auto.is_empty());
             assert!(!s.suggestion_tooltip.is_empty());
             assert!(!s.config_invalid_values.is_empty());
+            assert!(!s.settings_title.is_empty());
+            assert!(!s.settings_tooltip.is_empty());
+            assert!(!s.settings_side_margin.is_empty());
+            assert!(!s.settings_bottom_margin.is_empty());
+            assert!(!s.settings_always_on_top.is_empty());
+            assert!(!s.settings_number_row.is_empty());
+            assert!(!s.settings_suggestions.is_empty());
+            assert!(!s.settings_theme.is_empty());
+            assert!(!s.settings_theme_dark.is_empty());
+            assert!(!s.settings_theme_light.is_empty());
+            assert!(!s.settings_font_size.is_empty());
+            assert!(!s.settings_opacity.is_empty());
+            assert!(!s.settings_long_press.is_empty());
+            assert!(!s.settings_long_press_delay.is_empty());
+            assert!(!s.settings_close.is_empty());
+            assert!(!s.settings_save_failed.is_empty());
+            assert!(!s.fn_tooltip.is_empty());
+            assert!(!s.settings_alternates.is_empty());
+            assert!(!s.alternates_key.is_empty());
+            assert!(!s.alternates_values.is_empty());
+            assert!(!s.alternates_apply.is_empty());
+            assert!(!s.alternates_reset.is_empty());
+            assert!(!s.alternates_bad_key.is_empty());
+            assert!(!s.edit_tooltip.is_empty());
+            assert!(!s.edit_select.is_empty());
+            assert!(!s.edit_all.is_empty());
+            assert!(!s.edit_copy.is_empty());
+            assert!(!s.edit_cut.is_empty());
+            assert!(!s.edit_paste.is_empty());
+            assert!(!s.edit_undo.is_empty());
+            assert!(!s.edit_redo.is_empty());
+            assert!(!s.edit_terminal.is_empty());
+            assert!(!s.edit_clipboard_empty.is_empty());
+            assert!(!s.edit_digits_converted.is_empty());
         }
     }
 
@@ -216,6 +352,40 @@ mod tests {
                 s.language_auto,
                 s.suggestion_tooltip,
                 s.config_invalid_values,
+                s.settings_title,
+                s.settings_tooltip,
+                s.settings_side_margin,
+                s.settings_bottom_margin,
+                s.settings_always_on_top,
+                s.settings_number_row,
+                s.settings_suggestions,
+                s.settings_theme,
+                s.settings_theme_dark,
+                s.settings_theme_light,
+                s.settings_font_size,
+                s.settings_opacity,
+                s.settings_long_press,
+                s.settings_long_press_delay,
+                s.settings_close,
+                s.settings_save_failed,
+                s.fn_tooltip,
+                s.settings_alternates,
+                s.alternates_key,
+                s.alternates_values,
+                s.alternates_apply,
+                s.alternates_reset,
+                s.alternates_bad_key,
+                s.edit_tooltip,
+                s.edit_select,
+                s.edit_all,
+                s.edit_copy,
+                s.edit_cut,
+                s.edit_paste,
+                s.edit_undo,
+                s.edit_redo,
+                s.edit_terminal,
+                s.edit_clipboard_empty,
+                s.edit_digits_converted,
             ];
             for text in all {
                 assert!(

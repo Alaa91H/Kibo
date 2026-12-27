@@ -263,3 +263,16 @@ This file records the design decisions behind Kibo. Records use identifiers `ADR
 - Acceptance numbers are measured and reported: at least 98 % coverage on an independent English test text and 95 % on an Arabic test text, and suggestion time under 20 ms.
 
 **Consequences.** Repository size grows with data files and their licenses must be tracked. Until Phases 5–6 land, the built-in lists from ADR-0009 with the ADR-0013 ordering remain in use. All text loaded from data files and all user edits pass through `latin_digits` (ADR-0015).
+
+## ADR-0019 — Implementation notes for Phases 1–3 (settings, modifiers, edit panel)
+
+**Context.** Phases 1–3 of the completion plan (settings window, long-press alternates and modifiers, text-editing panel) were implemented on top of the existing architecture.
+
+**Decision.**
+- Settings live in the existing `config.json`; the settings window and `kibo set` use the same validated `Config` save path. The status line is always allocated at a fixed 18 px, single-line ellipsized height so status messages never change window height or stale test geometry.
+- `zwp_virtual_keyboard_v1.tap_chord` uploads the compiled `us` keymap, sends `modifiers(mask, 0, 0, 0)` (Shift 1, Ctrl 4, Alt 8, Super 64), presses and releases the key, then sends `modifiers(0, 0, 0, 0)`. Sending modifier key events alone did not update `wl_keyboard.modifiers` on Sway.
+- Long-press uses a Capture-phase `GestureClick` plus a GLib timeout instead of `GtkGestureLongPress` (GTK 4.14 has no `delay` property). Repeat uses the same Capture-phase press/release pair for space, Backspace, Delete and the arrows.
+- Edit-panel paste keeps the raw newest clipboard text in memory (the stored history item is already converted to Latin digits). When the raw text needs digit conversion, Paste runs `wl-copy` (Wayland) or `xclip -selection clipboard -i` (X11) with the converted text, queues `Ctrl+V`, logs the conversion, and restores the original text after 900 ms with a GLib timeout. Child stdout/stderr are not piped so the forked selection owner does not block the GTK loop. Terminal mode uses Ctrl+Shift+C/X/V. The edit modes reset when the page is left.
+- Leaving Phase 1–3 limits: real touch long-press, portal/libei, real GNOME/KDE sessions and physical hardware are not verified; Phases 4–9 stay planned.
+
+**Consequences.** The settings window, number row, long-press bubble, modifier states and edit panel share one state model with tests in both suites; later phases build on `Config`, `ControlKey`/`Modifier` and the clipboard raw-text buffer.

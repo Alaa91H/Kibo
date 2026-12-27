@@ -36,6 +36,7 @@ fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
     match event {
         ClipboardEvent::Text(text) => {
             let chars = text.chars().count();
+            let converted = kibo_core::digits::latin_digits(&text);
             let (changed, on_page) = {
                 let mut s = state.borrow_mut();
                 let changed = kibo_core::history::push_history(
@@ -43,6 +44,16 @@ fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
                     &text,
                     CLIPBOARD_HISTORY_LIMIT,
                 );
+                // Remember the raw text of the newest item (in memory only) so
+                // Paste can convert forbidden digits and restore the clipboard.
+                if s.clipboard_items
+                    .first()
+                    .is_some_and(|top| top == &converted)
+                {
+                    s.clipboard_raw = Some(text.clone());
+                } else if changed {
+                    s.clipboard_raw = None;
+                }
                 if changed {
                     s.clipboard_status = None;
                     if s.page == Page::Clipboard {

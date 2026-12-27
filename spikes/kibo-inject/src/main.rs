@@ -78,6 +78,19 @@ enum Command {
         #[arg(long, default_value_t = 720)]
         screen_height: u32,
     },
+    /// Press and hold the left button at one point (long-press helper).
+    PointerHold {
+        #[arg(long)]
+        x: i32,
+        #[arg(long)]
+        y: i32,
+        #[arg(long, default_value_t = 600)]
+        ms: u64,
+        #[arg(long, default_value_t = 1280)]
+        screen_width: u32,
+        #[arg(long, default_value_t = 720)]
+        screen_height: u32,
+    },
     /// Drag from one point to another with the wlr virtual pointer.
     PointerDrag {
         #[arg(long)]
@@ -187,6 +200,18 @@ fn main() -> Result<()> {
                 kibo_inject::vptr::VirtualPointer::connect(screen_width, screen_height)?;
             pointer.click_at(x, y)?;
             println!("pointer click x={x} y={y} screen={screen_width}x{screen_height}");
+        }
+        Command::PointerHold {
+            x,
+            y,
+            ms,
+            screen_width,
+            screen_height,
+        } => {
+            let mut pointer =
+                kibo_inject::vptr::VirtualPointer::connect(screen_width, screen_height)?;
+            pointer.hold_at(x, y, ms)?;
+            println!("pointer hold x={x} y={y} ms={ms} screen={screen_width}x{screen_height}");
         }
         Command::PointerDrag {
             x1,

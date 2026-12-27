@@ -286,7 +286,16 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
         st.shift_latched
     };
     match kind {
-        KeyKind::Language(_) | KeyKind::LanguageAuto | KeyKind::Shift => return false,
+        KeyKind::Language(_)
+        | KeyKind::LanguageAuto
+        | KeyKind::Shift
+        | KeyKind::Modifier(_)
+        | KeyKind::Chord { .. }
+        | KeyKind::EditSelect
+        | KeyKind::EditTerminal
+        | KeyKind::EditPaste => {
+            return false;
+        }
         KeyKind::Text(text) => {
             let mut st = state.borrow_mut();
             cancel_on_edit(&mut st);

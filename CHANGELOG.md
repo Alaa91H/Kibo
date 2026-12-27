@@ -8,6 +8,29 @@ Release versions are derived only from git tags (`vMAJOR.MINOR.PATCH`).
 
 ## [Unreleased]
 
+Completion-plan Phases 1–3: settings window and number row, long-press alternates and modifiers, and the text-editing panel.
+
+### Added (completion plan Phases 1–3)
+
+- **Settings window (Phase 1)**: the `⚙` toolbar button opens a separate focusable GTK window with language, appearance (theme, font size, opacity), keyboard (number row, side/bottom margin, always-on-top, suggestions), long-press (enabled, delay 150–1500 ms) and translation controls. Changes apply at once, save to `config.json` without dropping the translation settings, reject invalid values with an error message, and log `KIBO settings changed key="..." value="..."`. New CLI commands `kibo settings` (open the window), `kibo settings --close` and `kibo set <key> <value>`. New config fields: `number_row`, `theme`, `font_size`, `opacity`, `alternates`, `long_press.enabled`, `long_press.delay_ms` (ADR-0017, ADR-0019).
+- **Number row (Phase 1)**: an optional fixed Latin row `1234567890` above the letter rows; it never comes from the XKB layout (ADR-0015).
+- **Modifier row (Phase 1)**: Ctrl, Alt, Super and Esc next to the navigation keys; the `Fn` toolbar button opens an F1–F12 page.
+- **Long-press alternates (Phase 2)**: holding a key with alternates opens a bubble without taking focus; a corner hint marks the first alternate. Defaults include `ا ← أ إ آ`, `ي ← ى ئ`, `و ← ؤ`, `. ← ، ؟ !`; when the number row is hidden the digits move to the top row of the letters page. Alternate lists can be edited through `kibo set` / config (`alternates`) and reset.
+- **Modifiers and repeat (Phase 2)**: Ctrl, Alt, Super and Shift are one-shot on a single press and lock on a double press; a double Shift is Caps Lock and keeps shifted labels. Space, Backspace, Delete and the arrow keys repeat while held. Hiding or closing clears every modifier and the bubble. Chords log `KIBO key chord mods=ctrl+c key=c injected=true`. On Wayland `tap_chord` sends the `zwp_virtual_keyboard_v1.modifiers` request around the key (clients read modifier state from `wl_keyboard.modifiers`).
+- **Text-editing panel (Phase 3)**: the `✏` toolbar button opens a page with word jumps (`Ctrl+Left/Right`), arrows, Home/End, Select (arrows send Shift+arrows), All (`Ctrl+A`), Copy, Cut, Paste, Undo, Redo, Backspace, Delete, Up, Down, space and Enter. Terminal mode sends `Ctrl+Shift+C/X/V` for copy, cut and paste. Paste converts forbidden digits in the clipboard before `Ctrl+V` using `wl-copy`/`xclip`, restores the original clipboard text after 900 ms and logs `KIBO edit paste mods=... digits_converted=0|1 chars=N`; the raw clipboard text is kept in memory only. Leaving the page resets both modes.
+
+### Changed (completion plan Phases 1–3)
+
+- `kibo-core::alternates`: default alternate table for the us and ara layouts, digit alternates when the number row is off, and custom add/remove/reorder/reset operations.
+- `ControlKey` now also covers Escape, F1–F12, KeyA/C/V/X/Y/Z and `letter()`; new `Modifier` enum (Ctrl 29, Alt 56, Shift 42, Super 125, `xkb_mask()` Shift 1, Ctrl 4, Alt 8, Super 64) and `TapChord` in kibo-platform.
+- The status line keeps a fixed 18 px height (ellipsized, single line) so showing a message never changes the window height.
+- The test suite helpers: `kibo settings`/`kibo set` driven settings checks, geometry mode `edit` (`select|terminal`), X11 click origin refreshed before every click, and the mock LibreTranslate server returns 5000 Latin characters for a five-character `طويل…` input so the X11 cancel test uses the slower spare-key-code path.
+
+### Tests (completion plan Phases 1–3)
+
+- Unit tests: 116 (kibo-core 62, kibo-platform 39, kibo-app 15), including alternates defaults and custom operations, `ControlKey` names and letters, `Modifier::xkb_mask`, `TapChord`, the us keymap modifier-state test, settings validation and saving.
+- Sway PASS=234 FAIL=0 and X11 PASS=189 FAIL=0 cover the settings window and `kibo set`, number row, Fn page (F1, F12, Esc), modifier row, one-shot/locked Ctrl, Caps Lock, long-press bubble and alternate click, repeat, hide clearing modifiers, and the edit panel chords, terminal mode, digit-converting paste with clipboard restore and mode reset.
+
 Bug-fix batch after 0.2.0 plus completion-plan Phase 0: background typing, correct X11 layout typing, lenient config loading with visible warnings, suggestion ordering with Arabic hamza matching, clipboard password-hint filtering, Shift inside the translation panel, injection cancellation and the fixed digits rule.
 
 ### Added
