@@ -37,7 +37,17 @@ fn is_repeatable(kind: &KeyKind) -> bool {
 
 /// Create the key buttons for the current layout, replacing the old rows.
 pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
-    let (rows_box, specs, shift_active, alternates, long_press, delay_ms, key_height, key_spacing) = {
+    let (
+        rows_box,
+        specs,
+        shift_active,
+        alternates,
+        long_press,
+        delay_ms,
+        key_height,
+        key_spacing,
+        clipboard_paused,
+    ) = {
         let st = state.borrow();
         (
             st.rows_box.clone(),
@@ -48,6 +58,7 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
             st.config.long_press.delay_ms,
             st.config.keyboard.key_height as i32,
             st.config.keyboard.key_spacing as i32,
+            st.clip_store.paused,
         )
     };
     rows_box.set_spacing(key_spacing);
@@ -78,6 +89,13 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
             button.set_focus_on_click(false);
             button.set_can_focus(false);
             button.add_css_class("kibo-key");
+            if is_clipboard_page
+                && let KeyKind::Text(text) = &spec.kind
+                && kibo_core::clipboard_detect::detect(text).kind
+                    == kibo_core::clipboard_detect::ClipKind::Otp
+            {
+                button.add_css_class("kibo-key-otp");
+            }
             match &spec.kind {
                 KeyKind::Shift => {
                     if shift_active {
@@ -132,7 +150,17 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                 KeyKind::Control(_) | KeyKind::Language(_) | KeyKind::LanguageAuto => {
                     button.set_size_request(52, key_height)
                 }
-                KeyKind::ClipPause | KeyKind::ClipClear | KeyKind::ClipManage => {
+                KeyKind::ClipPause => {
+                    if clipboard_paused {
+                        button.add_css_class("kibo-key-active");
+                    }
+                    button.set_size_request(130, key_height)
+                }
+                KeyKind::ClipPausedBanner => {
+                    button.add_css_class("kibo-key-paused");
+                    button.set_size_request(320, key_height)
+                }
+                KeyKind::ClipClear | KeyKind::ClipManage => {
                     button.set_size_request(130, key_height)
                 }
                 KeyKind::ClipFilter => button.set_size_request(116, key_height),
@@ -956,6 +984,7 @@ pub(crate) fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
             st.tracker.on_text(kibo_core::typing::DOUBLE_SPACE_TEXT);
             st.typing_aid.on_backspace();
             st.typing_aid.on_text(kibo_core::typing::DOUBLE_SPACE_TEXT);
+            st.typing_aid.mark_auto_space();
             st.last_word.clear();
             st.prev_word.clear();
             crate::assist::refresh(&mut st);
@@ -970,6 +999,34 @@ pub(crate) fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
                 InjectAction::Replace {
                     backspaces: 1,
                     text: kibo_core::typing::DOUBLE_SPACE_TEXT.to_string(),
+                },
+            );
+            applied = true;
+        }
+        // KBoard port K2: smart punctuation spacing removes a stray space
+        // before punctuation and keeps one space after the mark.
+        if !applied
+            && st.config.typing.punctuation_spacing
+            && let Some(replacement) = kibo_core::typing::punctuation_spacing(&st.typing_aid, &text)
+        {
+            st.typing_aid.on_backspace();
+            st.typing_aid.on_text(&replacement);
+            st.typing_aid.mark_auto_space();
+            st.tracker.on_text(&replacement);
+            st.last_word.clear();
+            st.prev_word.clear();
+            crate::assist::refresh(&mut st);
+            st.clear_oneshot_modifiers();
+            st.emit("KIBO typing punctuation_spacing=true");
+            queue_injection(
+                &mut st,
+                InjectionTag::Key {
+                    label: display_label(&replacement),
+                    text: replacement.clone(),
+                },
+                InjectAction::Replace {
+                    backspaces: 1,
+                    text: replacement,
                 },
             );
             applied = true;
@@ -1290,7 +1347,7 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
         KeyKind::EditSelect => crate::edit::toggle_select(state),
         KeyKind::EditTerminal => crate::edit::toggle_terminal(state),
         KeyKind::EditPaste => crate::edit::paste(state),
-        KeyKind::ClipPause => click_clip_pause(state),
+        KeyKind::ClipPause | KeyKind::ClipPausedBanner => click_clip_pause(state),
         KeyKind::ClipClear => click_clip_clear(state),
         KeyKind::ClipManage => crate::clipboard_window::open(state),
         KeyKind::ClipFilter => click_clip_filter(state),
@@ -1529,6 +1586,12 @@ fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32, previous: Optio
         ("settings", &st.settings_button),
         ("lang", &st.lang_button),
     ];
+    if st.quick_button.get_visible() {
+        buttons.push(("quick", &st.quick_button));
+    }
+    if st.quick_clear_button.get_visible() {
+        buttons.push(("quick_clear", &st.quick_clear_button));
+    }
     if st.bubble_visible {
         for (index, button) in st.bubble_buttons.iter().enumerate() {
             if let Some(bounds) = button.compute_bounds(window) {

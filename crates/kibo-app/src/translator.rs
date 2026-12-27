@@ -315,6 +315,7 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
         | KeyKind::ClipClear
         | KeyKind::ClipManage
         | KeyKind::ClipFilter
+        | KeyKind::ClipPausedBanner
         | KeyKind::Emoji(_) => {
             return false;
         }

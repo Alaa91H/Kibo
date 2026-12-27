@@ -10,6 +10,7 @@ use gtk4 as gtk;
 use gtk4::prelude::*;
 use gtk4::{Application, ApplicationWindow, Button, Label};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+use kibo_core::clipboard_chip::QuickChip;
 use kibo_core::config::Config;
 use kibo_core::layout::{KeyboardLayout, LayoutId};
 use kibo_core::settings_history::SettingsHistory;
@@ -52,6 +53,8 @@ pub enum KeyKind {
     ClipManage,
     /// Clipboard page toolbar: cycle All/Text/Links/OTP filter.
     ClipFilter,
+    /// Clipboard page banner shown while saving new copies is paused; clicking resumes.
+    ClipPausedBanner,
     /// Emoji page controls and items (KBoard port Phase K5 UI).
     Emoji(crate::emoji_ui::EmojiAction),
 }
@@ -86,6 +89,8 @@ pub struct KeyboardApp {
     pub mode_button: Button,
     pub emoji_button: Button,
     pub clip_button: Button,
+    pub quick_button: Button,
+    pub quick_clear_button: Button,
     pub fn_button: Button,
     pub edit_button: Button,
     pub translate_button: Button,
@@ -131,6 +136,7 @@ pub struct KeyboardApp {
     pub bubble_options: Vec<String>,
     /// Clipboard clear waits for a second click after the first arms it.
     pub clip_clear_armed: bool,
+    pub quick_chip: QuickChip,
     /// Clipboard page filter (All/Text/Links/OTP).
     pub clip_filter: kibo_core::clipboard_detect::ClipFilter,
     /// Emoji page view, page, skin tone and favorite-mode state (K5 UI).
@@ -320,6 +326,8 @@ impl KeyboardApp {
             mode_button: shell.mode_button,
             emoji_button: shell.emoji_button,
             clip_button: shell.clip_button,
+            quick_button: shell.quick_button,
+            quick_clear_button: shell.quick_clear_button,
             fn_button: shell.fn_button,
             edit_button: shell.edit_button,
             translate_button: shell.translate_button,
@@ -359,6 +367,7 @@ impl KeyboardApp {
             bubble_key: String::new(),
             bubble_options: Vec::new(),
             clip_clear_armed: false,
+            quick_chip: QuickChip::new(),
             clip_filter: kibo_core::clipboard_detect::ClipFilter::All,
             emoji_view: crate::emoji_ui::EmojiView::Top,
             emoji_page: 0,
@@ -472,6 +481,20 @@ impl KeyboardApp {
                     rows::rebuild_rows(&st);
                 }
             });
+        }
+        {
+            let st = Rc::clone(&state);
+            state
+                .borrow()
+                .quick_button
+                .connect_clicked(move |_| crate::clipboard::quick_paste(&st));
+        }
+        {
+            let st = Rc::clone(&state);
+            state
+                .borrow()
+                .quick_clear_button
+                .connect_clicked(move |_| crate::clipboard::dismiss_quick(&st));
         }
         {
             let st = Rc::clone(&state);

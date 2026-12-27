@@ -23,6 +23,8 @@ pub struct Config {
 pub struct TypingConfig {
     /// A second space after a word becomes a period and a space.
     pub double_space_period: bool,
+    /// Remove a stray space before punctuation and keep one after it.
+    pub punctuation_spacing: bool,
     /// Uppercase the first Latin letter at the start of a sentence.
     pub capitalize_sentences: bool,
     /// Expand text shortcuts (`omw`, `ty`, `انشاءالله`) on a separator.
@@ -39,6 +41,7 @@ impl Default for TypingConfig {
     fn default() -> Self {
         Self {
             double_space_period: true,
+            punctuation_spacing: true,
             capitalize_sentences: false,
             shortcuts: true,
             next_word: false,
@@ -367,8 +370,9 @@ impl Config {
         }
         if let Some(typing) = root.get("typing").and_then(Value::as_object) {
             type TypingFlag = (&'static str, fn(&mut TypingConfig, bool));
-            let flags: [TypingFlag; 6] = [
+            let flags: [TypingFlag; 7] = [
                 ("double_space_period", |c, v| c.double_space_period = v),
+                ("punctuation_spacing", |c, v| c.punctuation_spacing = v),
                 ("capitalize_sentences", |c, v| c.capitalize_sentences = v),
                 ("shortcuts", |c, v| c.shortcuts = v),
                 ("next_word", |c, v| c.next_word = v),
@@ -932,6 +936,7 @@ mod tests {
     fn typing_defaults_roundtrip_and_lenient_parse() {
         let config = Config::default();
         assert!(config.typing.double_space_period);
+        assert!(config.typing.punctuation_spacing);
         assert!(!config.typing.capitalize_sentences);
         assert!(config.typing.shortcuts);
         assert!(!config.typing.next_word);
@@ -940,12 +945,13 @@ mod tests {
         let json = config.to_json().expect("encode");
         assert_eq!(Config::from_json(&json).expect("decode"), config);
         let (parsed, warnings) = Config::from_json_report(
-            r#"{"typing":{"next_word":true,"shortcuts":false,"capitalize_sentences":"yes"}}"#,
+            r#"{"typing":{"next_word":true,"shortcuts":false,"capitalize_sentences":"yes","punctuation_spacing":false}}"#,
         )
         .expect("lenient");
         assert!(parsed.typing.next_word);
         assert!(!parsed.typing.shortcuts);
         assert!(!parsed.typing.capitalize_sentences);
+        assert!(!parsed.typing.punctuation_spacing);
         assert_eq!(warnings, vec!["typing.capitalize_sentences".to_string()]);
     }
 

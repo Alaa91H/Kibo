@@ -6,6 +6,7 @@
 //! * [`config`]: user configuration (`$XDG_CONFIG_HOME/kibo/config.json`).
 //! * [`pages`]: static numbers/symbols and emoji pages.
 //! * [`history`]: clipboard history helpers.
+//! * [`clipboard_chip`]: fresh-copy quick-paste chip state and lifetime.
 //! * [`translate`]: languages, local detection, text limits and the provider trait.
 //! * [`suggest`]: local word-completion suggestions (small word lists from `data/`).
 //! * `worddata`: word-list data files with embedded fallback (ADR-0018).
@@ -18,6 +19,7 @@
 pub mod alternates;
 mod arabic;
 pub mod autocorrect;
+pub mod clipboard_chip;
 mod clipboard_crypto;
 pub mod clipboard_detect;
 pub mod clipboard_store;

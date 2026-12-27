@@ -16,6 +16,8 @@ pub(crate) struct Shell {
     pub mode_button: Button,
     pub emoji_button: Button,
     pub clip_button: Button,
+    pub quick_button: Button,
+    pub quick_clear_button: Button,
     pub fn_button: Button,
     pub edit_button: Button,
     pub translate_button: Button,
@@ -92,6 +94,13 @@ window.kibo-window { background-color: #14323d; }
 }
 .kibo-chip:hover { background: #2a7389; }
 .kibo-chip-active { background: #e0a030; color: #14323d; }
+.kibo-quick { background: #2f6b4f; color: #ffffff; }
+.kibo-quick:hover { background: #3c8562; }
+.kibo-key-otp {
+    background: #4a355f; color: #ffd27d; font-family: monospace; font-weight: bold;
+}
+.kibo-key-otp:hover { background: #5b4275; }
+.kibo-key-paused { background: #6b552f; color: #ffd27d; }
 .kibo-status { color: #ffd27d; font-size: 12px; }
 .kibo-translate { background: #0e232b; border-radius: 8px; padding: 4px 8px; }
 .kibo-translate-target {
@@ -162,6 +171,31 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
 
     // Toolbar: title, language switch button, hide button.
     let toolbar = GtkBox::new(Orientation::Horizontal, 6);
+    // Quick-paste chip(s) for a fresh copy: hidden unless a new copy arrives.
+    // They sit before the title so showing them only shrinks the flexible
+    // title; the other toolbar buttons keep their exact positions.
+    let quick_button = Button::with_label("⇩");
+    quick_button.set_focus_on_click(false);
+    quick_button.set_can_focus(false);
+    quick_button.add_css_class("kibo-chip");
+    quick_button.add_css_class("kibo-quick");
+    quick_button.set_tooltip_text(Some(strings.quick_paste_tooltip));
+    quick_button.set_visible(false);
+    if let Some(label) = quick_button
+        .child()
+        .and_then(|child| child.downcast::<Label>().ok())
+    {
+        label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        label.set_max_width_chars(16);
+    }
+    toolbar.append(&quick_button);
+    let quick_clear_button = Button::with_label("✕");
+    quick_clear_button.set_focus_on_click(false);
+    quick_clear_button.set_can_focus(false);
+    quick_clear_button.add_css_class("kibo-chip");
+    quick_clear_button.set_tooltip_text(Some(strings.quick_dismiss_tooltip));
+    quick_clear_button.set_visible(false);
+    toolbar.append(&quick_clear_button);
     let title = Label::new(Some(strings.app_title));
     title.add_css_class("kibo-title");
     title.set_hexpand(true);
@@ -230,6 +264,7 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     hide_button.add_css_class("kibo-chip");
     hide_button.set_tooltip_text(Some(strings.hide_tooltip));
     toolbar.append(&hide_button);
+
     root.append(&toolbar);
 
     // Status line: always allocated at a fixed height so showing a message
@@ -332,6 +367,8 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
         mode_button,
         emoji_button,
         clip_button,
+        quick_button,
+        quick_clear_button,
         fn_button,
         edit_button,
         translate_button,

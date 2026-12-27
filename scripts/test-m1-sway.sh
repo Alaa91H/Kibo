@@ -1927,6 +1927,112 @@ then pass "G undo keeps the manual corner_radius 11 and restores font_size 17"; 
 N=$(wait_keys "$B") || fail "G no geometry block after second settings undo"; sync_origin
 if [ "$(count_log '^KIBO settings open')" = "$OPEN_BEFORE" ]; then pass "G undo with the settings window closed does not open it"; else fail "G settings undo opened a closed settings window"; fi
 
+echo "--- H: punctuation spacing, quick-paste chip, OTP highlight, pause banner ---"
+"$KIBO" set punctuation_spacing on > /dev/null 2>&1 || fail "H punctuation_spacing on failed"
+wait_log '^KIBO settings changed key="punctuation_spacing" value="on"' || fail "H punctuation_spacing log missing"
+start_field
+for LAB in h i; do click_label "$LAB"; sleep 0.12; done
+click_label "Space"; sleep 0.2
+click_label "."; sleep 0.35
+if wait_field "hi. "; then pass "H punctuation spacing removes the space before '.' and keeps one after it"; else fail "H punctuation spacing failed: got \"$(field_get text)\""; fi
+wait_log '^KIBO typing punctuation_spacing=true' && pass "H punctuation spacing replacement is logged" || fail "H no punctuation_spacing log"
+"$KIBO" set punctuation_spacing off > /dev/null 2>&1 || fail "H punctuation_spacing off failed"
+wait_log '^KIBO settings changed key="punctuation_spacing" value="off"' || fail "H punctuation_spacing off log missing"
+start_field
+for LAB in h i; do click_label "$LAB"; sleep 0.12; done
+click_label "Space"; sleep 0.2
+click_label "."; sleep 0.3
+if wait_field "hi ."; then pass "H punctuation spacing off leaves 'hi .' unchanged"; else fail "H punctuation spacing off failed: got \"$(field_get text)\""; fi
+"$KIBO" set punctuation_spacing on > /dev/null 2>&1 || fail "H punctuation_spacing restore failed"
+wait_log '^KIBO settings changed key="punctuation_spacing" value="on"' || fail "H punctuation_spacing restore log missing"
+
+# Quick-paste chip for a fresh plain-text copy.
+start_field
+C=$(count_log '^KIBO clipboard quick_chip shown otp=0 chars=8')
+C_TEXT=$(count_log '^KIBO clipboard text chars=8 entries=')
+printf 'fresh 99' | wl-copy 2>>"$RT/wl-copy.err" || fail "H wl-copy fresh text failed"
+wait_count '^KIBO clipboard quick_chip shown otp=0 chars=8' "$C" || fail "H quick chip shown log missing"
+wait_count '^KIBO clipboard text chars=8 entries=' "$C_TEXT" || fail "H fresh clipboard text log missing"
+B=$(count_log '^KIBO keys_end')
+click_button mode
+N=$(wait_keys "$B") || fail "H no geometry block after quick chip appeared"; sync_origin
+if geom button quick >/dev/null; then pass "H fresh copy shows the quick-paste chip in the toolbar"; else fail "H quick chip button missing from geometry"; fi
+if geom button quick_clear >/dev/null; then pass "H fresh copy shows the quick-paste dismiss button"; else fail "H quick dismiss button missing"; fi
+C=$(count_log '^KIBO clipboard quick_paste otp=0 chars=8')
+C_HIDE=$(count_log '^KIBO clipboard quick_chip hidden reason=pasted')
+click_button quick
+if wait_field "fresh 99"; then pass "H clicking the quick-paste chip types the fresh copy"; else fail "H quick paste typed wrong text: got \"$(field_get text)\""; fi
+wait_count '^KIBO clipboard quick_paste otp=0 chars=8' "$C" && pass "H quick paste is logged without text content" || fail "H quick_paste log missing"
+wait_count '^KIBO clipboard quick_chip hidden reason=pasted' "$C_HIDE" && pass "H quick-paste chip hides after pasting" || fail "H quick chip hidden log missing"
+B=$(count_log '^KIBO keys_end')
+click_button mode
+N=$(wait_keys "$B") || fail "H no geometry block after returning to letters"; sync_origin
+if ! geom button quick >/dev/null; then pass "H quick-paste chip is gone after use"; else fail "H quick chip still present after paste"; fi
+
+# Copying the same text again must bring the chip back (duplicates do not add a
+# store entry but still refresh the quick-paste chip).
+C=$(count_log '^KIBO clipboard quick_chip shown otp=0 chars=8')
+printf 'fresh 99' | wl-copy 2>>"$RT/wl-copy.err" || fail "H wl-copy duplicate text failed"
+wait_count '^KIBO clipboard quick_chip shown otp=0 chars=8' "$C" && pass "H a repeat copy of the newest item refreshes the quick-paste chip" || fail "H duplicate copy did not refresh the quick chip"
+B=$(count_log '^KIBO keys_end')
+click_button mode
+N=$(wait_keys "$B") || fail "H no geometry block after duplicate quick chip"; sync_origin
+if geom button quick >/dev/null; then pass "H repeat-copy quick-paste chip is visible again"; else fail "H repeat-copy quick chip missing"; fi
+B=$(count_log '^KIBO keys_end')
+click_button mode
+N=$(wait_keys "$B") || fail "H no geometry block after duplicate chip check"; sync_origin
+
+# Fresh OTP copy: chip shows the grouped code and pastes only digits.
+start_field
+C=$(count_log '^KIBO clipboard quick_chip shown otp=1 chars=6')
+printf '654321' | wl-copy 2>>"$RT/wl-copy.err" || fail "H wl-copy OTP failed"
+wait_count '^KIBO clipboard quick_chip shown otp=1 chars=6' "$C" || fail "H OTP quick chip log missing"
+B=$(count_log '^KIBO keys_end')
+click_button mode
+N=$(wait_keys "$B") || fail "H no geometry block after OTP quick chip"; sync_origin
+C=$(count_log '^KIBO clipboard quick_paste otp=1 chars=6')
+click_button quick
+if wait_field "654321"; then pass "H OTP quick-paste chip types the code digits"; else fail "H OTP quick paste failed: got \"$(field_get text)\""; fi
+wait_count '^KIBO clipboard quick_paste otp=1 chars=6' "$C" && pass "H OTP quick paste is logged as otp=1" || fail "H OTP quick_paste log missing"
+B=$(count_log '^KIBO keys_end')
+click_button mode
+N=$(wait_keys "$B") || fail "H no geometry block after OTP paste"; sync_origin
+
+# Dismiss the quick chip without typing anything.
+start_field
+C=$(count_log '^KIBO clipboard quick_chip shown otp=0 chars=7')
+printf 'later 1' | wl-copy 2>>"$RT/wl-copy.err" || fail "H wl-copy dismiss text failed"
+wait_count '^KIBO clipboard quick_chip shown otp=0 chars=7' "$C" || fail "H dismiss quick chip show log missing"
+B=$(count_log '^KIBO keys_end')
+click_button mode
+N=$(wait_keys "$B") || fail "H no geometry block after dismiss chip showed"; sync_origin
+C=$(count_log '^KIBO clipboard quick_chip hidden reason=dismissed')
+click_button quick_clear
+wait_count '^KIBO clipboard quick_chip hidden reason=dismissed' "$C" && pass "H quick-paste dismiss button hides the chip" || fail "H quick chip dismiss log missing"
+B=$(count_log '^KIBO keys_end')
+click_button mode
+N=$(wait_keys "$B") || fail "H no geometry block after dismiss"; sync_origin
+if [ -z "$(field_get text)" ]; then pass "H dismissing the quick chip types nothing"; else fail "H dismiss typed text: \"$(field_get text)\""; fi
+if ! geom button quick >/dev/null; then pass "H dismissed quick-paste chip is gone from the toolbar"; else fail "H quick chip still visible after dismiss"; fi
+
+# Clipboard page: OTP label grouping and pause banner.
+"$KIBO" clipboard add "482913" > /dev/null 2>&1 || fail "H clipboard add OTP failed"
+B=$(count_log '^KIBO keys_end')
+click_button clip
+N=$(wait_keys "$B") || fail "H no geometry block after opening clipboard page"; sync_origin
+BLOCK=$(awk '/KIBO keys_begin/{b=""} {b=b"\n"$0} END{print b}' "$RT/kibo.log")
+if echo "$BLOCK" | grep -q '🔑 482 913'; then pass "H OTP clipboard entry shows the grouped code with the lock badge"; else fail "H OTP label not grouped: $(echo "$BLOCK" | grep '482' | tail -1)"; fi
+B=$(count_log '^KIBO keys_end')
+click_label "Pause"
+if wait_log '^KIBO clipboard paused=1'; then pass "H clipboard Pause still stops watching"; else fail "H Pause failed"; fi
+N=$(wait_keys "$B") || fail "H no geometry block after pause banner"; sync_origin
+if geom find "⏸ New copies are not being saved" >/dev/null; then pass "H paused clipboard page shows the paused banner"; else fail "H paused banner missing"; fi
+B=$(count_log '^KIBO keys_end')
+click_label "⏸ New copies are not being saved"
+if wait_log '^KIBO clipboard paused=0'; then pass "H clicking the paused banner resumes clipboard watching"; else fail "H banner click did not resume"; fi
+N=$(wait_keys "$B") || fail "H no geometry block after resuming"; sync_origin
+if ! geom find "⏸ New copies are not being saved" >/dev/null; then pass "H paused banner disappears after resuming"; else fail "H paused banner still visible after resume"; fi
+
 "$KIBO" quit > /dev/null 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "E quit closed the Phase E instance"; KIBO_PID=""; else fail "E instance still running"; fi

@@ -3,10 +3,13 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gtk4::glib::{self, ControlFlow};
+use gtk4::prelude::*;
 use kibo_platform::clipboard::ClipboardEvent;
+
+use kibo_core::clipboard_chip::FreshCopy;
 
 use crate::app::{KeyboardApp, Page, escape};
 use crate::rows;
@@ -26,6 +29,7 @@ pub(crate) fn spawn_poller(state: &Rc<RefCell<KeyboardApp>>) {
             handle_event(&st, event);
         }
         prune_session(&st);
+        update_quick_chip(&st);
         ControlFlow::Continue
     });
 }
@@ -58,12 +62,80 @@ fn prune_session(state: &Rc<RefCell<KeyboardApp>>) {
     }
 }
 
+/// Update the quick-paste chip widgets from `quick_chip` (20-second lifetime).
+/// Hides the chip and clears the fresh item once its deadline passes.
+pub(crate) fn update_quick_chip(state: &Rc<RefCell<KeyboardApp>>) {
+    let (visible, label, expired) = {
+        let mut s = state.borrow_mut();
+        let now = Instant::now();
+        let expired = s.quick_chip.expire(now).is_some();
+        let current = s.quick_chip.current(now).cloned();
+        let label = current.as_ref().map(FreshCopy::label);
+        (current.is_some(), label, expired)
+    };
+    let s = state.borrow();
+    if let Some(label) = label
+        && s.quick_button
+            .label()
+            .is_none_or(|current| current.as_str() != label.as_str())
+    {
+        s.quick_button.set_label(&label);
+    }
+    if s.quick_button.get_visible() != visible {
+        s.quick_button.set_visible(visible);
+    }
+    if s.quick_clear_button.get_visible() != visible {
+        s.quick_clear_button.set_visible(visible);
+    }
+    drop(s);
+    if expired {
+        state
+            .borrow()
+            .emit("KIBO clipboard quick_chip hidden reason=expired");
+    }
+}
+
+/// Click on the quick-paste chip: type the fresh copy through the normal key
+/// path (an OTP pastes only its digits), then hide the chip.
+pub(crate) fn quick_paste(state: &Rc<RefCell<KeyboardApp>>) {
+    let fresh = state.borrow_mut().quick_chip.take(Instant::now());
+    let Some(fresh) = fresh else {
+        return;
+    };
+    let chars = fresh.chars();
+    state.borrow().emit(&format!(
+        "KIBO clipboard quick_paste otp={} chars={chars}",
+        u8::from(fresh.otp)
+    ));
+    rows::press_text(state, &fresh.text);
+    update_quick_chip(state);
+    state
+        .borrow()
+        .emit("KIBO clipboard quick_chip hidden reason=pasted");
+}
+
+/// Click the small ✕ beside the quick-paste chip: hide it without typing.
+pub(crate) fn dismiss_quick(state: &Rc<RefCell<KeyboardApp>>) {
+    let had = state
+        .borrow_mut()
+        .quick_chip
+        .dismiss(Instant::now())
+        .is_some();
+    if !had {
+        return;
+    }
+    update_quick_chip(state);
+    state
+        .borrow()
+        .emit("KIBO clipboard quick_chip hidden reason=dismissed");
+}
+
 fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
     match event {
         ClipboardEvent::Text(text) => {
             let chars = text.chars().count();
             let converted = kibo_core::digits::latin_digits(&text);
-            let (changed, on_page, paused, save_failed) = {
+            let (changed, on_page, paused, save_failed, fresh) = {
                 let mut s = state.borrow_mut();
                 // Reload first so offline `kibo clipboard ...` edits are kept.
                 if let Some(path) = kibo_core::clipboard_store::clipboard_path() {
@@ -97,6 +169,13 @@ fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
                 } else if changed {
                     s.clipboard_raw = None;
                 }
+                // Every non-paused copy refreshes the quick-paste chip, even a
+                // repeat of the newest item (which does not change the store).
+                let fresh = if paused {
+                    None
+                } else {
+                    s.quick_chip.refresh(&text, Instant::now())
+                };
                 if changed {
                     s.clipboard_status = None;
                     if s.page == Page::Clipboard {
@@ -111,7 +190,13 @@ fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
                 } else {
                     None
                 };
-                (changed, s.page == Page::Clipboard, paused, save_failed)
+                (
+                    changed,
+                    s.page == Page::Clipboard,
+                    paused,
+                    save_failed,
+                    fresh,
+                )
             };
             if let Some(err) = save_failed {
                 eprintln!("kibo: cannot save clipboard history: {err}");
@@ -120,6 +205,16 @@ fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
             if changed {
                 let entries = state.borrow().clip_store.len();
                 println!("KIBO clipboard text chars={chars} entries={entries}");
+            }
+            if let Some(fresh) = fresh {
+                update_quick_chip(state);
+                println!(
+                    "KIBO clipboard quick_chip shown otp={} chars={}",
+                    u8::from(fresh.otp),
+                    fresh.chars()
+                );
+            }
+            if changed {
                 if on_page {
                     rows::rebuild_rows(state);
                 }

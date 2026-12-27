@@ -110,6 +110,9 @@ pub(crate) fn apply_setting(
         "double_space" => parse_bool(value)
             .map(SettingValue::Flag)
             .ok_or("invalid double_space"),
+        "punctuation_spacing" => parse_bool(value)
+            .map(SettingValue::Flag)
+            .ok_or("invalid punctuation_spacing"),
         "shortcuts" => parse_bool(value)
             .map(SettingValue::Flag)
             .ok_or("invalid shortcuts"),
@@ -267,6 +270,9 @@ fn apply_to_config(config: &mut kibo_core::config::Config, key: &str, parsed: Se
         SettingValue::Flag(v) if key == "learning" => kb.learning = v,
         SettingValue::Flag(v) if key == "autocorrect" => kb.autocorrect = v,
         SettingValue::Flag(v) if key == "double_space" => config.typing.double_space_period = v,
+        SettingValue::Flag(v) if key == "punctuation_spacing" => {
+            config.typing.punctuation_spacing = v
+        }
         SettingValue::Flag(v) if key == "shortcuts" => config.typing.shortcuts = v,
         SettingValue::Flag(v) if key == "next_word" => config.typing.next_word = v,
         SettingValue::Flag(v) if key == "capitalize" => config.typing.capitalize_sentences = v,
@@ -517,6 +523,11 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
             strings.settings_double_space,
             "double_space",
             config.typing.double_space_period,
+        ),
+        (
+            strings.settings_punctuation_spacing,
+            "punctuation_spacing",
+            config.typing.punctuation_spacing,
         ),
         (
             strings.settings_shortcuts,

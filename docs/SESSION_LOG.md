@@ -4,6 +4,15 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### KBoard port K2/K6 follow-up (punctuation spacing, quick-paste chip, OTP highlight, pause banner)
+
+- K2: `typing.punctuation_spacing` (default true, `kibo set punctuation_spacing`, settings switch) plus `kibo_core::typing::punctuation_spacing`; a mark in `. , ! ? ; : ، ؛ ؟` after a word and one space becomes `mark + " "` through a one-backspace Replace, logged as `KIBO typing punctuation_spacing=true`.
+- K6: fresh copy sets `KeyboardApp.clip_fresh` (`ClipFresh`, 20 s); toolbar quick-paste chip (before the flexible title) and `✕` dismiss; clicking pastes through `rows::press_text` (OTP only digits), logs lengths/flags, hides; expiry checked by the 150 ms clipboard poller. `clipboard_detect::format_otp` groups 6 digits; OTP rows show `🔑 654 321` with a monospace accent style; paused clipboard page shows a clickable `⏸ New copies are not being saved` banner and highlighted Pause key.
+- Core `clipboard_chip.rs` (noticed in `THIRD_PARTY_NOTICES.md`) owns `QuickChip`/`FreshCopy`: OTP digit extraction, label, 20 s lifetime with caller-supplied `Instant`, duplicate refresh, take/dismiss/expiry, with three unit tests; `KeyboardApp.quick_chip` replaces the GTK-only `ClipFresh`, and every non-paused copy refreshes it (including duplicate newest items).
+- Tests: 192 unit tests (kibo-core 133, kibo-platform 39, kibo-app 20); Sway PASS=397 FAIL=0 (new Phase H: punctuation spacing on/off, quick chip plain/OTP show/paste/hide/dismiss, repeat copy refreshes the chip, OTP grouped label, pause banner show/resume); X11 PASS=209 FAIL=0.
+- Review fixes: quick chip moved before the flexible toolbar title so existing toolbar buttons keep their frame coordinates when the chip appears; duplicate newest copies now refresh the chip; chip state/lifetime moved to tested core `clipboard_chip::QuickChip`; punctuation spacing also handles the automatic space after double-space period; README clarifies that CLI pause on an already-open page appears at the next refresh; test count capture fixed for the hidden log.
+- Not done: K2 Arabic n-grams/frequency lists and Hunspell; K6 thumbnails/link cards/swipe delete; K7 settings pages/live preview/search/modified marker; K3 JSON layouts/bubble/ripple/split/phone/RTL UI; K4 gestures, K8 add-ons, K9 rest; 20 s quick-chip expiry wait and new settings switch not exercised in headless tests.
+
 ### KBoard port K2/K3/K7 follow-up (long-press forget, key spacing, settings undo)
 
 - K2: long-press suggestion buttons (Capture-phase `GestureClick`, delay `max(delay_ms, 300)` when `long_press.enabled`) forget one learned usage record and/or the personal dictionary entry without accepting the suggestion; core `Usage::{forget, forget_from, forget_word}` and `dictionary::{forget_from, forget_word}` with unit tests; status `Forgotten:` / `Not a learned word`; count-only log `KIBO suggest forgotten usage=N dictionary=0|1`; the usage-file path is skipped entirely when `keyboard.learning` is off.

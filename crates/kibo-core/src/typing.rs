@@ -18,6 +18,9 @@ use crate::translate::{is_arabic_letter, is_latin_letter};
 /// Text that replaces the first space when a second space follows a word.
 pub const DOUBLE_SPACE_TEXT: &str = ". ";
 
+/// Punctuation marks tidied by [`punctuation_spacing`].
+const PUNCTUATION_SPACING_MARKS: &[char] = &['.', ',', '!', '?', ';', ':', '،', '؛', '؟'];
+
 /// Default text shortcuts: typed word (without separator) and expansion.
 const SHORTCUTS: &[(&str, &str)] = &[
     ("brb", "Be right back"),
@@ -35,6 +38,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct AidState {
     trailing_space: bool,
+    auto_space: bool,
     sentence_start: bool,
     last_word_char: bool,
 }
@@ -47,6 +51,9 @@ const AID_HISTORY_LIMIT: usize = 128;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypingAid {
     trailing_space: bool,
+    /// True after an automatic replacement ended with `mark + " "` (double
+    /// space period or smart punctuation), so the next mark can tidy it too.
+    auto_space: bool,
     sentence_start: bool,
     last_word_char: bool,
     history: Vec<AidState>,
@@ -56,6 +63,7 @@ impl Default for TypingAid {
     fn default() -> Self {
         Self {
             trailing_space: false,
+            auto_space: false,
             sentence_start: true,
             last_word_char: false,
             history: Vec::new(),
@@ -76,12 +84,23 @@ impl TypingAid {
         self.sentence_start
     }
 
+    /// True after double-space or punctuation spacing left `mark + " "`.
+    pub fn auto_space(&self) -> bool {
+        self.auto_space
+    }
+
+    /// Mark that the latest replacement ended with an automatic space.
+    pub fn mark_auto_space(&mut self) {
+        self.auto_space = true;
+    }
+
     fn record(&mut self) {
         if self.history.len() >= AID_HISTORY_LIMIT {
             self.history.remove(0);
         }
         self.history.push(AidState {
             trailing_space: self.trailing_space,
+            auto_space: self.auto_space,
             sentence_start: self.sentence_start,
             last_word_char: self.last_word_char,
         });
@@ -93,6 +112,7 @@ impl TypingAid {
     pub fn on_text(&mut self, text: &str) {
         for ch in text.chars() {
             self.record();
+            self.auto_space = false;
             match ch {
                 ' ' | '\t' => {
                     self.trailing_space = self.last_word_char;
@@ -120,10 +140,12 @@ impl TypingAid {
     pub fn on_backspace(&mut self) {
         if let Some(prev) = self.history.pop() {
             self.trailing_space = prev.trailing_space;
+            self.auto_space = prev.auto_space;
             self.sentence_start = prev.sentence_start;
             self.last_word_char = prev.last_word_char;
         } else {
             self.trailing_space = false;
+            self.auto_space = false;
             self.last_word_char = false;
             self.sentence_start = true;
         }
@@ -141,6 +163,7 @@ impl TypingAid {
     pub fn reset_sentence(&mut self) {
         self.sentence_start = true;
         self.trailing_space = false;
+        self.auto_space = false;
         self.last_word_char = false;
         self.history.clear();
     }
@@ -148,6 +171,24 @@ impl TypingAid {
 
 /// True when typing a single space should replace the previous space with a
 /// period and a space (KBoard double-space period).
+/// Smart punctuation spacing: when a single punctuation mark is typed right
+/// after one trailing space (`hello .`), return the replacement `mark + " "`
+/// so the stray space before the mark is removed and the next word still has
+/// a space after the mark. Returns `None` for other input, at sentence start
+/// and after two or more spaces. Matches KBoard's smart punctuation behavior
+/// for the marks below, extended with Arabic punctuation.
+pub fn punctuation_spacing(aid: &TypingAid, text: &str) -> Option<String> {
+    let mut chars = text.chars();
+    let mark = chars.next()?;
+    if chars.next().is_some() || !PUNCTUATION_SPACING_MARKS.contains(&mark) {
+        return None;
+    }
+    if !aid.trailing_space() && !aid.auto_space() {
+        return None;
+    }
+    Some(format!("{mark} "))
+}
+
 pub fn is_double_space(aid: &TypingAid, text: &str) -> bool {
     aid.trailing_space() && text == " "
 }
@@ -331,6 +372,40 @@ pub fn nearby_correction(word: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn punctuation_spacing_tidies_a_space_before_marks() {
+        let mut en = TypingAid::new();
+        en.on_text("hello ");
+        assert_eq!(punctuation_spacing(&en, ".").as_deref(), Some(". "));
+        assert_eq!(punctuation_spacing(&en, ",").as_deref(), Some(", "));
+        assert_eq!(punctuation_spacing(&en, "!").as_deref(), Some("! "));
+        assert_eq!(punctuation_spacing(&en, "a"), None);
+        // Two spaces or a sentence start do not trigger the change.
+        let mut two = TypingAid::new();
+        two.on_text("hello  ");
+        assert_eq!(punctuation_spacing(&two, "."), None);
+        let mut start = TypingAid::new();
+        assert_eq!(punctuation_spacing(&start, "."), None);
+        start.on_text(" ");
+        assert_eq!(punctuation_spacing(&start, "."), None);
+        // Arabic marks work after an Arabic word and a space.
+        let mut ar = TypingAid::new();
+        ar.on_text("مرحبا ");
+        assert_eq!(punctuation_spacing(&ar, "،").as_deref(), Some("، "));
+        assert_eq!(punctuation_spacing(&ar, "؟").as_deref(), Some("؟ "));
+        // An automatic space left by double-space period also tidies the next mark.
+        let mut auto = TypingAid::new();
+        auto.on_text("hi ");
+        auto.on_backspace();
+        auto.on_text(DOUBLE_SPACE_TEXT);
+        auto.mark_auto_space();
+        assert!(auto.auto_space());
+        assert_eq!(punctuation_spacing(&auto, "!").as_deref(), Some("! "));
+        // Typing a normal character clears the automatic-space flag.
+        auto.on_text("word");
+        assert!(!auto.auto_space());
+    }
 
     #[test]
     fn double_space_period_only_after_a_space() {

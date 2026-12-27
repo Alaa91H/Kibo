@@ -142,6 +142,21 @@ pub fn badge(det: &Detection) -> Option<String> {
     }
 }
 
+/// Format an OTP code for highlighting: a 6-digit code splits into two groups
+/// (`654321` → `654 321`), other lengths stay as digits. Non-ASCII digits are
+/// converted to Latin digits first (ADR-0015).
+pub fn format_otp(code: &str) -> String {
+    let digits = crate::digits::latin_digits(code)
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect::<String>();
+    if digits.len() == 6 {
+        format!("{} {}", &digits[..3], &digits[3..])
+    } else {
+        digits
+    }
+}
+
 /// True when `det` belongs to the selected filter.
 pub fn matches_filter(det: &Detection, filter: ClipFilter) -> bool {
     match filter {
@@ -223,5 +238,15 @@ mod tests {
         assert_eq!(ClipFilter::from_name("Links"), Some(ClipFilter::Links));
         assert_eq!(ClipFilter::from_name("bad"), None);
         assert_eq!(ClipFilter::Otp.name(), "otp");
+    }
+
+    #[test]
+    fn otp_display_groups_six_digits_and_keeps_other_lengths() {
+        assert_eq!(format_otp("654321"), "654 321");
+        assert_eq!(format_otp(" 12-34-56 "), "123 456");
+        assert_eq!(format_otp("4821"), "4821");
+        assert_eq!(format_otp("12345678"), "12345678");
+        assert_eq!(format_otp("٦٥٤٣٢١"), "654 321");
+        assert_eq!(format_otp("no digits"), "");
     }
 }

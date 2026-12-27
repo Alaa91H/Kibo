@@ -347,26 +347,40 @@ fn emoji_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
 fn clipboard_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     let texts = st.clip_store.visible_texts(usize::MAX);
     let filtered = kibo_core::clipboard_detect::filter_texts(&texts, st.clip_filter);
-    let mut rows: Vec<Vec<KeySpec>> = filtered
-        .into_iter()
-        .take(kibo_core::clipboard_store::DISPLAY_LIMIT)
-        .map(|text| {
-            let text = text.clone();
-            let mut label = summarize(&text, CLIPBOARD_LABEL_CHARS);
-            if let Some(badge) =
-                kibo_core::clipboard_detect::badge(&kibo_core::clipboard_detect::detect(&text))
-            {
-                label = format!("{badge} {label}");
-            }
-            if st.clip_store.is_pinned(&text) {
-                label = format!("📌 {label}");
-            }
-            vec![KeySpec {
-                kind: KeyKind::Text(text.clone()),
-                label,
-            }]
-        })
-        .collect();
+    let mut rows: Vec<Vec<KeySpec>> = Vec::new();
+    if st.clip_store.paused {
+        rows.push(vec![KeySpec {
+            kind: KeyKind::ClipPausedBanner,
+            label: st.strings.clip_paused_banner.to_string(),
+        }]);
+    }
+    rows.extend(
+        filtered
+            .into_iter()
+            .take(kibo_core::clipboard_store::DISPLAY_LIMIT)
+            .map(|text| {
+                let text = text.clone();
+                let det = kibo_core::clipboard_detect::detect(&text);
+                let mut label = if det.kind == kibo_core::clipboard_detect::ClipKind::Otp {
+                    // KBoard-style OTP highlight: lock badge and grouped digits.
+                    let code = det.digits.as_deref().unwrap_or(&text);
+                    format!("🔑 {}", kibo_core::clipboard_detect::format_otp(code))
+                } else {
+                    let mut label = summarize(&text, CLIPBOARD_LABEL_CHARS);
+                    if let Some(badge) = kibo_core::clipboard_detect::badge(&det) {
+                        label = format!("{badge} {label}");
+                    }
+                    label
+                };
+                if st.clip_store.is_pinned(&text) {
+                    label = format!("📌 {label}");
+                }
+                vec![KeySpec {
+                    kind: KeyKind::Text(text.clone()),
+                    label,
+                }]
+            }),
+    );
     let pause_label = if st.clip_store.paused {
         st.strings.clip_resume
     } else {

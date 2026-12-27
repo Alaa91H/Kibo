@@ -66,6 +66,9 @@ pub struct Strings {
     pub clip_manage: &'static str,
     pub clip_filter: &'static str,
     pub clip_chars_unit: &'static str,
+    pub clip_paused_banner: &'static str,
+    pub quick_paste_tooltip: &'static str,
+    pub quick_dismiss_tooltip: &'static str,
     pub translate_tooltip: &'static str,
     pub translate_placeholder: &'static str,
     pub translate_run: &'static str,
@@ -92,6 +95,7 @@ pub struct Strings {
     pub settings_learning: &'static str,
     pub settings_autocorrect: &'static str,
     pub settings_double_space: &'static str,
+    pub settings_punctuation_spacing: &'static str,
     pub settings_shortcuts: &'static str,
     pub settings_next_word: &'static str,
     pub settings_capitalize: &'static str,
@@ -175,6 +179,9 @@ pub fn strings(lang: Lang) -> Strings {
             clip_manage: "إدارة",
             clip_filter: "تصفية",
             clip_chars_unit: "حرف",
+            clip_paused_banner: "⏸ لا تُحفظ النسخ الجديدة",
+            quick_paste_tooltip: "لصق آخر نسخة (خلال 20 ثانية)",
+            quick_dismiss_tooltip: "إخفاء اللصق السريع",
             translate_tooltip: "الترجمة عبر خدمة إنترنت مجانية",
             translate_placeholder: "اكتب نصًا للترجمة ثم اضغط ⏎",
             translate_run: "ترجم",
@@ -201,6 +208,7 @@ pub fn strings(lang: Lang) -> Strings {
             settings_learning: "تعلّم الكلمات المقبولة",
             settings_autocorrect: "التصحيح التلقائي",
             settings_double_space: "نقطة المسافة المزدوجة",
+            settings_punctuation_spacing: "تباعد الترقيم",
             settings_shortcuts: "اختصارات الكتابة",
             settings_next_word: "توقع الكلمة التالية",
             settings_capitalize: "تكبير أول الجملة",
@@ -281,6 +289,9 @@ pub fn strings(lang: Lang) -> Strings {
             clip_manage: "Manage",
             clip_filter: "Filter",
             clip_chars_unit: "chars",
+            clip_paused_banner: "⏸ New copies are not being saved",
+            quick_paste_tooltip: "Paste the latest copy (fresh for 20 s)",
+            quick_dismiss_tooltip: "Dismiss quick paste",
             translate_tooltip: "Translate with a free online service",
             translate_placeholder: "Type text to translate, then press ⏎",
             translate_run: "Translate",
@@ -307,6 +318,7 @@ pub fn strings(lang: Lang) -> Strings {
             settings_learning: "Learn accepted words",
             settings_autocorrect: "Autocorrect",
             settings_double_space: "Double space period",
+            settings_punctuation_spacing: "Punctuation spacing",
             settings_shortcuts: "Text shortcuts",
             settings_next_word: "Next-word prediction",
             settings_capitalize: "Capitalize sentences",
@@ -377,6 +389,9 @@ mod tests {
             assert!(!s.clip_search_placeholder.is_empty() && !s.clip_save.is_empty());
             assert!(!s.clip_add.is_empty() && !s.clip_toggle_pin.is_empty());
             assert!(!s.clip_manage.is_empty() && !s.clip_chars_unit.is_empty());
+            assert!(!s.clip_paused_banner.is_empty());
+            assert!(!s.quick_paste_tooltip.is_empty() && !s.quick_dismiss_tooltip.is_empty());
+            assert!(!s.settings_punctuation_spacing.is_empty());
             assert!(!s.translate_tooltip.is_empty());
             assert!(!s.translate_placeholder.is_empty());
             assert!(!s.translate_run.is_empty());
