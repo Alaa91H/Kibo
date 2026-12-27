@@ -779,6 +779,18 @@ click_button sugg0
 EXP_HAMZA=$(python3 -c 'import sys; print(sys.argv[1][:-2] + "\u0623\u0646\u0627", end="")' "$TXT_HAMZA")
 if wait_field "$EXP_HAMZA"; then pass "B hamza-insensitive suggestion: 'ان' -> slot 0 'أنا' replaced the typed prefix"; else fail "B hamza suggestion failed: got \"$(field_get text)\" expected \"$EXP_HAMZA\""; fi
 wait_log '^KIBO suggest accept word="أنا" chars=3 inserted=true' && pass "B 'أنا' accept logged (word=أنا, 3 chars replaced)" || fail "B no أنا accept log: $(grep '^KIBO suggest' "$RT/kibo.log" | tail -2)"
+# Same-length hamza spelling: typed 'انا' suggests 'أنا' first and accepting
+# replaces the typed letters with the correct spelling.
+click_label "."
+sleep 0.15
+for LAB in ا ن ا; do click_label "$LAB"; sleep 0.15; done
+TXT_ANA=$(field_get text)
+ANA0=$(grep -c '^KIBO suggest accept word="أنا" chars=3 inserted=true' "$RT/kibo.log" || true)
+click_button sugg0
+EXP_ANA=$(python3 -c 'import sys; print(sys.argv[1][:-3] + "\u0623\u0646\u0627", end="")' "$TXT_ANA")
+if wait_field "$EXP_ANA"; then pass "B same-length hamza suggestion: 'انا' -> slot 0 'أنا' replaced the typed letters"; else fail "B same-length hamza suggestion failed: got \"$(field_get text)\" expected \"$EXP_ANA\""; fi
+ANA1=$(grep -c '^KIBO suggest accept word="أنا" chars=3 inserted=true' "$RT/kibo.log" || true)
+if [ "${ANA1:-0}" -gt "${ANA0:-0}" ]; then pass "B same-length 'أنا' accept logged (chars=3 inserted=true)"; else fail "B no new أنا accept log for the same-length correction"; fi
 # Alef maqsura folding: typed 'علي' suggests 'على' first, and accepting
 # replaces the typed letters with the correct spelling.
 click_label "."

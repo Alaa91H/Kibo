@@ -137,18 +137,6 @@ fn short_then_alpha(a: &String, b: &String) -> std::cmp::Ordering {
         .then_with(|| a.cmp(b))
 }
 
-/// True when `word` and `typed` have the same letters except that `word`
-/// spells a final alef maqsura or teh marbuta correctly (`على` vs `علي`).
-fn fixes_final_letter(word: &str, typed: &str) -> bool {
-    let word_chars: Vec<char> = word.chars().filter(|ch| !is_arabic_mark(*ch)).collect();
-    let typed_chars: Vec<char> = typed.chars().filter(|ch| !is_arabic_mark(*ch)).collect();
-    word_chars.len() == typed_chars.len()
-        && word_chars
-            .iter()
-            .zip(&typed_chars)
-            .any(|(a, b)| matches!((*a, *b), ('ى', 'ي') | ('ة', 'ه')))
-}
-
 /// Completions for `prefix`, best first: personal dictionary words that are
 /// not built in come first, then the built-in words; each group is ordered
 /// shortest completion first, then alphabetical.
@@ -157,7 +145,10 @@ fn fixes_final_letter(word: &str, typed: &str) -> bool {
 /// in lowercase; Arabic prefixes are matched while ignoring harakat, tatweel,
 /// hamza forms, alef maqsura and teh marbuta. A full-length Arabic word with
 /// another spelling that folds to the typed letters is offered as a correction
-/// (`علي` → `على`, `مدرسه` → `مدرسة`). Words made of other scripts, a prefix
+/// (`علي` → `على`, `مدرسه` → `مدرسة`). Same-length corrections cover words of
+/// three or more letters, including hamza spellings (`انا` → `أنا`,
+/// `اخر` → `آخر`), while two-letter variants (`ان` → `إن`) are left out so
+/// `ان` still suggests `أنا` first. Words made of other scripts, a prefix
 /// shorter than [`MIN_PREFIX_CHARS`], or a prefix equal to a word with the
 /// same spelling yield no suggestions.
 pub fn suggestions_for(prefix: &str, max: usize) -> Vec<String> {
@@ -196,13 +187,11 @@ pub fn suggestions_with(prefix: &str, max: usize, extra: &[String]) -> Vec<Strin
         if len > count {
             return matches(word);
         }
-        // Same length: only an Arabic word with a different spelling that
-        // folds to the typed letters is a useful replacement suggestion.
-        arabic
-            && len == count
-            && len >= 3
-            && normalize_arabic(word) == wanted
-            && fixes_final_letter(word, prefix)
+        // Same length: an Arabic word of three or more letters with another
+        // spelling that folds to the typed letters is a useful correction.
+        // Two-letter hamza variants (ان -> إن) are left out so `ان` still
+        // suggests `أنا` first.
+        arabic && len == count && len >= 3 && normalize_arabic(word) == wanted && word != prefix
     };
     let mut builtin: Vec<String> = words
         .iter()
@@ -612,6 +601,16 @@ mod tests {
         let got = suggestions_for("مدرسه", 3);
         assert_eq!(got.first().map(String::as_str), Some("مدرسة"), "{got:?}");
         assert!(requires_replacement("مدرسه", "مدرسة"));
+        // Same-length hamza spelling is corrected as well.
+        let got = suggestions_for("انا", 3);
+        assert_eq!(got.first().map(String::as_str), Some("أنا"), "{got:?}");
+        assert!(requires_replacement("انا", "أنا"));
+        let got = suggestions_for("اخر", 3);
+        assert_eq!(got.first().map(String::as_str), Some("آخر"), "{got:?}");
+        assert!(requires_replacement("اخر", "آخر"));
+        // A two-letter hamza variant is not a correction: `ان` keeps `أنا` first.
+        let got = suggestions_for("ان", 3);
+        assert_eq!(got.first().map(String::as_str), Some("أنا"), "{got:?}");
         // The exact spelling of a word is not offered again.
         assert!(suggestions_for("على", 3).iter().all(|w| w != "على"));
         assert!(suggestions_for("مدرسة", 3).iter().all(|w| w != "مدرسة"));

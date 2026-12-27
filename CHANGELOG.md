@@ -12,11 +12,11 @@ Completion-plan Phase 5 (partial): better Arabic suggestion matching, personal-w
 
 ### Added (completion plan Phase 5, partial)
 
-- **Arabic spelling folds in suggestions**: matching ignores alef maqsura/yeh (`علي` matches `على`) and teh marbuta/heh (`مدرسه` matches `مدرسة`) in addition to hamza forms, harakat and tatweel. Accepting a suggestion whose spelling differs from the typed letters erases the typed word and types the correct spelling, including same-length corrections (`علي` → slot 0 `على`, 3 chars replaced). Unit-tested and verified in Sway.
+- **Arabic spelling folds in suggestions**: matching ignores alef maqsura/yeh (`علي` matches `على`) and teh marbuta/heh (`مدرسه` matches `مدرسة`) in addition to hamza forms, harakat and tatweel. Accepting a suggestion whose spelling differs from the typed letters erases the typed word and types the correct spelling, including same-length corrections (`انا` → slot 0 `أنا`, `اخر` → `آخر`, `علي` → `على`, `مدرسه` → `مدرسة`, 3 or more letters). Two-letter hamza variants stay out of the equal-length rule, so `ان` still suggests `أنا` first. Unit-tested and verified in Sway (`انا` → `أنا` and `علي` → `على`).
 - **Personal words rank first**: personal dictionary words that are not built in now come before built-in words; duplicates stay once in their built-in position. Built-in words still sort shortest completion first, then alphabetical (frequency lists are not added yet). Unit-tested.
 - **Stale word timeout**: a tracked word is cancelled after 5 seconds without typing (`KIBO suggest cleared reason=timeout`) and the suggestion bar empties; each typed key or accepted suggestion restarts the timer. Unit-tested and verified in Sway.
-- Still pending from Phase 5: Hunspell dictionaries and frequency lists (with license review), frequency/usage ranking, autocorrect off by default with Backspace undo, cancel on active-window change, profanity filter, tashkeel help and grammar hints.
-- Tests: 3 new kibo-core unit tests (130 total: kibo-core 76, kibo-platform 39, kibo-app 15); Sway PASS=254 FAIL=0 (adds `علي` → `على`, stale-word timeout and post-timeout focus checks); X11 PASS=209 FAIL=0 re-checked.
+- Still pending from Phase 5: Hunspell dictionaries and frequency lists (with license review), moving the word lists into `data/` files, frequency/usage ranking, optional learned word counts, autocorrect off by default with Backspace undo, cancel on active-window change, profanity filter, tashkeel help and grammar hints.
+- Tests: 3 new kibo-core unit tests (130 total: kibo-core 76, kibo-platform 39, kibo-app 15); Sway PASS=256 FAIL=0 (adds `انا` → `أنا`, `علي` → `على`, stale-word timeout, inactive slot after timeout and post-timeout focus checks); X11 PASS=209 FAIL=0 re-checked.
 
 Completion-plan Phase 4 (partial): persistent clipboard history with pins and a management CLI.
 

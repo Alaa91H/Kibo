@@ -1,9 +1,11 @@
 //! Suggestion bar actions (WA-01): show word completions and accept one.
 //!
-//! Suggestions come from the small built-in word list in `kibo_core::suggest`;
-//! accepting a suggestion types only the missing letters through the normal
-//! injection path, so it is plain text in the focused app (no clipboard, no
-//! Enter, nothing before the user clicks a suggestion).
+//! Suggestions come from the built-in lists and the personal dictionary in
+//! `kibo_core::suggest`; accepting a suggestion types only the missing letters
+//! through the normal injection path (or replaces the typed word when the
+//! Arabic spelling differs), so it is plain text in the focused app (no
+//! clipboard, no Enter, nothing before the user clicks a suggestion). A timer
+//! cancels a tracked word after a pause.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -31,7 +33,7 @@ pub(crate) fn wire(state: &Rc<RefCell<KeyboardApp>>) {
     let st = Rc::clone(state);
     glib::timeout_add_seconds_local(1, move || {
         let mut app = st.borrow_mut();
-        if app.tracker.expire(Instant::now()) {
+        if app.tracker.expire(Instant::now()) && app.config.keyboard.suggestions {
             app.emit("KIBO suggest cleared reason=timeout");
             refresh(&mut app);
         }
