@@ -118,6 +118,16 @@ if "$KIBO" dictionary add "bad word" > "$RT/dict_bad.out" 2>&1; then
 else
   pass "dictionary add rejects a word with spaces with a non-zero exit"
 fi
+if "$KIBO" dictionary add "fuck" > "$RT/dict_filtered.out" 2>&1 || grep -q "^fuck$" "$DICT"; then
+  fail "dictionary add accepted a filtered English word"
+else
+  pass "dictionary add rejects a word on the profanity filter list"
+fi
+if "$KIBO" dictionary add "شرموطة" > "$RT/dict_filtered_ar.out" 2>&1 || grep -q "شرموطة" "$DICT"; then
+  fail "dictionary add accepted a filtered Arabic word"
+else
+  pass "dictionary add rejects an Arabic word on the profanity filter list"
+fi
 OUT=$("$KIBO" dictionary add "مرحبا" 2>&1)
 [ "$OUT" = "added: مرحبا" ] && pass "dictionary add accepts Arabic words" || fail "dictionary Arabic add: $OUT"
 printf '# exported words\nKiboword\nZebra\n' > "$RT/dict_import.txt"

@@ -95,7 +95,7 @@ impl Capabilities {
         lines.push((
             "writing aid",
             "partial",
-            "local word suggestions from data word lists (English + Arabic) plus an optional personal dictionary, optional learned usage counts, optional autocorrect (off by default); no grammar checking"
+            "local word suggestions from data word lists (English + Arabic) plus an optional personal dictionary, a small profanity filter, optional learned usage counts, optional autocorrect (off by default); no grammar checking"
                 .into(),
         ));
         lines.push((
@@ -216,6 +216,7 @@ mod tests {
         assert!(writing.2.contains("word suggestions"), "{}", writing.2);
         assert!(writing.2.contains("autocorrect"), "{}", writing.2);
         assert!(writing.2.contains("off by default"), "{}", writing.2);
+        assert!(writing.2.contains("profanity filter"), "{}", writing.2);
         assert!(!c.feature_supported("writing aid"));
         let translation = lines
             .iter()

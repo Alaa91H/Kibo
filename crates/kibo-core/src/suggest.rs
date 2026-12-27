@@ -9,6 +9,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::profanity::is_blocked;
 use crate::translate::{is_arabic_letter, is_latin_letter};
 use crate::usage::Usage;
 use crate::worddata::{arabic_words, english_words};
@@ -130,16 +131,17 @@ pub fn suggestions_ranked(
         // suggests `أنا` first.
         arabic && len == count && len >= 3 && normalize_arabic(word) == wanted && word != prefix
     };
+    // Profanity filter (ADR-0018): filtered words are never suggested.
     let mut builtin: Vec<String> = words
         .iter()
-        .filter(|word| eligible(word))
+        .filter(|word| eligible(word) && !is_blocked(word))
         .cloned()
         .collect();
     builtin.sort_by(|a, b| rank_words(a, b, usage));
     // Personal words that are not built in come before built-in words.
     let mut personal: Vec<String> = extra
         .iter()
-        .filter(|word| eligible(word) && !builtin.contains(word))
+        .filter(|word| eligible(word) && !is_blocked(word) && !builtin.contains(word))
         .cloned()
         .collect();
     personal.sort_by(|a, b| rank_words(a, b, usage));

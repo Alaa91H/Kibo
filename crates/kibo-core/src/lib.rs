@@ -11,7 +11,8 @@
 //! * `worddata`: word-list data files with embedded fallback (ADR-0018).
 //! * [`dictionary`]: personal dictionary for the suggestion bar (WA-08).
 //! * [`usage`]: optional learned counts of accepted suggestions (ADR-0018).
-//! * [`autocorrect`]: optional single-candidate autocorrect (ADR-0018).
+//! * [`autocorrect`]: optional autocorrect from a curated typo table (ADR-0018).
+//! * [`profanity`]: local stem filter for suggestions and personal words.
 
 pub mod alternates;
 pub mod autocorrect;
@@ -23,6 +24,7 @@ pub mod history;
 pub mod keys;
 pub mod layout;
 pub mod pages;
+pub mod profanity;
 pub mod suggest;
 pub mod translate;
 pub mod usage;

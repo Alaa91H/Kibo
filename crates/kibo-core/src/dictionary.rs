@@ -160,8 +160,12 @@ impl Dictionary {
     }
 
     /// Add one word. Returns the normalized word and whether it was new.
+    /// Words on the profanity filter list are refused.
     pub fn add(&mut self, input: &str) -> Result<(String, bool)> {
         let word = normalize_word(input)?;
+        if crate::profanity::is_blocked(&word) {
+            bail!("word '{word}' is not allowed by the profanity filter");
+        }
         match self.words.binary_search(&word) {
             Ok(_) => Ok((word, false)),
             Err(index) => {
@@ -190,6 +194,11 @@ impl Dictionary {
     /// checked before `self` changes; returns the number of new words.
     pub fn import(&mut self, text: &str) -> Result<usize> {
         let incoming = Self::from_text(text)?;
+        for word in &incoming.words {
+            if crate::profanity::is_blocked(word) {
+                bail!("word '{word}' is not allowed by the profanity filter");
+            }
+        }
         let mut merged: BTreeSet<String> = self.words.iter().cloned().collect();
         let before = merged.len();
         for word in incoming.words {
@@ -243,6 +252,18 @@ mod tests {
         assert!(normalize_word("O'Brien").is_err());
         assert!(normalize_word("covid19").is_err());
         assert!(normalize_word("well-known").is_err());
+    }
+
+    #[test]
+    fn filtered_words_are_refused_on_add_and_import() {
+        let mut dict = Dictionary::default();
+        assert!(dict.add("fuck").is_err());
+        assert!(dict.add("Fucking").is_err());
+        assert!(dict.add("شرموطة").is_err());
+        assert!(dict.is_empty());
+        assert!(dict.add("hello").is_ok());
+        assert!(dict.import("fine\nfucking\n").is_err());
+        assert_eq!(dict.words(), ["hello"]);
     }
 
     #[test]

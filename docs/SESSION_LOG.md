@@ -4,6 +4,13 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### Completion plan Phase 5 (partial) — local profanity filter
+
+- New `kibo_core::profanity`: `is_blocked(word)` matches a small project-owned stem list (17 English stems and 8 Arabic stems) optionally followed by one listed short suffix (English `s`, `es`, `ed`, `er`, `ers`, `ing`, `in`, `y`, `ty`, `ies`, `ier`, `iest`, `ting`; Arabic `ه`, `ات`, `ين`, `ون`, `ان`, `تين`, `هات`) after the suggestion normalization, so `FUCK`, `fucking`, `شرموطة`, `قَحْبَة`, `قحبات` are filtered while `pissarro`, `class`, `assassin`, `كتاب`, `زبون`, `ديك` and all 585 built-in words pass (covered by a unit test over both data lists).
+- `suggestions_ranked` drops blocked words from built-in and personal candidates; `Dictionary::add` and `import` refuse blocked words with `word '...' is not allowed by the profanity filter` (import validates all lines before changing anything; loading an old file still works and `remove` still removes a stored word). The doctor writing-aid line mentions the filter.
+- Tests: 3 profanity unit tests, 1 dictionary test, 1 suggestion test (149 total: kibo-core 94, kibo-platform 39, kibo-app 16). Sway checks `kibo dictionary add` refusing `fuck` and `شرموطة` and that neither enters `dictionary.txt` (PASS=272). X11 PASS=209.
+- Still open from Phase 5: Hunspell dictionaries, frequency lists and frequency ranking, cancel on active-window change, tashkeel help, grammar hints, coverage and latency measurements, a CLI to view or clear the usage file; the profanity list has no toggle.
+
 ### Completion plan Phase 5 (partial) — optional autocorrect with one-step Backspace undo
 
 - New `kibo_core::autocorrect`: `correction_for(word)` looks up a curated typo table only (16 English, 15 Arabic entries: `teh` → `the`, `adn` → `and`, `thier` → `their`, `هاذا` → `هذا`, `مدرسه` → `مدرسة`, `كلمه` → `كلمة`, `انا` → `أنا`), keeps Latin case (`Teh` → `The`, `TEH` → `THE`), and leaves Arabic words with diacritics alone. A review showed edit-distance guessing over the 305/280-word lists rewrote ordinary words (`dog` → `do`, `red` → `read`, `car` → `can`, `حالكم` → `حالك`), so the algorithm was replaced by the curated table; ordinary words, names and unlisted words are never changed. `UNDO_TIMEOUT` is 5 s.

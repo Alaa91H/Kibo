@@ -292,3 +292,18 @@ fn tracker_expires_stale_word_after_timeout() {
     assert!(tracker.expire(Instant::now() + WORD_TIMEOUT + Duration::from_secs(1)));
     assert_eq!(tracker.word(), "");
 }
+
+#[test]
+fn filtered_words_are_not_suggested() {
+    let blocked = vec!["fuck".to_string(), "fucking".to_string()];
+    assert!(suggestions_with("fuc", 3, &blocked).is_empty());
+    let mixed = vec![
+        "fuck".to_string(),
+        "fucking".to_string(),
+        "kibology".to_string(),
+    ];
+    assert_eq!(suggestions_with("kib", 3, &mixed), vec!["kibology"]);
+    let arabic = vec!["شرموطة".to_string(), "شركة".to_string()];
+    assert_eq!(suggestions_with("شر", 3, &arabic), vec!["شركة"]);
+    assert!(suggestions_with("شرمو", 3, &arabic).is_empty());
+}
