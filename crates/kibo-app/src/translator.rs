@@ -100,6 +100,10 @@ fn set_open(state: &Rc<RefCell<KeyboardApp>>, open: bool) {
         st.translator_open = open;
         if open {
             st.language_pick_source = false;
+            // Opening translation cancels an unfinished emoji search so keys
+            // go to the translation panel again.
+            st.emoji_query_active = false;
+            st.emoji_query.clear();
         }
         // Panel typing and inserted results are not part of the tracked word.
         st.break_word();
@@ -309,7 +313,9 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
         | KeyKind::EditPaste
         | KeyKind::ClipPause
         | KeyKind::ClipClear
-        | KeyKind::ClipManage => {
+        | KeyKind::ClipManage
+        | KeyKind::ClipFilter
+        | KeyKind::Emoji(_) => {
             return false;
         }
         KeyKind::Text(text) => {

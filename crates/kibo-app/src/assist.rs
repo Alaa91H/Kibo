@@ -54,58 +54,60 @@ pub(crate) fn clean_word(word: &str) -> String {
 /// never changes size while typing; empty slots have an empty label and are
 /// not sensitive.
 pub(crate) fn refresh(st: &mut KeyboardApp) {
-    let suggestions: Vec<String> =
-        if st.config.keyboard.suggestions && !st.translator_open && st.page == Page::Letters {
-            // Re-read the personal dictionary so `kibo dictionary` changes apply
-            // to the next keystroke without restarting the app. Learned usage
-            // counts are read only while learning is enabled.
-            let personal = kibo_core::dictionary::load_words();
-            let usage = if st.config.keyboard.learning {
-                kibo_core::usage::load_usage()
-            } else {
-                kibo_core::usage::Usage::default()
-            };
-            let ascii_word =
-                |w: &str| !w.is_empty() && w.chars().all(|ch| ch.is_ascii_alphabetic());
-            let mut list = if st.tracker.word().is_empty()
-                && !st.tracker.stale()
-                && st.config.typing.next_word
-                && ascii_word(&st.last_word)
-            {
-                let mut previous: Vec<&str> = Vec::new();
-                if ascii_word(&st.prev_word) {
-                    previous.push(st.prev_word.as_str());
-                }
-                previous.push(st.last_word.as_str());
-                kibo_core::freq::next_english_words(&previous, MAX_SUGGESTIONS)
-            } else {
-                st.tracker
-                    .suggestions_ranked(MAX_SUGGESTIONS, &personal, &usage)
-            };
-            // KBoard port K2: the proposed correction goes in the middle slot
-            // when it is not already one of the completions.
-            let typed = st.tracker.word().to_string();
-            if st.config.typing.middle_correction && !typed.is_empty() && !st.tracker.stale() {
-                let fix = kibo_core::autocorrect::correction_for(&typed).or_else(|| {
-                    if st.config.typing.nearby_correction {
-                        kibo_core::typing::nearby_correction(&typed)
-                    } else {
-                        None
-                    }
-                });
-                if let Some(fix) = fix
-                    && !fix.eq_ignore_ascii_case(&typed)
-                    && !list.iter().any(|w| w.eq_ignore_ascii_case(&fix))
-                {
-                    let at = list.len().min(1);
-                    list.insert(at, fix);
-                    list.truncate(MAX_SUGGESTIONS);
-                }
-            }
-            list
+    let suggestions: Vec<String> = if st.config.keyboard.suggestions
+        && !st.translator_open
+        && !st.emoji_query_active
+        && st.page == Page::Letters
+    {
+        // Re-read the personal dictionary so `kibo dictionary` changes apply
+        // to the next keystroke without restarting the app. Learned usage
+        // counts are read only while learning is enabled.
+        let personal = kibo_core::dictionary::load_words();
+        let usage = if st.config.keyboard.learning {
+            kibo_core::usage::load_usage()
         } else {
-            Vec::new()
+            kibo_core::usage::Usage::default()
         };
+        let ascii_word = |w: &str| !w.is_empty() && w.chars().all(|ch| ch.is_ascii_alphabetic());
+        let mut list = if st.tracker.word().is_empty()
+            && !st.tracker.stale()
+            && st.config.typing.next_word
+            && ascii_word(&st.last_word)
+        {
+            let mut previous: Vec<&str> = Vec::new();
+            if ascii_word(&st.prev_word) {
+                previous.push(st.prev_word.as_str());
+            }
+            previous.push(st.last_word.as_str());
+            kibo_core::freq::next_english_words(&previous, MAX_SUGGESTIONS)
+        } else {
+            st.tracker
+                .suggestions_ranked(MAX_SUGGESTIONS, &personal, &usage)
+        };
+        // KBoard port K2: the proposed correction goes in the middle slot
+        // when it is not already one of the completions.
+        let typed = st.tracker.word().to_string();
+        if st.config.typing.middle_correction && !typed.is_empty() && !st.tracker.stale() {
+            let fix = kibo_core::autocorrect::correction_for(&typed).or_else(|| {
+                if st.config.typing.nearby_correction {
+                    kibo_core::typing::nearby_correction(&typed)
+                } else {
+                    None
+                }
+            });
+            if let Some(fix) = fix
+                && !fix.eq_ignore_ascii_case(&typed)
+                && !list.iter().any(|w| w.eq_ignore_ascii_case(&fix))
+            {
+                let at = list.len().min(1);
+                list.insert(at, fix);
+                list.truncate(MAX_SUGGESTIONS);
+            }
+        }
+        list
+    } else {
+        Vec::new()
+    };
     // Fixed digits rule (ADR-0015): a suggestion is never shown with Arabic digits.
     let suggestions: Vec<String> = suggestions
         .into_iter()
@@ -122,7 +124,11 @@ pub(crate) fn refresh(st: &mut KeyboardApp) {
 /// Accept suggestion `index`: type the letters that are still missing.
 pub(crate) fn accept(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
     let mut st = state.borrow_mut();
-    if st.translator_open || st.page != Page::Letters || !st.config.keyboard.suggestions {
+    if st.translator_open
+        || st.emoji_query_active
+        || st.page != Page::Letters
+        || !st.config.keyboard.suggestions
+    {
         return;
     }
     let Some(word) = st.suggestions.get(index).cloned() else {

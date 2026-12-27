@@ -49,6 +49,10 @@ pub enum KeyKind {
     ClipClear,
     /// Clipboard page toolbar: open the focusable clipboard manager window.
     ClipManage,
+    /// Clipboard page toolbar: cycle All/Text/Links/OTP filter.
+    ClipFilter,
+    /// Emoji page controls and items (KBoard port Phase K5 UI).
+    Emoji(crate::emoji_ui::EmojiAction),
 }
 
 #[derive(Debug, Clone)]
@@ -126,6 +130,15 @@ pub struct KeyboardApp {
     pub bubble_options: Vec<String>,
     /// Clipboard clear waits for a second click after the first arms it.
     pub clip_clear_armed: bool,
+    /// Clipboard page filter (All/Text/Links/OTP).
+    pub clip_filter: kibo_core::clipboard_detect::ClipFilter,
+    /// Emoji page view, page, skin tone and favorite-mode state (K5 UI).
+    pub emoji_view: crate::emoji_ui::EmojiView,
+    pub emoji_page: usize,
+    pub emoji_skin_tone: u8,
+    pub emoji_favorite_mode: bool,
+    pub emoji_query_active: bool,
+    pub emoji_query: String,
     pub injector: InjectHandle,
     pub injection_rx: Receiver<InjectDone>,
     pub injection_seq: u64,
@@ -343,6 +356,13 @@ impl KeyboardApp {
             bubble_key: String::new(),
             bubble_options: Vec::new(),
             clip_clear_armed: false,
+            clip_filter: kibo_core::clipboard_detect::ClipFilter::All,
+            emoji_view: crate::emoji_ui::EmojiView::Top,
+            emoji_page: 0,
+            emoji_skin_tone: 0,
+            emoji_favorite_mode: false,
+            emoji_query_active: false,
+            emoji_query: String::new(),
             injector,
             injection_rx,
             injection_seq: 0,
@@ -650,6 +670,15 @@ impl KeyboardApp {
         {
             // Keep memory-only unpinned items while offline CLI edits apply.
             self.clip_store.reload_keep_session(&path);
+        }
+        if page != Page::Letters {
+            // Leaving the query input ends an unfinished emoji search.
+            self.emoji_query_active = false;
+            self.emoji_query.clear();
+        }
+        if page != Page::Emoji {
+            // Favorite mode is scoped to the emoji page.
+            self.emoji_favorite_mode = false;
         }
         self.page = page;
         // A page switch ends the word being tracked for suggestions.

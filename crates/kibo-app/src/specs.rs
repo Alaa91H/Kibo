@@ -3,11 +3,12 @@
 
 use kibo_core::history::summarize;
 use kibo_core::keys::display_label;
-use kibo_core::pages::{EMOJI_ROWS, SYMBOL_ROWS};
+use kibo_core::pages::SYMBOL_ROWS;
 use kibo_core::translate::LANGUAGES;
 use kibo_platform::inject::{ControlKey, Modifier};
 
 use crate::app::{KeyKind, KeySpec, KeyboardApp};
+use crate::emoji_ui::{self, EmojiAction};
 use crate::i18n::Lang;
 
 /// Longest label shown on a clipboard history button.
@@ -286,21 +287,71 @@ fn symbols_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     rows
 }
 
+fn emoji_control(action: EmojiAction, label: &str) -> KeySpec {
+    KeySpec {
+        kind: KeyKind::Emoji(action),
+        label: label.to_string(),
+    }
+}
+
 fn emoji_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
-    let mut rows: Vec<Vec<KeySpec>> = EMOJI_ROWS
-        .iter()
-        .map(|row| row.iter().map(|text| text_key(text)).collect())
-        .collect();
-    rows.push(compact_bottom_row(st));
+    let skin_label = if st.emoji_skin_tone == 0 {
+        st.strings.emoji_skin.to_string()
+    } else {
+        format!(
+            "{} {}",
+            st.strings.emoji_skin,
+            emoji_ui::skin_badge(st.emoji_skin_tone)
+        )
+    };
+    let fav_label = if st.emoji_favorite_mode {
+        format!("{}✓", st.strings.emoji_fav_mode)
+    } else {
+        st.strings.emoji_fav_mode.to_string()
+    };
+    let mut rows = vec![vec![
+        emoji_control(EmojiAction::Top, st.strings.emoji_top),
+        emoji_control(EmojiAction::Category, st.strings.emoji_category),
+        emoji_control(EmojiAction::Favorites, "★"),
+        emoji_control(EmojiAction::Recent, "🕘"),
+        emoji_control(EmojiAction::Kaomoji, "ツ"),
+        emoji_control(EmojiAction::Search, "🔍"),
+        emoji_control(EmojiAction::Skin, &skin_label),
+        emoji_control(EmojiAction::FavoriteMode, &fav_label),
+    ]];
+    for chunk in emoji_ui::page_items(st).chunks(8) {
+        rows.push(
+            chunk
+                .iter()
+                .map(|item| {
+                    emoji_control(
+                        EmojiAction::Pick {
+                            glyph: item.base.clone(),
+                            emoji: item.emoji,
+                        },
+                        &item.glyph,
+                    )
+                })
+                .collect(),
+        );
+    }
+    let mut bottom = vec![
+        emoji_control(EmojiAction::Prev, "‹"),
+        emoji_control(EmojiAction::Next, "›"),
+    ];
+    bottom.extend(compact_bottom_row(st));
+    rows.push(bottom);
     rows
 }
 
 fn clipboard_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
-    let mut rows: Vec<Vec<KeySpec>> = st
-        .clip_store
-        .visible_texts(kibo_core::clipboard_store::DISPLAY_LIMIT)
+    let texts = st.clip_store.visible_texts(usize::MAX);
+    let filtered = kibo_core::clipboard_detect::filter_texts(&texts, st.clip_filter);
+    let mut rows: Vec<Vec<KeySpec>> = filtered
         .into_iter()
+        .take(kibo_core::clipboard_store::DISPLAY_LIMIT)
         .map(|text| {
+            let text = text.clone();
             let mut label = summarize(&text, CLIPBOARD_LABEL_CHARS);
             if let Some(badge) =
                 kibo_core::clipboard_detect::badge(&kibo_core::clipboard_detect::detect(&text))
@@ -333,6 +384,10 @@ fn clipboard_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
         KeySpec {
             kind: KeyKind::ClipManage,
             label: st.strings.clip_manage.to_string(),
+        },
+        KeySpec {
+            kind: KeyKind::ClipFilter,
+            label: format!("{}: {}", st.strings.clip_filter, st.clip_filter.name()),
         },
     ]);
     rows.push(compact_bottom_row(st));

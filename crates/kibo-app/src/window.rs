@@ -202,6 +202,10 @@ pub fn hide_window(state: &Rc<RefCell<KeyboardApp>>) {
         // may stay stuck after hide or close (ADR-0017).
         s.break_word();
         s.clear_modifiers();
+        // Hiding cancels an unfinished emoji search and leaves favorite mode.
+        s.emoji_query_active = false;
+        s.emoji_query.clear();
+        s.emoji_favorite_mode = false;
         s.bubble_visible = false;
         s.bubble_key.clear();
         s.bubble_options.clear();

@@ -133,6 +133,21 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                 KeyKind::ClipPause | KeyKind::ClipClear | KeyKind::ClipManage => {
                     button.set_size_request(130, key_height)
                 }
+                KeyKind::ClipFilter => button.set_size_request(116, key_height),
+                KeyKind::Emoji(crate::emoji_ui::EmojiAction::Pick { .. }) => {
+                    button.set_size_request(78, key_height);
+                    if let Some(label) = button
+                        .child()
+                        .and_then(|child| child.downcast::<gtk::Label>().ok())
+                    {
+                        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                        label.set_max_width_chars(8);
+                    }
+                }
+                KeyKind::Emoji(
+                    crate::emoji_ui::EmojiAction::Prev | crate::emoji_ui::EmojiAction::Next,
+                ) => button.set_size_request(52, key_height),
+                KeyKind::Emoji(_) => button.set_size_request(84, key_height),
                 KeyKind::Text(text) if text == " " => button.set_size_request(200, key_height),
                 KeyKind::Text(_) => {}
             }
@@ -486,6 +501,28 @@ fn click_clip_delete(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
     request_rebuild(state);
 }
 
+fn click_clip_filter(state: &Rc<RefCell<KeyboardApp>>) {
+    use kibo_core::clipboard_detect::{ClipFilter, filter_texts};
+    reload_clipboard(state);
+    let (filter, shown) = {
+        let mut st = state.borrow_mut();
+        st.clip_filter = match st.clip_filter {
+            ClipFilter::All => ClipFilter::Text,
+            ClipFilter::Text => ClipFilter::Links,
+            ClipFilter::Links => ClipFilter::Otp,
+            ClipFilter::Otp => ClipFilter::All,
+        };
+        let texts = st.clip_store.visible_texts(usize::MAX);
+        let shown = filter_texts(&texts, st.clip_filter).len();
+        (st.clip_filter, shown)
+    };
+    state.borrow().emit(&format!(
+        "KIBO clipboard filter={} entries={shown}",
+        filter.name()
+    ));
+    request_rebuild(state);
+}
+
 fn click_clip_pause(state: &Rc<RefCell<KeyboardApp>>) {
     reload_clipboard(state);
     let paused = {
@@ -613,7 +650,9 @@ pub(crate) fn show_bubble(state: &Rc<RefCell<KeyboardApp>>, label: &str, options
         let st = Rc::clone(state);
         button.connect_clicked(move |_| {
             hide_bubble(&st);
-            press_text(&st, &option);
+            if !crate::emoji_ui::handle_query_text(&st, &option) {
+                press_text(&st, &option);
+            }
         });
         bubble.append(&button);
         buttons.push(button);
@@ -896,7 +935,7 @@ fn replace_typing_word(st: &mut KeyboardApp, old_chars: usize, replacement: &str
     st.typing_aid.on_text(replacement);
 }
 
-fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
+pub(crate) fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
     // Fixed digits rule (ADR-0015): keys never type Arabic digits.
     let text = clean_key_text(raw);
     let had_latched = {
@@ -1195,6 +1234,13 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
             st.autocorrect_undo = None;
         }
     }
+    // An active emoji search captures text and control keys until Enter or
+    // Esc; only Shift, modifier and language keys stay live.
+    match kind {
+        KeyKind::Text(raw) if crate::emoji_ui::handle_query_text(state, raw) => return,
+        KeyKind::Control(key) if crate::emoji_ui::handle_query_control(state, *key) => return,
+        _ => {}
+    }
     // Shift belongs to the key rows even while the translation panel is open,
     // so shifted characters (uppercase, Arabic hamza forms) work in the panel.
     if matches!(kind, KeyKind::Shift) {
@@ -1245,6 +1291,8 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
         KeyKind::ClipPause => click_clip_pause(state),
         KeyKind::ClipClear => click_clip_clear(state),
         KeyKind::ClipManage => crate::clipboard_window::open(state),
+        KeyKind::ClipFilter => click_clip_filter(state),
+        KeyKind::Emoji(action) => crate::emoji_ui::handle_action(state, action.clone()),
         KeyKind::Text(raw) => {
             // With Ctrl, Alt or Super held, a letter key becomes a chord
             // (Ctrl+C, Ctrl+V, Ctrl+A, Ctrl+X, Ctrl+Y, Ctrl+Z).

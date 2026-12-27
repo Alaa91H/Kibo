@@ -9,6 +9,7 @@ mod config_cli;
 mod dictionary_cli;
 mod edit;
 mod emoji_cli;
+mod emoji_ui;
 mod i18n;
 mod rows;
 mod settings;

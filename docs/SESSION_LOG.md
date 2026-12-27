@@ -4,6 +4,15 @@ Short record of completed development sessions. Dates use the project time zone 
 
 ## 2026-12-27
 
+### KBoard port K5/K6/K7 UI batch
+
+- K5 in-window emoji browser (`crates/kibo-app/src/emoji_ui.rs`): emoji page control row (`Top`, `Cat`, `★`, `🕘`, `ツ`, `🔍`, `Skin`, `Fav`), 32-item paging, curated Top grid, categories, favorites/recent from `emoji-user.json`, kaomoji tab, in-keyboard search (letters page query mode; text/control keys captured; only query length logged), six skin tones persisted per emoji, favorite-mode toggle without typing; `KeyKind::Emoji(EmojiAction)` in rows/specs and translator fallthrough.
+- K6 filter UI: clipboard page Filter key cycles All/Text/Links/OTP with `filter_texts`; log `KIBO clipboard filter=... entries=N`.
+- K7/K3 settings window: typing-aid switches, scrollable grid, Reset to defaults (default config save, live apply, rows rebuild, window rebuild, `KIBO settings reset`), new Arabic/English strings.
+- Tests: 183 unit tests (kibo-core 124, kibo-platform 39, kibo-app 20); Sway PASS=355 FAIL=0 (new Phase F, including hide-cancels-search and bounded kaomoji width); X11 PASS=209 FAIL=0.
+- Review fixes: query isolation now also covers alternate-bubble clicks, suggestion acceptance and opening the translation panel; hiding the window cancels an unfinished search and favorite mode; tone 0 clears a saved emoji skin; emoji/kaomoji keys are width-limited with ellipsis so kaomoji pages do not widen the window; `emoji_ui.rs` header and `THIRD_PARTY_NOTICES.md` list its KBoard behavior source; stale ROADMAP/PROJECT_STATUS/DECISIONS/README lines corrected.
+- Not done: K4 gestures, K8 add-ons, K9 rest; K5 emoji suggestions/font glyph hiding; K6 thumbnails/link cards/OTP highlight/quick-paste strip/swipe delete/pause bar; K7 settings pages/live preview/search/modified marker/undo UI; K3 JSON layouts/bubble/ripple/split/phone/RTL UI; hardware/touch checks. New settings-window switches/Reset button were not clicked in headless tests; emoji browser state still lives in `kibo-app` rather than `kibo-core`.
+
 ### KBoard port K1–K7 partial batch
 
 - User instruction to complete the project approved the license gate: `Cargo.toml`/`README.md` changed to GPL-3.0-only, `THIRD_PARTY_NOTICES.md` lists ported modules/data and licenses, and ADR-0021 records the decision. Reference read-only at `../KBoard-ref` commit `5988781c...`; behavior/data ported, no KBoard source code copied.

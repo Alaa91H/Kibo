@@ -25,6 +25,7 @@ Kibo and KBoard contributors, the KBoard source paths and the commit
 | `crates/kibo-core/src/freq.rs` | `data/dictionaries/` format, `src/predict/` behavior | English frequency and n-gram data ported; engine written in Rust |
 | `crates/kibo-core/src/typing.rs` | shortcut, nearby-key, double-space and sentence-capitalization behavior | Rust implementation, no KBoard code copied |
 | `crates/kibo-core/src/emoji.rs` | `data/emoji/emoji.json`, `data/emoji/kaomoji.json`, `src/emoji/` behavior | Data ported; search/prefs written in Rust |
+| `crates/kibo-app/src/emoji_ui.rs` | `src/emoji/` and emoji picker UI behavior | Rust UI state only, no KBoard code copied |
 | `crates/kibo-core/src/clipboard_detect.rs` | `src/clipboard/clipboarddetect.*`, card/OTP behavior | Rust implementation, no KBoard code copied |
 
 ## Ported data

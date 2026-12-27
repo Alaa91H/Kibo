@@ -1658,6 +1658,160 @@ if wait_field "thank you "; then pass "E Space after an accepted next-word sugge
 "$KIBO" set corner_radius 16 > /dev/null 2>&1
 wait_log '^KIBO settings changed key="corner_radius" value="16"' && pass "E corner_radius setting is accepted through kibo set" || fail "E corner_radius setting not logged"
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then fail "E instance died"; fi
+
+echo "--- F: in-keyboard emoji browser and clipboard filter ---"
+N=$(count_log '^KIBO keys_end')
+click_button emoji
+N=$(wait_keys "$N") || fail "F no geometry block after emoji button"; sync_origin
+if [ "$(geom page)" = "emoji" ]; then pass "F emoji toolbar opens the emoji page"; else fail "F emoji page: $(geom page)"; fi
+MISSING=""
+for L in Top Cat "★" "🕘" "ツ" "🔍" Skin Fav "‹" "›"; do
+  geom find "$L" >/dev/null || MISSING="$MISSING [$L]"
+done
+if [ -z "$MISSING" ]; then pass "F emoji page has Top/Category/Favorites/Recent/Kaomoji/Search/Skin/Favorite keys and page arrows"; else fail "F emoji controls missing:$MISSING"; fi
+if geom find "😀" >/dev/null && geom find "❤" >/dev/null; then pass "F Top view keeps the 32-emoji curated grid (😀 and ❤ present)"; else fail "F Top view missing curated emoji"; fi
+
+start_field
+B=$(count_log '^KIBO keys_end')
+click_label "★"
+N=$(wait_keys "$B") || fail "F no geometry block after Favorites"; sync_origin
+if wait_log '^KIBO emoji view=favorites items=1 page=1/1'; then pass "F Favorites view lists the saved favorite 😀"; else fail "F favorites view log: $(grep '^KIBO emoji view=' "$RT/kibo.log" | tail -2 | tr '\n' ' ')"; fi
+if geom find "😀" >/dev/null; then pass "F Favorites view shows 😀 in the key grid"; else fail "F favorite 😀 not in Favorites geometry"; fi
+click_label "😀"
+if wait_field "😀"; then pass "F clicking a favorite emoji types it"; else fail "F favorite emoji typing failed: got \"$(field_get text)\""; fi
+if wait_log '^KIBO emoji pick glyph="😀" resolved="😀" skin=0 kaomoji=0 saved=1'; then pass "F emoji pick is logged with prefs saved"; else fail "F emoji pick log missing"; fi
+
+B=$(count_log '^KIBO keys_end')
+click_label "🕘"
+N=$(wait_keys "$B") || fail "F no geometry block after Recent"; sync_origin
+if wait_log '^KIBO emoji view=recent items=[0-9][0-9]* page=1/1'; then pass "F Recent view shows the picked emoji"; else fail "F recent view log missing"; fi
+if geom find "😀" >/dev/null; then pass "F Recent view shows 😀 in the key grid"; else fail "F recent 😀 not in geometry"; fi
+
+B=$(count_log '^KIBO keys_end')
+click_label "Top"
+N=$(wait_keys "$B") || fail "F no geometry block after Top"; sync_origin
+B=$(count_log '^KIBO keys_end')
+click_label "Skin"
+N=$(wait_keys "$B") || fail "F no geometry block after Skin"; sync_origin
+if wait_log '^KIBO emoji skin=1 glyph="🏻"'; then pass "F Skin key cycles to tone 1 (🏻)"; else fail "F skin cycle log missing"; fi
+if geom find "Skin 🏻" >/dev/null; then pass "F Skin key label shows the selected tone"; else fail "F Skin key label did not update"; fi
+start_field
+click_label "👍🏼"
+if wait_field "👍🏻"; then pass "F picking 👍 with tone 1 stores and types the selected skin 👍🏻"; else fail "F skin tone pick failed: got \"$(field_get text)\""; fi
+if wait_log '^KIBO emoji pick glyph="👍" resolved="👍🏻" skin=1 kaomoji=0 saved=1'; then pass "F skin pick is logged and saved"; else fail "F skin pick log missing"; fi
+
+start_field
+B=$(count_log '^KIBO keys_end')
+click_label "Fav"
+N=$(wait_keys "$B") || fail "F no geometry block after Fav"; sync_origin
+if wait_log '^KIBO emoji favorite_mode=1' && geom find "Fav✓" >/dev/null; then pass "F Favorite mode toggles on and shows Fav✓"; else fail "F favorite mode on failed"; fi
+B=$(count_log '^KIBO keys_end')
+click_label "😀"
+N=$(wait_keys "$B") || fail "F no geometry block after unfavorite"; sync_origin
+if wait_log '^KIBO emoji favorite glyph="😀" favorited=0 entries=0 saved=1'; then pass "F Favorite mode removes 😀 from favorites without typing"; else fail "F favorite toggle off log missing"; fi
+if wait_field ""; then pass "F Favorite mode does not type the picked emoji"; else fail "F favorite mode typed text: \"$(field_get text)\""; fi
+B=$(count_log '^KIBO keys_end')
+click_label "Fav✓"
+N=$(wait_keys "$B") || fail "F no geometry block after leaving Fav"; sync_origin
+wait_log '^KIBO emoji favorite_mode=0' || fail "F favorite mode off log missing"
+
+B=$(count_log '^KIBO keys_end')
+click_label "Cat"
+N=$(wait_keys "$B") || fail "F no geometry block after Cat"; sync_origin
+if wait_log '^KIBO emoji view=category items=[0-9][0-9]* page=1/.* group="smileys"'; then pass "F Category key opens the first category (smileys)"; else fail "F category log missing"; fi
+if geom find "😀" >/dev/null; then pass "F Category view shows its emoji (😀 in smileys)"; else fail "F smileys category missing 😀"; fi
+B=$(count_log '^KIBO keys_end')
+click_label "Cat"
+N=$(wait_keys "$B") || fail "F no geometry block after second Cat"; sync_origin
+if wait_log '^KIBO emoji view=category items=[0-9][0-9]* page=1/.* group="people"'; then pass "F Category key cycles to the next category (people)"; else fail "F second category log missing"; fi
+B=$(count_log '^KIBO keys_end')
+click_label "›"
+N=$(wait_keys "$B") || fail "F no geometry block after Next page"; sync_origin
+if wait_log '^KIBO emoji view=category items=[0-9][0-9]* page=2/.* group="people"'; then pass "F Next arrow moves the category to page 2"; else fail "F category page 2 log missing"; fi
+
+start_field
+B=$(count_log '^KIBO keys_end')
+click_label "🔍"
+N=$(wait_keys "$B") || fail "F no geometry block after Search"; sync_origin
+wait_log '^KIBO emoji search_start' || fail "F no search_start log"
+if [ "$(geom page)" = "letters" ]; then pass "F Search switches to the letters page for the query"; else fail "F page during search: $(geom page)"; fi
+for LAB in j o y; do click_label "$LAB"; sleep 0.12; done
+if wait_field ""; then pass "F query letters are not typed into the app"; else fail "F query letters leaked: \"$(field_get text)\""; fi
+B=$(count_log '^KIBO keys_end')
+click_label "⏎"
+N=$(wait_keys "$B") || fail "F no geometry block after search Enter"; sync_origin
+if wait_log '^KIBO emoji search query_chars=3 results=[0-9][0-9]*'; then pass "F Enter runs the emoji search for the 3-character query"; else fail "F search result log missing"; fi
+if wait_log '^KIBO emoji view=search items=[0-9][0-9]* page=1/.* query_chars=3'; then pass "F Search view opens with results"; else fail "F search view log missing"; fi
+if geom find "😂" >/dev/null; then pass "F Search view shows 😂 for 'joy'"; else fail "F search geometry missing 😂"; fi
+click_label "😂"
+if wait_field "😂"; then pass "F clicking a search result types it"; else fail "F search result typing failed: got \"$(field_get text)\""; fi
+
+start_field
+B=$(count_log '^KIBO keys_end')
+click_label "🔍"
+N=$(wait_keys "$B") || fail "F no geometry block for hide-search check"; sync_origin
+wait_log '^KIBO emoji search_start' || fail "F no search_start before hide"
+click_label "q"
+sleep 0.2
+"$KIBO" hide > /dev/null 2>&1
+sleep 0.3
+"$KIBO" show > /dev/null 2>&1
+sleep 0.4
+swaymsg -q '[title="KiboField"] focus' 2>/dev/null
+sleep 0.2
+if [ "$(geom page)" = "letters" ]; then pass "F hide cancels an unfinished emoji search"; else fail "F page after hide during search: $(geom page)"; fi
+click_label "a"
+if wait_field "a"; then pass "F after hide, letter keys type normally instead of editing the canceled search"; else fail "F key after canceled search failed: got \"$(field_get text)\""; fi
+
+start_field
+B=$(count_log '^KIBO keys_end')
+click_button emoji
+N=$(wait_keys "$B") || fail "F no geometry block after returning to emoji"; sync_origin
+B=$(count_log '^KIBO keys_end')
+click_label "ツ"
+N=$(wait_keys "$B") || fail "F no geometry block after Kaomoji"; sync_origin
+if wait_log '^KIBO emoji view=kaomoji items=200 page=1/[0-9][0-9]*'; then pass "F Kaomoji view lists 200 kaomoji"; else fail "F kaomoji view log: $(grep '^KIBO emoji view=kaomoji' "$RT/kibo.log" | tail -1)"; fi
+KW=$(geom meta | cut -d'|' -f4)
+if [ "${KW:-9999}" -le 820 ]; then pass "F Kaomoji page keeps the keyboard width bounded ($KW)"; else fail "F Kaomoji page widened the keyboard to $KW"; fi
+B=$(count_log '^KIBO keys_end')
+click_label "›"
+N=$(wait_keys "$B") || fail "F no geometry block after kaomoji next"; sync_origin
+if wait_log '^KIBO emoji view=kaomoji items=200 page=2/[0-9][0-9]*'; then pass "F Kaomoji Next arrow moves to page 2"; else fail "F kaomoji page 2 log missing"; fi
+click_key 1 0
+if wait_log '^KIBO emoji pick glyph=".*" resolved=".*" skin=1 kaomoji=1 saved=1'; then pass "F clicking a kaomoji uses the kaomoji pick path"; else fail "F kaomoji pick log missing"; fi
+sleep 0.3
+if [ -n "$(field_get text)" ]; then pass "F clicking a kaomoji types text into the app"; else fail "F kaomoji click typed nothing"; fi
+
+"$KIBO" clipboard add "hello filter" > /dev/null 2>&1 || fail "F clipboard add text failed"
+"$KIBO" clipboard add "https://example.com/filter" > /dev/null 2>&1 || fail "F clipboard add link failed"
+B=$(count_log '^KIBO keys_end')
+click_button clip
+N=$(wait_keys "$B") || fail "F no geometry block after clipboard page"; sync_origin
+if geom find "Filter: all" >/dev/null; then pass "F clipboard page has a filter key starting at All"; else fail "F clipboard filter key missing"; fi
+B=$(count_log '^KIBO keys_end')
+click_label "Filter: all"
+N=$(wait_keys "$B") || fail "F no geometry block after filter text"; sync_origin
+wait_log '^KIBO clipboard filter=text entries=[0-9][0-9]*' || fail "F filter=text log missing"
+BLOCK=$(awk '/KIBO keys_begin/{b=""} {b=b"\n"$0} END{print b}' "$RT/kibo.log")
+if ! echo "$BLOCK" | grep -q '🔗'; then pass "F Text filter hides link entries"; else fail "F Text filter still shows a link"; fi
+B=$(count_log '^KIBO keys_end')
+click_label "Filter: text"
+N=$(wait_keys "$B") || fail "F no geometry block after filter links"; sync_origin
+wait_log '^KIBO clipboard filter=links entries=[0-9][0-9]*' || fail "F filter=links log missing"
+BLOCK=$(awk '/KIBO keys_begin/{b=""} {b=b"\n"$0} END{print b}' "$RT/kibo.log")
+if echo "$BLOCK" | grep -q '🔗 example.com'; then pass "F Links filter shows the link entry with its host badge"; else fail "F Links filter missing the link entry"; fi
+if ! echo "$BLOCK" | grep -q 'hello filter'; then pass "F Links filter hides plain text entries"; else fail "F Links filter kept plain text"; fi
+B=$(count_log '^KIBO keys_end')
+click_label "Filter: links"
+N=$(wait_keys "$B") || fail "F no geometry block after filter otp"; sync_origin
+wait_log '^KIBO clipboard filter=otp entries=[0-9][0-9]*' || fail "F filter=otp log missing"
+B=$(count_log '^KIBO keys_end')
+click_label "Filter: otp"
+N=$(wait_keys "$B") || fail "F no geometry block after filter all"; sync_origin
+wait_log '^KIBO clipboard filter=all entries=[0-9][0-9]*' || fail "F filter=all log missing"
+BLOCK=$(awk '/KIBO keys_begin/{b=""} {b=b"\n"$0} END{print b}' "$RT/kibo.log")
+if echo "$BLOCK" | grep -q '🔗 example.com' && echo "$BLOCK" | grep -q 'hello filter'; then pass "F All filter shows both the link and text entries again"; else fail "F All filter missing entries"; fi
+
 "$KIBO" quit > /dev/null 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done
 if ! kill -0 "$KIBO_PID" 2>/dev/null; then pass "E quit closed the Phase E instance"; KIBO_PID=""; else fail "E instance still running"; fi

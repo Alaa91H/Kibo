@@ -412,8 +412,9 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     };
     let window = Window::builder()
         .title(strings.settings_title)
-        .resizable(false)
-        .default_width(380)
+        .resizable(true)
+        .default_width(420)
+        .default_height(600)
         .build();
     window.set_can_focus(true);
     let root = GtkBox::new(Orientation::Vertical, 12);
@@ -496,6 +497,41 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         config.keyboard.autocorrect,
     );
     row += 1;
+    for (title, key, active) in [
+        (
+            strings.settings_double_space,
+            "double_space",
+            config.typing.double_space_period,
+        ),
+        (
+            strings.settings_shortcuts,
+            "shortcuts",
+            config.typing.shortcuts,
+        ),
+        (
+            strings.settings_next_word,
+            "next_word",
+            config.typing.next_word,
+        ),
+        (
+            strings.settings_capitalize,
+            "capitalize",
+            config.typing.capitalize_sentences,
+        ),
+        (
+            strings.settings_middle_correction,
+            "middle_correction",
+            config.typing.middle_correction,
+        ),
+        (
+            strings.settings_nearby_correction,
+            "nearby_correction",
+            config.typing.nearby_correction,
+        ),
+    ] {
+        add_switch_row(&grid, row, state, title, key, active);
+        row += 1;
+    }
 
     let theme_box = DropDown::from_strings(&[
         strings.settings_theme_dark,
@@ -579,7 +615,14 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         f64::from(LONG_PRESS_DELAY_MAX_MS),
         f64::from(config.long_press.delay_ms),
     );
-    root.append(&grid);
+    let scroll = gtk::ScrolledWindow::builder()
+        .min_content_height(280)
+        .max_content_height(460)
+        .propagate_natural_height(true)
+        .vexpand(true)
+        .child(&grid)
+        .build();
+    root.append(&scroll);
 
     // Long-press alternate editor: key label + space-separated symbols.
     let alt_heading = Label::new(Some(strings.settings_alternates));
@@ -619,13 +662,23 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         });
     }
 
+    let actions = GtkBox::new(Orientation::Horizontal, 6);
+    let reset = Button::with_label(strings.settings_reset);
+    reset.set_halign(Align::Start);
+    {
+        let st = Rc::clone(state);
+        reset.connect_clicked(move |_| reset_settings(&st));
+    }
     let close = Button::with_label(strings.settings_close);
     close.set_halign(Align::End);
+    close.set_hexpand(true);
     {
         let st = Rc::clone(state);
         close.connect_clicked(move |_| close_settings(&st));
     }
-    root.append(&close);
+    actions.append(&reset);
+    actions.append(&close);
+    root.append(&actions);
     window.set_child(Some(&root));
     {
         let st = Rc::clone(state);
@@ -638,6 +691,61 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     state.borrow_mut().settings_window = Some(window.clone());
     window.present();
     state.borrow().emit("KIBO settings open");
+}
+
+/// Restore the default config, apply it live and rebuild the settings window.
+fn reset_settings(state: &Rc<RefCell<KeyboardApp>>) {
+    let Some(path) = kibo_core::config::config_path() else {
+        fail(state, "reset", "no config directory (HOME is not set)");
+        return;
+    };
+    let fresh = kibo_core::config::Config::default();
+    if let Err(err) = fresh.save_to(&path) {
+        let message = format!("{err:#}");
+        state.borrow_mut().emit(&format!(
+            "KIBO settings save_failed error=\"{}\"",
+            escape(&message)
+        ));
+        let text = format!("{}: {message}", state.borrow().strings.settings_save_failed);
+        fail(state, "reset", &text);
+        return;
+    }
+    {
+        let mut st = state.borrow_mut();
+        st.autocorrect_undo = None;
+        st.config = fresh;
+        apply_visual(&st);
+        let margins = (
+            st.config.keyboard.side_margin,
+            st.config.keyboard.bottom_margin,
+        );
+        if st.backend == BackendKind::WaylandVkbd {
+            st.window
+                .set_margin(gtk4_layer_shell::Edge::Left, margins.0);
+            st.window
+                .set_margin(gtk4_layer_shell::Edge::Bottom, margins.1);
+            st.wayland_side = margins.0;
+            st.wayland_bottom = margins.1;
+        }
+        if st.backend == BackendKind::X11Xtest
+            && let Some(xid) = st.xid
+        {
+            if let Err(err) = x11::apply_x11_hints(xid, st.config.keyboard.always_on_top, false) {
+                eprintln!("kibo: X11 hints update failed: {err:#}");
+            }
+            if st.x11_placed {
+                let (x, _) = st.x11_pos;
+                let (_, y) = x11_position(st.window.width(), st.window.height(), margins.1);
+                if x11::place_x11(xid, x, y).is_ok() {
+                    st.x11_pos = (x, y);
+                }
+            }
+        }
+        st.emit("KIBO settings reset");
+    }
+    rows::rebuild_rows(state);
+    assist::refresh(&mut state.borrow_mut());
+    open(state);
 }
 
 fn close_settings(state: &Rc<RefCell<KeyboardApp>>) {
