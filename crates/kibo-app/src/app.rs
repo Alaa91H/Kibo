@@ -72,6 +72,7 @@ pub struct KeyWidget {
 pub struct AutocorrectUndo {
     pub corrected: String,
     pub original: String,
+    pub created: std::time::Instant,
 }
 
 pub struct KeyboardApp {
@@ -388,7 +389,7 @@ impl KeyboardApp {
                     // Another layout means another language: end the tracked word
                     // so a stale suggestion can never be typed into it.
                     let mut app = st.borrow_mut();
-                    app.tracker.on_break();
+                    app.break_word();
                     app.page = Page::Letters;
                     app.language_pick_source = false;
                     drop(app);
@@ -636,7 +637,7 @@ impl KeyboardApp {
         }
         self.page = page;
         // A page switch ends the word being tracked for suggestions.
-        self.tracker.on_break();
+        self.break_word();
         if page != Page::Letters {
             self.shift_latched = false;
         }
@@ -670,6 +671,12 @@ impl KeyboardApp {
     }
 
     /// Switch the system input layout through the adapter and update the rows.
+    /// End the tracked word and forget any pending autocorrect undo.
+    pub fn break_word(&mut self) {
+        self.tracker.on_break();
+        self.autocorrect_undo = None;
+    }
+
     pub fn switch_layout(&mut self) -> bool {
         let Some(source) = self.input_source else {
             self.set_status(self.strings.no_input_source);

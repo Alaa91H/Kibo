@@ -132,6 +132,7 @@ pub(crate) fn apply_setting(
     };
     let saved = {
         let mut st = state.borrow_mut();
+        st.autocorrect_undo = None;
         let kb = &mut st.config.keyboard;
         match parsed {
             SettingValue::Margin(v) if key == "side_margin" => kb.side_margin = v,

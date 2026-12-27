@@ -198,7 +198,9 @@ pub fn hide_window(state: &Rc<RefCell<KeyboardApp>>) {
     {
         let mut s = state.borrow_mut();
         s.injector.cancel();
-        // No modifier may stay stuck after hide or close (ADR-0017).
+        // A pending autocorrect undo and tracked word end at hide; no modifier
+        // may stay stuck after hide or close (ADR-0017).
+        s.break_word();
         s.clear_modifiers();
         s.bubble_visible = false;
         s.bubble_key.clear();

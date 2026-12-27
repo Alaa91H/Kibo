@@ -102,7 +102,7 @@ fn set_open(state: &Rc<RefCell<KeyboardApp>>, open: bool) {
             st.language_pick_source = false;
         }
         // Panel typing and inserted results are not part of the tracked word.
-        st.tracker.on_break();
+        st.break_word();
         // Closing on the language page must not leave the picker behind.
         if !open && st.page == Page::Languages {
             st.set_page(Page::Letters);
@@ -416,7 +416,7 @@ fn finish(state: &Rc<RefCell<KeyboardApp>>, event: TranslatorEvent) {
             // Clear the buffer now so the panel is usable while the result is
             // typed on the injection worker thread; completion logs the event.
             st.translator_text.clear();
-            st.tracker.on_break();
+            st.break_word();
             st.set_status("");
             rows::queue_injection(
                 &mut st,

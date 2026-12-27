@@ -933,6 +933,17 @@ wait_log '^KIBO autocorrect from="teh" to="the" undo=false inserted=true' && pas
 click_label "⌫"
 if wait_field "${TXT_AC1}teh"; then pass "B3 immediate Backspace undoes the autocorrect ('the.' -> 'teh')"; else fail "B3 autocorrect undo failed: got \"$(field_get text)\" expected \"${TXT_AC1}teh\""; fi
 wait_log '^KIBO autocorrect from="the" to="teh" undo=true inserted=true' && pass "B3 autocorrect undo is logged (from=the to=teh undo=true)" || fail "B3 no autocorrect undo log: $(grep '^KIBO autocorrect' "$RT/kibo.log" | tail -2)"
+# Hide clears the pending undo: after showing again, Backspace deletes one character.
+click_label "."
+sleep 0.3
+"$KIBO" hide > /dev/null 2>&1
+sleep 0.5
+"$KIBO" show > /dev/null 2>&1
+sleep 0.6
+swaymsg -q '[title="KiboField"] focus' 2>/dev/null
+sleep 0.2
+click_label "⌫"
+if wait_field "${TXT_AC1}the"; then pass "B3 hide clears the autocorrect undo (Backspace deletes one character, no old typo restored)"; else fail "B3 stale autocorrect undo after hide: got \"$(field_get text)\" expected \"${TXT_AC1}the\""; fi
 "$KIBO" set autocorrect off >/dev/null 2>&1
 "$KIBO" quit > "$RT/quit_b3.out" 2>&1
 for _ in $(seq 1 40); do kill -0 "$KIBO_PID" 2>/dev/null || break; sleep 0.1; done

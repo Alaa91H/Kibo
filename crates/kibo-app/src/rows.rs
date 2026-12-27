@@ -738,7 +738,7 @@ fn finish_injection(st: &mut KeyboardApp, tag: InjectionTag, result: Result<(), 
                     escape(&label),
                     escape(&err)
                 ));
-                st.tracker.on_break();
+                st.break_word();
                 crate::assist::refresh(st);
                 if !is_cancel(&err) {
                     let msg = format!("{} ({label}): {err}", st.strings.injection_failed);
@@ -801,7 +801,7 @@ fn finish_injection(st: &mut KeyboardApp, tag: InjectionTag, result: Result<(), 
                     escape(&completed),
                     escape(&err)
                 ));
-                st.tracker.on_break();
+                st.break_word();
                 crate::assist::refresh(st);
                 if !is_cancel(&err) {
                     let msg = format!("{}: {err}", st.strings.injection_failed);
@@ -823,7 +823,7 @@ fn finish_injection(st: &mut KeyboardApp, tag: InjectionTag, result: Result<(), 
                     escape(&err)
                 ));
                 st.autocorrect_undo = None;
-                st.tracker.on_break();
+                st.break_word();
                 crate::assist::refresh(st);
                 if !is_cancel(&err) {
                     let msg = format!("{}: {err}", st.strings.injection_failed);
@@ -900,6 +900,7 @@ fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
                 st.autocorrect_undo = Some(AutocorrectUndo {
                     corrected: corrected.clone(),
                     original: typed.clone(),
+                    created: Instant::now(),
                 });
                 st.clear_oneshot_modifiers();
                 queue_injection(
@@ -1037,7 +1038,7 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
                 let mut st = state.borrow_mut();
                 let had_latched = st.shift_latched;
                 st.clear_oneshot_modifiers();
-                st.tracker.on_break();
+                st.break_word();
                 crate::assist::refresh(&mut st);
                 queue_injection(
                     &mut st,
@@ -1075,7 +1076,7 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
                         let mut st = state.borrow_mut();
                         let had_latched = st.shift_latched;
                         st.clear_oneshot_modifiers();
-                        st.tracker.on_break();
+                        st.break_word();
                         crate::assist::refresh(&mut st);
                         queue_injection(
                             &mut st,
@@ -1110,7 +1111,9 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
             let key = *key;
             if matches!(key, ControlKey::Backspace) {
                 let undo = state.borrow_mut().autocorrect_undo.take();
-                if let Some(undo) = undo {
+                if let Some(undo) = undo
+                    && undo.created.elapsed() <= kibo_core::autocorrect::UNDO_TIMEOUT
+                {
                     let had_latched = {
                         let mut st = state.borrow_mut();
                         let backspaces = undo.corrected.chars().count() + 1;
@@ -1142,7 +1145,7 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
                 let mut st = state.borrow_mut();
                 match key {
                     ControlKey::Backspace => st.tracker.on_backspace(),
-                    _ => st.tracker.on_break(),
+                    _ => st.break_word(),
                 }
                 crate::assist::refresh(&mut st);
                 let mods = st.active_modifiers();
@@ -1353,5 +1356,15 @@ mod tests {
         assert!(is_cancel("cancelled"));
         assert!(!is_cancel("key injection thread is not running"));
         assert!(!is_cancel("cancelled by something else"));
+    }
+
+    #[test]
+    fn autocorrect_separators_are_single_space_or_punctuation() {
+        for sep in [" ", ".", ",", "!", "?", "،", "؛", ":", ";"] {
+            assert!(is_autocorrect_separator(sep), "{sep:?}");
+        }
+        for other in ["a", "5", "", "  ", "..", "😀", "\n", "م"] {
+            assert!(!is_autocorrect_separator(other), "{other:?}");
+        }
     }
 }

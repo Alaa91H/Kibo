@@ -110,7 +110,7 @@ pub(crate) fn paste(state: &Rc<RefCell<KeyboardApp>>) {
                 // converted text directly when the clipboard cannot be set.
                 let mut st = state.borrow_mut();
                 let chars = converted.chars().count();
-                st.tracker.on_break();
+                st.break_word();
                 crate::assist::refresh(&mut st);
                 let label = kibo_core::keys::display_label(&converted);
                 rows::queue_injection(
@@ -133,7 +133,7 @@ pub(crate) fn paste(state: &Rc<RefCell<KeyboardApp>>) {
     {
         let mut st = state.borrow_mut();
         let chars = converted.chars().count();
-        st.tracker.on_break();
+        st.break_word();
         crate::assist::refresh(&mut st);
         if needs_convert {
             let msg = st.strings.edit_digits_converted;
