@@ -33,3 +33,5 @@ ureq = { version = "2.12", default-features = false, features = ["tls"] }
 [profile.release]
 panic = "abort"
 strip = true
+lto = "thin"
+codegen-units = 1

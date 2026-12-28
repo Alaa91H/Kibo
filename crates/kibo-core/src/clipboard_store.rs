@@ -27,6 +27,10 @@ use crate::clipboard_crypto::{Envelope, open, seal, write_private};
 pub const DISPLAY_LIMIT: usize = 12;
 /// Lifetime of unpinned items in memory when persistence is off (one hour).
 pub const MEMORY_EXPIRY_SECS: u64 = 3600;
+/// Entries longer than this many characters are pasted through the system
+/// clipboard with Ctrl+V (then the previous clipboard is restored) instead of
+/// typing every character key by key.
+pub const LONG_PASTE_CHARS: usize = 400;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ClipItem {
     pub text: String,
@@ -377,6 +381,59 @@ impl ClipboardStore {
         before - self.items.len()
     }
 
+    /// Delete several items by index (multi-select delete); out-of-range
+    /// indices are ignored and duplicates count once. Returns how many items
+    /// were removed.
+    pub fn delete_many(&mut self, indices: &[usize]) -> usize {
+        let mut sorted: Vec<usize> = indices
+            .iter()
+            .copied()
+            .filter(|index| *index < self.items.len())
+            .collect();
+        sorted.sort_unstable();
+        sorted.dedup();
+        let removed = sorted.len();
+        for index in sorted.into_iter().rev() {
+            self.items.remove(index);
+        }
+        removed
+    }
+
+    /// One page of the history for on-demand loading at any size: pinned
+    /// items first, then unpinned, each group newest first, filtered by
+    /// `filter` and an optional case-insensitive text `query`. Returns
+    /// `(matching_total, page_items)`; only the page is cloned, so a very
+    /// large history costs one scan and no full copy.
+    pub fn page(
+        &self,
+        filter: crate::clipboard_detect::ClipFilter,
+        query: &str,
+        offset: usize,
+        limit: usize,
+    ) -> (usize, Vec<ClipItem>) {
+        let needle = query.trim().to_lowercase();
+        let mut total = 0usize;
+        let mut out = Vec::new();
+        for pinned in [true, false] {
+            for item in self.items.iter().filter(|item| item.pinned == pinned) {
+                if !needle.is_empty() && !item.text.to_lowercase().contains(&needle) {
+                    continue;
+                }
+                if !crate::clipboard_detect::matches_filter(
+                    &crate::clipboard_detect::detect(&item.text),
+                    filter,
+                ) {
+                    continue;
+                }
+                if total >= offset && out.len() < limit {
+                    out.push(item.clone());
+                }
+                total += 1;
+            }
+        }
+        (total, out)
+    }
+
     /// Indices of items whose text contains `query` (case-insensitive).
     pub fn search(&self, query: &str) -> Vec<usize> {
         let needle = query.to_lowercase();
@@ -435,6 +492,12 @@ impl ClipboardStore {
         }
         Ok(changed)
     }
+}
+
+/// True when a clipboard entry should be pasted through the system
+/// clipboard (Ctrl+V, then restore) instead of being typed key by key.
+pub fn paste_via_clipboard(text: &str) -> bool {
+    text.chars().count() > LONG_PASTE_CHARS
 }
 
 #[cfg(test)]

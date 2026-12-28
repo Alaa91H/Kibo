@@ -332,6 +332,11 @@ pub fn nearby_correction(word: &str) -> Option<String> {
         if trimmed.chars().any(is_arabic_mark) {
             return None;
         }
+        // A correctly spelled word in the Hunspell dictionary is never
+        // corrected (`data/hunspell/ar.aff`/`ar.dic`).
+        if crate::hunspell::is_known_word(trimmed) {
+            return None;
+        }
         let words = crate::worddata::arabic_words();
         let wanted = normalize_arabic(trimmed);
         if let Some(preferred) = crate::freq::preferred_arabic(trimmed) {
@@ -343,11 +348,16 @@ pub fn nearby_correction(word: &str) -> Option<String> {
             }
         }
         if let Some(folded) = words.iter().find(|w| {
-            normalize_arabic(w) == wanted && w.as_str() != trimmed && !is_blocked(w.as_str())
+            crate::arabic::equals_normalized(w, &wanted)
+                && w.as_str() != trimmed
+                && !is_blocked(w.as_str())
         }) {
             return Some(folded.clone());
         }
-        if words.iter().any(|w| normalize_arabic(w) == wanted) {
+        if words
+            .iter()
+            .any(|w| crate::arabic::equals_normalized(w, &wanted))
+        {
             return None;
         }
         // Prefer the most frequent single transposition or substitution in
@@ -377,7 +387,7 @@ pub fn nearby_correction(word: &str) -> Option<String> {
     if !trimmed.chars().all(|ch| ch.is_ascii_alphabetic()) {
         return None;
     }
-    if crate::freq::is_known_english(trimmed) {
+    if crate::hunspell::is_known_word(trimmed) || crate::freq::is_known_english(trimmed) {
         return None;
     }
     let mut best: Option<(String, u64)> = None;

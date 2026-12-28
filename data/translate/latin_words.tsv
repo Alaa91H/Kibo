@@ -1,0 +1,39 @@
+# Common words per Latin-script language for local source detection.
+# Format: language code <TAB> space-separated lowercase words.
+# English is first and wins ties.
+
+en	the and to of in is a an are be this that it for on with as at by from or not no yes hello world good morning thank thanks you your how what where when who why please sorry my me we they he she i am was were have has had do does did but if so can will just all one two day today ok okay die
+fr	le la les des une est et du que qui dans pour avec pas sur aux bonjour merci monde salut oui qu cette nous vous très bien mais aussi
+es	el la los las un una es en de que por para con no se del al hola mundo gracias buenos días cómo está estás este esta pero más muy yo tú usted son fue mi tu su
+pt	o a os as um uma é e em de que para com não do da dos das olá mundo obrigado obrigada bom dia você está mas muito eu tu ele ela nós eles são foi meu minha seu sua também já tudo bem
+de	der die das ein eine ist und nicht mit für auf von zu den dem sich ich du wir sie hallo welt danke guten tag wie geht aber auch noch nach bei aus oder wenn mein meine dein sehr
+it	il lo la gli le un una è e di che per con non del della sono ciao mondo grazie buongiorno come stai questo questa molto anche ma mio mia tuo tua sei siamo bene
+nl	de het een en is van dat op te niet met voor zijn ik je wij hallo wereld dank goedemorgen hoe gaat maar ook nog naar bij uit of als mijn jouw zeer ben bent
+af	die en is van nie met vir ek jy hallo wêreld dankie goeiedag hoe gaan maar ook nog na by uit of as my jou baie goed
+tr	ve bir bu için ile de da değil ne nasıl merhaba dünya teşekkürler günaydın evet hayır ama çok ben sen biz siz var yok iyi
+az	və bir bu üçün ilə deyil mən sən biz siz salam dünya təşəkkür günaydın bəli xeyr amma də çox var yox yaxşı sənin mənim
+vi	và là của không có một những các được cho với này tôi bạn xin chào thế giới cảm ơn người trong đã sẽ đang rất nhiều như nhưng hoặc khi để từ đến về cũng chỉ
+id	dan yang di ke dari untuk dengan tidak ini itu adalah saya kamu anda selamat pagi dunia terima kasih apa kabar tetapi juga sudah belum akan bisa ada dalam pada oleh sebagai kami kita mereka dia sangat baik
+ms	dan yang di ke dari untuk dengan tidak ini itu ialah saya kamu anda selamat pagi dunia terima kasih apa khabar tetapi juga sudah belum akan boleh ada dalam pada oleh sebagai kami kita mereka dia sangat baik
+pl	nie na się do że to jest jak co dzień dobry dziękuję świat cześć tak ale oraz przez dla od po już jeszcze bardzo jestem ty on ona my wy oni mój moja twój twoja proszę przepraszam
+cs	na se je že to do není jak dobrý den děkuji světe ahoj ano ne ale také velmi jsem jsi jsme jste jsou můj moje tvůj prosím
+sk	na sa je že to do nie ako dobrý deň ďakujem svet ahoj áno ale tiež veľmi som si sme ste sú môj moja tvoj prosím
+hu	az és hogy nem van egy is meg de én te szia világ köszönöm jó reggelt igen vagy már még csak nagyon ez ezt azt vagyok
+ro	și în de la cu nu pe un o este că pentru din salut lume mulțumesc bună ziua da dar foarte eu tu el ea noi voi ei sunt fost meu mea tău ta
+fi	ja on ei se että kuin minä sinä hän me te he hyvää päivää kiitos maailma hei kyllä mutta myös vielä hyvin olen olet tämä tuo minun sinun
+sv	och att det som en ett är på för med inte jag du vi hej värld världen tack god morgon ja men också ännu mycket bra den denna mitt min din
+da	og at det som en et er på for med ikke jeg du vi hej verden tak godmorgen ja men også endnu meget godt den dette mit min din har kan
+no	og at det som en et er på for med ikke jeg du vi hei verden takk god morgen ja men også ennå mye bra den dette mitt min din har kan
+et	ja on ei et see kui ma sa ta me te nad tere maailm aitäh head aega jah aga ka veel väga olen oled minu sinu
+lv	un ir ka tas es tu viņš viņa mēs jūs sveiki pasaule paldies labrīt jā nē bet arī vēl ļoti esmu esi mans mana tavs
+lt	ir yra kad su ne aš tu jis ji mes jūs labas pasauli ačiū rytą taip bet dar labai esu esi mano tavo
+hr	i u je da se na su za ne što kako dobar dan hvala svijet zdravo ali još jako sam si smo ste moj moja tvoj
+sl	in je v na se da za ne ki kaj dober dan hvala svet zdravo ampak še zelo sem si smo ste moj moja tvoj
+sq	dhe është në të një për me nuk që po faleminderit botë përshëndetje mirë ditë por edhe shumë jam je jemi jeni janë im ime yt
+ca	i de la el els les un una és que en per amb no hola món gràcies bon dia però també molt sóc ets som sou són meu meva teu teva
+fil	ang ng sa na at ay siya ako ikaw hindi oo salamat mundo kumusta magandang umaga pero rin din po ito iyan iyon kami tayo sila aking iyong
+sw	na ya wa kwa ni katika hii hiyo mimi wewe yeye sisi ninyi habari dunia asante karibu ndiyo hapana lakini pia bado sana nina una ana yako wangu
+ha	da na a ya ta ba ne ina shi kai yaya sannu duniya godiya barka safiya eh amma kuma har yau zan ka ki mu su
+so	iyo ka ku oo in la waa ma ah waxaan aad wanaagsan subax adduunka mahadsanid haa maya laakiin weliba kale tahay
+is	og að er í á með ekki ég þú við þeir halló heimur takk góðan dag en líka enn mjög eru var vera minn mín þinn
+uz	va bir bu uchun bilan emas men sen biz siz salom dunyo rahmat xayrli tong ha lekin ham juda bor yaxshi sening mening

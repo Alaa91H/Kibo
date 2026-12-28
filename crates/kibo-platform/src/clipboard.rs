@@ -7,6 +7,7 @@
 //! [`ClipboardEvent`]. The watcher has no size limit: text of any length is
 //! delivered whole (X11 large selections use `INCR` transfers, ADR-0016).
 
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 use crate::inject::BackendKind;
@@ -67,35 +68,60 @@ pub fn choose(
     }
 }
 
-/// Start the clipboard watcher thread for `backend`.
-///
-/// Errors after start (lost compositor, unreadable selection, oversized text)
-/// arrive as [`ClipboardEvent::Error`].
-pub fn spawn(backend: ClipboardBackend, tx: Sender<ClipboardEvent>) {
-    let worker_tx = tx.clone();
+/// Sender used by both watchers: a successful send also wakes the UI, so a
+/// delivered selection can never sit unread in the channel.
+#[derive(Clone)]
+pub(crate) struct ClipboardSink {
+    tx: Sender<ClipboardEvent>,
+    notify: Arc<dyn Fn() + Send + Sync>,
+}
+
+impl ClipboardSink {
+    pub(crate) fn new(tx: Sender<ClipboardEvent>, notify: Arc<dyn Fn() + Send + Sync>) -> Self {
+        Self { tx, notify }
+    }
+
+    pub(crate) fn send(&self, event: ClipboardEvent) {
+        if self.tx.send(event).is_ok() {
+            (self.notify)();
+        }
+    }
+
+    /// Send a text selection to the app (both backends). Empty text is dropped.
+    pub(crate) fn deliver(&self, text: String) {
+        if !text.is_empty() {
+            self.send(ClipboardEvent::Text(text));
+        }
+    }
+}
+
+/// Start the clipboard watcher thread and call `notify` after every event is
+/// queued (text or error). The notifier is required so a caller cannot queue
+/// clipboard events without waking its consumer. Errors after start (lost
+/// compositor, unreadable selection, oversized text) arrive as
+/// [`ClipboardEvent::Error`].
+pub fn spawn_with_notify<F>(backend: ClipboardBackend, tx: Sender<ClipboardEvent>, notify: F)
+where
+    F: Fn() + Send + Sync + 'static,
+{
+    let sink = ClipboardSink::new(tx, Arc::new(notify));
+    let worker_sink = sink.clone();
     let worker = move || {
         let result = match backend {
-            ClipboardBackend::WlrDataControl => clipboard_wayland::watch(worker_tx.clone()),
-            ClipboardBackend::XFixes => clipboard_x11::watch(worker_tx.clone()),
+            ClipboardBackend::WlrDataControl => clipboard_wayland::watch(worker_sink.clone()),
+            ClipboardBackend::XFixes => clipboard_x11::watch(worker_sink.clone()),
         };
         if let Err(err) = result {
-            let _ = worker_tx.send(ClipboardEvent::Error(format!("{err:#}")));
+            worker_sink.send(ClipboardEvent::Error(format!("{err:#}")));
         }
     };
     if let Err(err) = std::thread::Builder::new()
         .name("kibo-clipboard".into())
         .spawn(worker)
     {
-        let _ = tx.send(ClipboardEvent::Error(format!(
+        sink.send(ClipboardEvent::Error(format!(
             "cannot start the clipboard watcher thread: {err}"
         )));
-    }
-}
-
-/// Send a text selection to the app (both backends). Empty text is dropped.
-pub(crate) fn deliver(tx: &Sender<ClipboardEvent>, text: String) {
-    if !text.is_empty() {
-        let _ = tx.send(ClipboardEvent::Text(text));
     }
 }
 
@@ -159,17 +185,46 @@ mod tests {
     #[test]
     fn deliver_sends_text_and_drops_empty_text() {
         let (tx, rx) = mpsc::channel();
-        deliver(&tx, String::new());
+        let sink = ClipboardSink::new(tx, Arc::new(|| {}));
+        sink.deliver(String::new());
         assert!(rx.try_recv().is_err());
-        deliver(&tx, "hello".into());
+        sink.deliver("hello".into());
         assert_eq!(rx.try_recv(), Ok(ClipboardEvent::Text("hello".into())));
     }
 
     #[test]
     fn deliver_keeps_long_text_whole() {
         let (tx, rx) = mpsc::channel();
+        let sink = ClipboardSink::new(tx, Arc::new(|| {}));
         let huge = "a".repeat(300_000);
-        deliver(&tx, huge.clone());
+        sink.deliver(huge.clone());
         assert_eq!(rx.try_recv(), Ok(ClipboardEvent::Text(huge)));
+    }
+
+    #[test]
+    fn sink_wakes_after_each_queued_event_and_not_when_dropped() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let (tx, rx) = mpsc::channel();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&calls);
+        let sink = ClipboardSink::new(
+            tx,
+            Arc::new(move || {
+                counter.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
+        sink.deliver(String::new());
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        sink.deliver("first".into());
+        sink.send(ClipboardEvent::Error("lost owner".into()));
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        assert_eq!(rx.try_recv(), Ok(ClipboardEvent::Text("first".into())));
+        assert_eq!(
+            rx.try_recv(),
+            Ok(ClipboardEvent::Error("lost owner".into()))
+        );
+        drop(rx);
+        sink.deliver("after close".into());
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 }

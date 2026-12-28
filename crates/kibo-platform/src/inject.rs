@@ -311,6 +311,19 @@ impl InjectHandle {
     /// Connect the requested backend and start its worker thread. The returned
     /// receiver gets one [`InjectDone`] for every queued action, in order.
     pub fn spawn(kind: BackendKind) -> Result<(Self, Receiver<InjectDone>)> {
+        Self::spawn_with_notify(kind, || {})
+    }
+
+    /// Like [`InjectHandle::spawn`], and call `notify` on the worker thread
+    /// after every [`InjectDone`] is sent so the UI can drain the receiver on
+    /// its own main loop instead of polling it with a timer.
+    pub fn spawn_with_notify<F>(
+        kind: BackendKind,
+        notify: F,
+    ) -> Result<(Self, Receiver<InjectDone>)>
+    where
+        F: Fn() + Send + 'static,
+    {
         let (job_tx, job_rx) = mpsc::channel::<(u64, u64, InjectAction)>();
         let (done_tx, done_rx) = mpsc::channel::<InjectDone>();
         let (ready_tx, ready_rx) = mpsc::channel::<std::result::Result<(), String>>();
@@ -354,6 +367,7 @@ impl InjectHandle {
                     if done_tx.send(InjectDone { id, result }).is_err() {
                         break;
                     }
+                    notify();
                 }
             })
             .context("cannot start the key injection thread")?;

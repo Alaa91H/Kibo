@@ -5,19 +5,33 @@ mod assist;
 mod clipboard;
 mod clipboard_cli;
 mod clipboard_window;
+mod compact_row;
 mod config_cli;
 mod dictionary_cli;
 mod edit;
 mod emoji_cli;
 mod emoji_ui;
+mod gamepad_ui;
+mod gif_cli;
 mod i18n;
+mod i18n_catalog;
+mod i18n_strings;
+mod layout_editor;
+mod layout_editor_model;
 mod rows;
 mod settings;
+mod settings_layout;
 mod settings_ui;
+mod sound;
 mod specs;
+mod swipe_ui;
 mod translate_cli;
 mod translator;
 mod ui;
+mod ui_events;
+mod voice_cli;
+mod voice_ui;
+mod watch;
 mod window;
 mod x11;
 
@@ -76,18 +90,30 @@ enum Command {
         /// Source language code (default: translation.source or auto)
         #[arg(long)]
         from: Option<String>,
-        /// Provider id: libretranslate | mymemory (default: translation.provider)
+        /// Provider id: mymemory | google | microsoft | deepl | yandex | apertium | lingva | mozhi | libretranslate (default: translation.provider)
         #[arg(long)]
         provider: Option<String>,
-        /// Server URL for libretranslate (default: translation.libretranslate_url)
+        /// Server URL override for libretranslate, lingva, mozhi or yandex (default from config)
         #[arg(long)]
         url: Option<String>,
+        /// List all built-in keyless translation providers and exit
+        #[arg(long)]
+        list_providers: bool,
+        /// Check provider availability with a fixed test word (all providers, or --provider ID) and exit
+        #[arg(long)]
+        check_provider: bool,
         /// Consent to send the text to the selected network provider (this call)
         #[arg(long)]
         allow_network: bool,
         /// Print the result as JSON with source, target and provider
         #[arg(long)]
         json: bool,
+        /// Search the built-in language list and print code and name
+        #[arg(long)]
+        search_languages: Option<String>,
+        /// Toggle a language favorite by code (saved in languages.json)
+        #[arg(long)]
+        favorite: Option<String>,
     },
     /// Manage the local personal dictionary used by word suggestions
     Dictionary {
@@ -108,6 +134,16 @@ enum Command {
     Config {
         #[command(subcommand)]
         action: config_cli::ConfigCommand,
+    },
+    /// Offline voice input through whisper.cpp (status, model download, transcription)
+    Voice {
+        #[command(subcommand)]
+        action: voice_cli::VoiceCommand,
+    },
+    /// Search GIFs (off by default; needs gifs.enabled, consent and a KLIPY API key)
+    Gif {
+        #[command(subcommand)]
+        action: gif_cli::GifCommand,
     },
     /// Open the focusable clipboard manager window (or close it with --close)
     ClipboardWindow {
@@ -151,21 +187,31 @@ fn main() -> ExitCode {
             from,
             provider,
             url,
+            list_providers,
+            check_provider,
             allow_network,
             json,
+            search_languages,
+            favorite,
         }) => translate_cli::run(translate_cli::TranslateArgs {
             text,
             to,
             from,
             provider,
             url,
+            list_providers,
+            check_provider,
             allow_network,
             json,
+            search_languages,
+            favorite,
         }),
         Some(Command::Dictionary { action }) => dictionary_cli::run(action),
         Some(Command::Clipboard { action }) => clipboard_cli::run(action),
         Some(Command::Emoji { action }) => emoji_cli::run(action),
         Some(Command::Config { action }) => config_cli::run(action),
+        Some(Command::Voice { action }) => voice_cli::run(action),
+        Some(Command::Gif { action }) => gif_cli::run(action),
         Some(Command::ClipboardWindow { close }) => {
             if close {
                 launch_extra("clipboard-window", &["close"], cli.test_io)
@@ -385,9 +431,6 @@ fn ensure_app(
     runtime: &Runtime,
     test_io: bool,
 ) -> Result<Rc<RefCell<KeyboardApp>>, String> {
-    // KBoard port K2: parse the English frequency and n-gram data at start
-    // so the first correction or prediction never blocks a keystroke.
-    kibo_core::freq::warm();
     if let Some(existing) = runtime.borrow().as_ref() {
         return Ok(Rc::clone(existing));
     }

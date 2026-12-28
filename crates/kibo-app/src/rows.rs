@@ -6,19 +6,24 @@ use std::time::{Duration, Instant};
 
 use gtk4 as gtk;
 use gtk4::Button;
+use gtk4::gdk::prelude::PopupExt as _;
 use gtk4::glib::{self, ControlFlow};
 use gtk4::prelude::*;
 use kibo_core::history::summarize;
 use kibo_core::keys::display_label;
 use kibo_platform::inject::{ControlKey, InjectAction, InjectDone, Modifier};
 
-use crate::app::{AutocorrectUndo, KeyKind, KeyWidget, KeyboardApp, Page, codepoints, escape};
+use crate::app::{
+    AutocorrectUndo, KeyKind, KeySpec, KeyWidget, KeyboardApp, Page, codepoints, escape,
+};
 
 /// Hold time before a held key starts repeating (space, Backspace, Delete,
 /// arrows only; alternates use the configured long-press delay instead).
 const REPEAT_DELAY_MS: u64 = 450;
 /// Interval between repeated key taps.
 const REPEAT_INTERVAL_MS: u64 = 70;
+/// Extra gap in the middle of each key row for the split layout (KBoard K3).
+const SPLIT_GAP_PX: i32 = 36;
 
 fn is_repeatable(kind: &KeyKind) -> bool {
     matches!(kind, KeyKind::Text(text) if text == " ")
@@ -35,6 +40,292 @@ fn is_repeatable(kind: &KeyKind) -> bool {
         )
 }
 
+/// Side keys (Shift, Backspace) take 1.5 key units on a Gboard-style row.
+const SIDE_KEY_RATIO: f32 = 1.5;
+/// Width of the punctuation and period keys in the bottom row.
+const PUNCT_KEY_WIDTH: i32 = 62;
+/// Width of the Enter key in the bottom row.
+const ENTER_KEY_WIDTH: i32 = 82;
+/// Width of the optional new-line key placed directly under Enter.
+const NEWLINE_KEY_WIDTH: i32 = ENTER_KEY_WIDTH;
+/// Content width of the window (768 px minus the two 8 px side margins).
+const ROW_WIDTH_PX: f32 = 752.0;
+
+/// How one key row is laid out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RowStyle {
+    /// Gboard bottom row: punctuation, wide space bar, period, Enter.
+    Bottom,
+    /// Gboard letter row with Shift and/or Backspace at the ends.
+    Sided { left: bool, right: bool },
+    /// Gboard equal-width key grid that fills the window width.
+    Grid,
+    /// Natural-width keys centered in the row (emoji, clipboard, panels).
+    Centered,
+    /// Single optional new-line key aligned with the Enter key on the right.
+    End,
+    /// Equal-width bottom row with the language key beside Space.
+    CompactBottom,
+}
+
+fn row_style(row: &[KeySpec], gboard: bool) -> RowStyle {
+    let has_space = row
+        .iter()
+        .any(|key| matches!(&key.kind, KeyKind::Text(text) if text == " "));
+    let has_enter = row
+        .iter()
+        .any(|key| matches!(key.kind, KeyKind::Control(ControlKey::Enter)));
+    if gboard && has_space && has_enter {
+        if row
+            .iter()
+            .any(|key| matches!(key.kind, KeyKind::SwitchLayout))
+        {
+            return RowStyle::CompactBottom;
+        }
+        return RowStyle::Bottom;
+    }
+    if row.len() == 1 && matches!(row[0].kind, KeyKind::NewLine) {
+        return RowStyle::End;
+    }
+    if gboard {
+        let left = matches!(row.first().map(|key| &key.kind), Some(KeyKind::Shift));
+        let right = matches!(
+            row.last().map(|key| &key.kind),
+            Some(KeyKind::Control(ControlKey::Backspace))
+        );
+        if left || right {
+            return RowStyle::Sided { left, right };
+        }
+        return RowStyle::Grid;
+    }
+    RowStyle::Centered
+}
+
+/// True when `row` is the staggered second letter row: all plain text keys and
+/// one key shorter than a plain previous row. Returns the inset in pixels.
+fn stagger_inset(row: &[KeySpec], prev: Option<&[KeySpec]>) -> Option<i32> {
+    let plain = |keys: &[KeySpec]| {
+        !keys.is_empty()
+            && keys
+                .iter()
+                .all(|key| matches!(key.kind, KeyKind::Text(_)) && key.label != " ")
+    };
+    if !plain(row) {
+        return None;
+    }
+    let prev = prev?;
+    if !plain(prev) || prev.len() != row.len() + 1 {
+        return None;
+    }
+    Some((ROW_WIDTH_PX / prev.len() as f32 / 2.0).round() as i32)
+}
+
+fn split_gap() -> gtk::Box {
+    let gap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    gap.set_size_request(SPLIT_GAP_PX, 1);
+    gap
+}
+
+/// Equal-width cells that share the width they are given.
+fn filled_cells(cells: &[gtk::Widget], key_spacing: i32) -> gtk::Box {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, key_spacing);
+    row.set_homogeneous(true);
+    for cell in cells {
+        cell.set_hexpand(true);
+        cell.set_halign(gtk::Align::Fill);
+        cell.set_valign(gtk::Align::Fill);
+        row.append(cell);
+    }
+    row
+}
+
+/// Two clusters around the split-keyboard center gap. With `equal_columns`
+/// and an even split the clusters use homogeneous grid columns so the gap
+/// stays on the keyboard centerline and every key keeps the same width even
+/// with long labels (used by the compact bottom row). Other rows keep the
+/// flexible box layout so an uneven or wide grid cannot enlarge the window.
+fn split_fill(
+    cells: &[gtk::Widget],
+    split: usize,
+    key_spacing: i32,
+    equal_columns: bool,
+) -> gtk::Widget {
+    let left = filled_cells(&cells[..split], key_spacing);
+    let right = filled_cells(&cells[split..], key_spacing);
+    left.set_hexpand(true);
+    right.set_hexpand(true);
+    if equal_columns && split * 2 == cells.len() {
+        let grid = gtk::Grid::new();
+        grid.set_column_homogeneous(true);
+        grid.set_column_spacing(u32::try_from(SPLIT_GAP_PX + 2 * key_spacing).unwrap_or(0));
+        grid.set_halign(gtk::Align::Fill);
+        grid.set_hexpand(true);
+        grid.attach(&left, 0, 0, 1, 1);
+        grid.attach(&right, 1, 0, 1, 1);
+        grid.upcast()
+    } else {
+        let outer = gtk::Box::new(gtk::Orientation::Horizontal, key_spacing);
+        outer.set_halign(gtk::Align::Fill);
+        outer.set_hexpand(true);
+        outer.append(&left);
+        outer.append(&split_gap());
+        outer.append(&right);
+        outer.upcast()
+    }
+}
+
+/// Cells that fill the available width; with a split keyboard they form two
+/// equal halves around the center gap.
+fn fill_area(cells: &[gtk::Widget], key_spacing: i32, split_keyboard: bool) -> gtk::Widget {
+    if split_keyboard && cells.len() >= 4 {
+        split_fill(cells, cells.len() / 2, key_spacing, false)
+    } else {
+        filled_cells(cells, key_spacing).upcast()
+    }
+}
+
+/// Width of the optional new-line key: Enter's width normally, or one cell
+/// of the compact bottom row when the language key sits beside Space, so the
+/// new-line key aligns with Enter there too. The compact-row contract lives
+/// in `compact_row`.
+fn newline_key_width(language_beside_space: bool, key_spacing: i32) -> i32 {
+    if language_beside_space {
+        crate::compact_row::cell_width(ROW_WIDTH_PX, key_spacing)
+    } else {
+        NEWLINE_KEY_WIDTH
+    }
+}
+
+/// Build one key row in the style chosen by [`row_style`].
+fn assemble_row(
+    row: &[KeySpec],
+    cells: &[gtk::Widget],
+    style: RowStyle,
+    key_spacing: i32,
+    split_keyboard: bool,
+) -> gtk::Widget {
+    match style {
+        RowStyle::Centered => {
+            let row_box = gtk::Box::new(gtk::Orientation::Horizontal, key_spacing);
+            row_box.set_halign(gtk::Align::Center);
+            let split = (split_keyboard && cells.len() >= 4).then_some(cells.len() / 2);
+            for (index, cell) in cells.iter().enumerate() {
+                if split == Some(index) {
+                    row_box.append(&split_gap());
+                }
+                row_box.append(cell);
+            }
+            row_box.upcast()
+        }
+        RowStyle::Grid => fill_area(cells, key_spacing, split_keyboard),
+        RowStyle::CompactBottom => {
+            if split_keyboard && cells.len() >= 4 {
+                split_fill(
+                    cells,
+                    crate::compact_row::split_index(row),
+                    key_spacing,
+                    true,
+                )
+            } else {
+                filled_cells(cells, key_spacing).upcast()
+            }
+        }
+        RowStyle::End => {
+            let row_box = gtk::Box::new(gtk::Orientation::Horizontal, key_spacing);
+            row_box.set_halign(gtk::Align::End);
+            row_box.set_hexpand(true);
+            for cell in cells {
+                row_box.append(cell);
+            }
+            row_box.upcast()
+        }
+        RowStyle::Bottom => {
+            let row_box = gtk::Box::new(gtk::Orientation::Horizontal, key_spacing);
+            row_box.set_halign(gtk::Align::Fill);
+            row_box.set_hexpand(true);
+            let space = row
+                .iter()
+                .position(|key| matches!(&key.kind, KeyKind::Text(text) if text == " "));
+            for (index, cell) in cells.iter().enumerate() {
+                if Some(index) == space {
+                    cell.set_hexpand(true);
+                    cell.set_halign(gtk::Align::Fill);
+                }
+                row_box.append(cell);
+            }
+            row_box.upcast()
+        }
+        RowStyle::Sided { left, right } => {
+            let row_box = gtk::Box::new(gtk::Orientation::Horizontal, key_spacing);
+            row_box.set_halign(gtk::Align::Fill);
+            row_box.set_hexpand(true);
+            let start = usize::from(left);
+            let end = cells.len().saturating_sub(usize::from(right));
+            if left && let Some(cell) = cells.first() {
+                cell.set_valign(gtk::Align::Fill);
+                row_box.append(cell);
+            }
+            let inner = cells.get(start..end).unwrap_or(&[]);
+            if !inner.is_empty() {
+                let middle = fill_area(inner, key_spacing, split_keyboard);
+                middle.set_hexpand(true);
+                row_box.append(&middle);
+            }
+            if right && let Some(cell) = cells.last() {
+                cell.set_valign(gtk::Align::Fill);
+                row_box.append(cell);
+            }
+            row_box.upcast()
+        }
+    }
+}
+
+/// Width available to the keys of one row after the gaps between them.
+fn row_budget(total_keys: usize, key_spacing: i32) -> f32 {
+    ROW_WIDTH_PX - total_keys.saturating_sub(1) as f32 * key_spacing as f32
+}
+
+/// Width of one side key (Shift/Backspace), solved from the row budget so
+/// side keys take 1.5 key units and the inner keys share the remainder. The
+/// two side keys of the 13-key Arabic home row and of the 9-key English row
+/// both leave the inner keys above the 48 px minimum key width.
+fn side_key_width(total_keys: usize, sides: usize, key_spacing: i32) -> i32 {
+    if sides == 0 || total_keys <= sides {
+        return 0;
+    }
+    let inner = (total_keys - sides) as f32;
+    let width = row_budget(total_keys, key_spacing) * SIDE_KEY_RATIO
+        / (inner + SIDE_KEY_RATIO * sides as f32);
+    width.floor().max(0.0) as i32
+}
+
+/// Width of a Gboard-style key, or `None` when the row layout decides.
+fn gboard_width(
+    spec: &KeySpec,
+    col: usize,
+    row: &[KeySpec],
+    style: RowStyle,
+    key_spacing: i32,
+) -> Option<i32> {
+    match style {
+        RowStyle::Bottom => match &spec.kind {
+            KeyKind::Control(ControlKey::Enter) => Some(ENTER_KEY_WIDTH),
+            KeyKind::Text(text) if text == " " => None,
+            _ => Some(PUNCT_KEY_WIDTH),
+        },
+        RowStyle::End => Some(NEWLINE_KEY_WIDTH),
+        RowStyle::Sided { left, right } => {
+            let sides = usize::from(left) + usize::from(right);
+            let side = side_key_width(row.len(), sides, key_spacing);
+            let left_key = col == 0 && matches!(spec.kind, KeyKind::Shift);
+            let right_key = col + 1 == row.len()
+                && matches!(spec.kind, KeyKind::Control(ControlKey::Backspace));
+            (left_key || right_key).then_some(side)
+        }
+        RowStyle::Grid | RowStyle::Centered | RowStyle::CompactBottom => None,
+    }
+}
+
 /// Create the key buttons for the current layout, replacing the old rows.
 pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
     let (
@@ -47,21 +338,48 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
         key_height,
         key_spacing,
         clipboard_paused,
+        split_keyboard,
+        gestures,
+        key_sounds,
+        swipe_typing,
+        lang_label,
+        lang_tooltip,
+        show_toolbar_lang,
+        newline_width,
     ) = {
         let st = state.borrow();
+        let (lang_label, lang_tooltip) = crate::app::layout_switch_state(&st);
+        let show_toolbar_lang = crate::specs::shows_toolbar_language_key(
+            st.page,
+            st.config.keyboard.language_beside_space,
+        );
+        let key_spacing = st.config.keyboard.key_spacing as i32;
+        let newline_width =
+            newline_key_width(st.config.keyboard.language_beside_space, key_spacing);
         (
             st.rows_box.clone(),
-            st.key_specs(),
+            crate::specs::key_specs_for_with_label(&st, &lang_label),
             st.shift_active(),
             crate::specs::alternate_map(&st),
             st.config.long_press.enabled,
             st.config.long_press.delay_ms,
             st.config.keyboard.key_height as i32,
-            st.config.keyboard.key_spacing as i32,
+            key_spacing,
             st.clip_store.paused,
+            st.config.keyboard.split_keyboard,
+            st.config.keyboard.gestures,
+            st.config.keyboard.key_sounds,
+            st.config.keyboard.swipe_typing,
+            lang_label,
+            lang_tooltip,
+            show_toolbar_lang,
+            newline_width,
         )
     };
     rows_box.set_spacing(key_spacing);
+    // The key rows stay left-to-right even in the right-to-left Arabic window
+    // (`keyboard.rtl_ui`): XKB letter order must not flip.
+    rows_box.set_direction(gtk::TextDirection::Ltr);
     while let Some(child) = rows_box.first_child() {
         rows_box.remove(&child);
     }
@@ -74,17 +392,42 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
             st.modifier_state(Modifier::Super),
         ]
     };
-    let (edit_select, edit_terminal, page) = {
+    let (edit_select, edit_terminal, page, emoji_tabs) = {
         let st = state.borrow();
-        (st.edit_select_mode, st.edit_terminal_mode, st.page)
+        (
+            st.edit_select_mode,
+            st.edit_terminal_mode,
+            st.page,
+            (
+                st.emoji_view.clone(),
+                st.emoji_skin_tone,
+                st.emoji_favorite_mode,
+                st.lang,
+                st.strings,
+            ),
+        )
     };
     let is_clipboard_page = page == Page::Clipboard;
+    let newline_tooltip = state.borrow().strings.newline_tooltip;
+    // Every key page fills the keyboard width: equal-width grids (the emoji
+    // grid included), a bottom row with a wide space bar, and a staggered
+    // second letter row.
+    let fill_page = true;
 
     let mut widgets = Vec::new();
-    for (row_index, row) in specs.into_iter().enumerate() {
-        let row_box = gtk::Box::new(gtk::Orientation::Horizontal, key_spacing);
-        row_box.set_halign(gtk::Align::Center);
-        for (col_index, spec) in row.into_iter().enumerate() {
+    for (row_index, row) in specs.iter().enumerate() {
+        let style = row_style(row, fill_page);
+        let prev = row_index
+            .checked_sub(1)
+            .and_then(|index| specs.get(index))
+            .map(Vec::as_slice);
+        let inset = if style == RowStyle::Grid {
+            stagger_inset(row, prev)
+        } else {
+            None
+        };
+        let mut cells: Vec<gtk::Widget> = Vec::with_capacity(row.len());
+        for (col_index, spec) in row.iter().enumerate() {
             let button = Button::with_label(&spec.label);
             button.set_focus_on_click(false);
             button.set_can_focus(false);
@@ -124,6 +467,14 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                     ControlKey::Home | ControlKey::End | ControlKey::PageUp | ControlKey::PageDown,
                 ) => button.set_size_request(62, key_height),
                 KeyKind::Control(ControlKey::Enter) => button.set_size_request(64, key_height),
+                KeyKind::NewLine => {
+                    button.set_size_request(newline_width, key_height);
+                    button.set_tooltip_text(Some(newline_tooltip));
+                }
+                KeyKind::SwitchLayout => {
+                    button.set_size_request(64, key_height);
+                    button.set_tooltip_text(Some(lang_tooltip));
+                }
                 KeyKind::Control(
                     ControlKey::F1
                     | ControlKey::F2
@@ -147,9 +498,26 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                     button.set_size_request(64, key_height);
                 }
                 KeyKind::Chord { .. } => button.set_size_request(58, key_height),
-                KeyKind::Control(_) | KeyKind::Language(_) | KeyKind::LanguageAuto => {
+                KeyKind::Language(_) | KeyKind::LanguageAuto => {
+                    // Native language names can be long ("Chinese
+                    // (Traditional)"); a smaller font and an ellipsis keep the
+                    // four-column picker inside the keyboard width.
+                    button.add_css_class("kibo-lang-key");
+                    button.set_tooltip_text(Some(&spec.label));
+                    if let Some(label) = button
+                        .child()
+                        .and_then(|child| child.downcast::<gtk::Label>().ok())
+                    {
+                        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                        label.set_max_width_chars(20);
+                    }
+                    button.set_size_request(52, key_height);
+                }
+                KeyKind::Control(_) | KeyKind::LanguagePagePrev | KeyKind::LanguagePageNext => {
                     button.set_size_request(52, key_height)
                 }
+                KeyKind::LanguagePageIndicator => button.set_size_request(72, key_height),
+                KeyKind::Voice => button.set_size_request(64, key_height),
                 KeyKind::ClipPause => {
                     if clipboard_paused {
                         button.add_css_class("kibo-key-active");
@@ -164,9 +532,14 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                     button.set_size_request(130, key_height)
                 }
                 KeyKind::ClipFilter => button.set_size_request(116, key_height),
-                KeyKind::Emoji(crate::emoji_ui::EmojiAction::Pick { .. }) => {
+                KeyKind::Emoji(crate::emoji_ui::EmojiAction::Pick { emoji, .. }) => {
                     button.set_size_request(78, key_height);
-                    if let Some(label) = button
+                    if *emoji {
+                        // Emoji glyphs (including ZWJ sequences and skin
+                        // variants) must never be ellipsized into "…"; the
+                        // larger emoji font comes from `.kibo-emoji-key`.
+                        button.add_css_class("kibo-emoji-key");
+                    } else if let Some(label) = button
                         .child()
                         .and_then(|child| child.downcast::<gtk::Label>().ok())
                     {
@@ -177,14 +550,118 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                 KeyKind::Emoji(
                     crate::emoji_ui::EmojiAction::Prev | crate::emoji_ui::EmojiAction::Next,
                 ) => button.set_size_request(52, key_height),
+                KeyKind::Emoji(action) if crate::emoji_ui::is_tab_action(action) => {
+                    button.add_css_class("kibo-emoji-tab");
+                    if crate::emoji_ui::is_active_tab(
+                        action,
+                        &emoji_tabs.0,
+                        emoji_tabs.1,
+                        emoji_tabs.2,
+                    ) {
+                        button.add_css_class("kibo-tab-active");
+                    }
+                    let tip = match action {
+                        crate::emoji_ui::EmojiAction::Group(id) => {
+                            crate::emoji_ui::group_name(&emoji_tabs.4, id)
+                        }
+                        crate::emoji_ui::EmojiAction::Recent => {
+                            emoji_tabs.4.emoji_recent.to_string()
+                        }
+                        crate::emoji_ui::EmojiAction::Favorites => {
+                            emoji_tabs.4.emoji_favorites.to_string()
+                        }
+                        crate::emoji_ui::EmojiAction::Search => {
+                            emoji_tabs.4.emoji_search.to_string()
+                        }
+                        crate::emoji_ui::EmojiAction::Skin => {
+                            if emoji_tabs.1 == 0 {
+                                emoji_tabs.4.emoji_skin.to_string()
+                            } else {
+                                format!(
+                                    "{} {}",
+                                    emoji_tabs.4.emoji_skin,
+                                    crate::emoji_ui::skin_badge(emoji_tabs.1)
+                                )
+                            }
+                        }
+                        crate::emoji_ui::EmojiAction::FavoriteMode => {
+                            emoji_tabs.4.emoji_fav_mode.to_string()
+                        }
+                        _ => String::new(),
+                    };
+                    if !tip.is_empty() {
+                        button.set_tooltip_text(Some(&tip));
+                    }
+                    button.set_size_request(48, key_height);
+                }
                 KeyKind::Emoji(_) => button.set_size_request(84, key_height),
                 KeyKind::Text(text) if text == " " => button.set_size_request(200, key_height),
                 KeyKind::Text(_) => {}
             }
-            let alternates_for_key: Vec<String> = if long_press {
+            if style == RowStyle::CompactBottom
+                && let Some(max_chars) =
+                    crate::compact_row::label_max_chars(&spec.kind, &spec.label)
+                && let Some(label) = button
+                    .child()
+                    .and_then(|child| child.downcast::<gtk::Label>().ok())
+            {
+                label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                label.set_max_width_chars(max_chars);
+                button.add_css_class(crate::compact_row::CSS_CLASS);
+                // Screen readers and other assistive tools get the full label
+                // even when the visible cell is ellipsized.
+                button.update_property(&[gtk::accessible::Property::Label(&spec.label)]);
+                if let Some(tip) =
+                    crate::compact_row::key_tooltip(&spec.kind, &spec.label, lang_tooltip)
+                {
+                    button.set_tooltip_text(Some(&tip));
+                    button.update_property(&[gtk::accessible::Property::Description(&tip)]);
+                }
+            }
+            let gboard_width_value = if fill_page {
+                if matches!(spec.kind, KeyKind::NewLine) {
+                    Some(newline_width)
+                } else {
+                    gboard_width(spec, col_index, row, style, key_spacing)
+                }
+            } else {
+                None
+            };
+            if fill_page {
+                // Key pages take their widths from the row layout.
+                button.set_size_request(gboard_width_value.unwrap_or(-1), key_height);
+                if gboard_width_value.is_none() {
+                    button.set_hexpand(true);
+                    button.set_halign(gtk::Align::Fill);
+                }
+                button.set_valign(gtk::Align::Fill);
+            }
+            let mut alternates_for_key: Vec<String> = if long_press {
                 alternates.get(&spec.label).cloned().unwrap_or_default()
             } else {
                 Vec::new()
+            };
+            if !alternates_for_key.is_empty() {
+                let arabic_digits = state.borrow().digits_are_arabic();
+                if arabic_digits {
+                    for option in &mut alternates_for_key {
+                        if kibo_core::digits::is_digit_text(option) {
+                            *option = kibo_core::digits::styled_digits(option, true);
+                        }
+                    }
+                }
+            }
+            let emoji_skins: Option<(String, Vec<String>)> = if long_press {
+                if let KeyKind::Emoji(crate::emoji_ui::EmojiAction::Pick { glyph, emoji: true }) =
+                    &spec.kind
+                {
+                    let options = crate::emoji_ui::skin_options(glyph);
+                    (!options.is_empty()).then(|| (glyph.clone(), options))
+                } else {
+                    None
+                }
+            } else {
+                None
             };
             if is_clipboard_page
                 && long_press
@@ -200,6 +677,16 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                     &alternates_for_key,
                     delay_ms,
                 );
+            } else if let Some((base, options)) = emoji_skins {
+                attach_emoji_skins(
+                    &button,
+                    state,
+                    &spec.kind,
+                    &spec.label,
+                    &base,
+                    &options,
+                    delay_ms,
+                );
             } else if is_repeatable(&spec.kind) {
                 attach_repeat(&button, state, &spec.kind);
             } else {
@@ -207,21 +694,63 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                 let kind = spec.kind.clone();
                 button.connect_clicked(move |_| on_key_clicked(&click_state, &kind));
             }
-            // Small corner hint marks the first alternate.
+            if gestures {
+                attach_gestures(&button, state, &spec.kind);
+            }
+            if swipe_typing
+                && page == Page::Letters
+                && matches!(&spec.kind, KeyKind::Text(text)
+                    if text.chars().count() == 1 && text.chars().all(|c| c.is_alphabetic()))
+            {
+                crate::swipe_ui::attach(&button, state);
+            }
+            if key_sounds && matches!(spec.kind, KeyKind::Text(_)) {
+                let sound_state = Rc::clone(state);
+                button.connect_clicked(move |_| {
+                    if sound_state.borrow().config.keyboard.key_sounds {
+                        crate::sound::play_click();
+                    }
+                });
+            }
+            // Ripple: a short CSS highlight on every key press (KBoard K3).
+            {
+                let ripple = button.clone();
+                button.connect_clicked(move |_| {
+                    ripple.remove_css_class("kibo-key-ripple");
+                    ripple.add_css_class("kibo-key-ripple");
+                    let target = ripple.clone();
+                    glib::timeout_add_local_once(Duration::from_millis(200), move || {
+                        target.remove_css_class("kibo-key-ripple");
+                    });
+                });
+            }
+            // Small corner hint marks the first alternate; its size and color
+            // come from `keyboard.hint_size` and `keyboard.hint_color`.
             let hint = alternates_for_key.first().cloned();
-            if let Some(hint_text) = &hint {
+            let cell: gtk::Widget = if let Some(hint_text) = &hint {
                 let overlay = gtk::Overlay::new();
                 overlay.set_child(Some(&button));
+                if fill_page {
+                    let expand = gboard_width_value.is_none();
+                    overlay.set_hexpand(expand);
+                    overlay.set_halign(if expand {
+                        gtk::Align::Fill
+                    } else {
+                        gtk::Align::Center
+                    });
+                    overlay.set_valign(gtk::Align::Fill);
+                }
                 let label = gtk::Label::new(Some(hint_text));
                 label.add_css_class("kibo-alt-hint");
                 label.set_halign(gtk::Align::End);
                 label.set_valign(gtk::Align::Start);
                 label.set_can_target(false);
                 overlay.add_overlay(&label);
-                row_box.append(&overlay);
+                overlay.upcast()
             } else {
-                row_box.append(&button);
-            }
+                button.clone().upcast()
+            };
+            cells.push(cell);
             widgets.push(KeyWidget {
                 row: row_index,
                 col: col_index,
@@ -230,18 +759,24 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                 button,
             });
         }
+        let row_box = assemble_row(row, &cells, style, key_spacing, split_keyboard);
+        if let Some(inset) = inset {
+            row_box.set_margin_start(inset);
+            row_box.set_margin_end(inset);
+        }
         rows_box.append(&row_box);
     }
 
     {
         let mut st = state.borrow_mut();
         st.key_widgets = widgets;
-        let short = st.layout.id().short_label();
-        let tooltip = st.strings.switch_layout;
-        st.lang_button.set_label(&format!("{short} ⇄"));
-        st.lang_button.set_tooltip_text(Some(tooltip));
+        st.lang_button.set_label(&lang_label);
+        st.lang_button.set_tooltip_text(Some(lang_tooltip));
+        st.lang_button.set_visible(show_toolbar_lang);
         let mode_label = if st.page == Page::Symbols {
             "abc"
+        } else if st.digits_are_arabic() {
+            "١٢٣"
         } else {
             "123"
         };
@@ -252,6 +787,7 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
             (&st.clip_button, st.page == Page::Clipboard),
             (&st.fn_button, st.page == Page::Function),
             (&st.edit_button, st.page == Page::Edit),
+            (&st.phone_button, st.page == Page::Phone),
         ] {
             if active {
                 button.add_css_class("kibo-chip-active");
@@ -273,9 +809,11 @@ pub(crate) fn request_rebuild(state: &Rc<RefCell<KeyboardApp>>) {
     glib::idle_add_local_once(move || rebuild_rows(&st));
 }
 
-/// Hold a key with alternates: after the configured delay show the bubble and
-/// treat the release as "choose an alternate", not as a normal key press. A
-/// short click still sends the base key. Never takes focus.
+/// Hold a key with alternates: after the configured delay the popup opens
+/// directly above that key and stays while the finger is down. Sliding over
+/// an option highlights it; releasing picks the highlighted option, or the
+/// base key when no option is highlighted. A short tap sends the base key.
+/// The popup disappears as soon as the finger is lifted.
 fn attach_alternates(
     button: &Button,
     state: &Rc<RefCell<KeyboardApp>>,
@@ -290,43 +828,323 @@ fn attach_alternates(
     // press/release pair; the key action is sent from `released` instead.
     press.set_propagation_phase(gtk::PropagationPhase::Capture);
     let fired = Rc::new(Cell::new(false));
+    let selected: Rc<Cell<Option<usize>>> = Rc::new(Cell::new(None));
+    let anchor_point: Rc<Cell<(f64, f64)>> = Rc::new(Cell::new((0.0, 0.0)));
     let pending: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
     {
         let fired = Rc::clone(&fired);
+        let selected = Rc::clone(&selected);
+        let anchor_point = Rc::clone(&anchor_point);
         let pending = Rc::clone(&pending);
         let st = Rc::clone(state);
+        let anchor = button.clone();
         let label = label.to_string();
         let options = options.to_vec();
         let delay = Duration::from_millis(u64::from(delay_ms));
-        press.connect_pressed(move |_, _, _, _| {
+        press.connect_pressed(move |_, _, x, y| {
             fired.set(false);
+            selected.set(None);
             if let Some(id) = pending.borrow_mut().take() {
                 id.remove();
             }
+            // Remember where the finger is in window coordinates so a drag
+            // can be matched against the popup options.
+            let window = st.borrow().window.clone();
+            if let Some(point) =
+                anchor.compute_point(&window, &gtk::graphene::Point::new(x as f32, y as f32))
+            {
+                anchor_point.set((f64::from(point.x()), f64::from(point.y())));
+            }
             let st = Rc::clone(&st);
+            let anchor = anchor.clone();
             let label = label.clone();
             let options = options.clone();
             let fired_later = Rc::clone(&fired);
             let pending_later = Rc::clone(&pending);
+            let page_at_press = st.borrow().page;
             let timeout = glib::timeout_add_local_once(delay, move || {
                 *pending_later.borrow_mut() = None;
+                // The page may have changed or the window may have hidden
+                // while the finger was down; never open a stale popup.
+                if !anchor.is_mapped() || st.borrow().page != page_at_press {
+                    return;
+                }
                 fired_later.set(true);
-                show_bubble(&st, &label, &options);
+                show_bubble(&st, &label, &options, &anchor);
             });
             *pending.borrow_mut() = Some(timeout);
         });
     }
     {
         let fired = Rc::clone(&fired);
+        let selected = Rc::clone(&selected);
+        let pending = Rc::clone(&pending);
+        let st = Rc::clone(state);
+        press.connect_cancel(move |_, _| {
+            if let Some(id) = pending.borrow_mut().take() {
+                id.remove();
+            }
+            fired.set(false);
+            selected.set(None);
+            hide_bubble(&st);
+        });
+    }
+    // While the popup is open, sliding the finger over an option highlights
+    // it; the highlighted option is chosen on release.
+    let drag = gtk::GestureDrag::new();
+    drag.set_button(1);
+    {
+        let fired = Rc::clone(&fired);
+        let selected = Rc::clone(&selected);
+        let anchor_point = Rc::clone(&anchor_point);
+        let st = Rc::clone(state);
+        let fired_cancel = Rc::clone(&fired);
+        let selected_cancel = Rc::clone(&selected);
+        let st_cancel = Rc::clone(&st);
+        drag.connect_cancel(move |_, _| {
+            fired_cancel.set(false);
+            selected_cancel.set(None);
+            hide_bubble(&st_cancel);
+        });
+        drag.connect_drag_update(move |_, offset_x, offset_y| {
+            if !fired.get() {
+                return;
+            }
+            let (px, py) = anchor_point.get();
+            let st = st.borrow();
+            let hit = bubble_option_at(&st, (px + offset_x, py + offset_y));
+            selected.set(hit);
+            mark_bubble_option(&st, hit);
+        });
+    }
+    button.add_controller(drag);
+    {
+        let fired = Rc::clone(&fired);
+        let selected = Rc::clone(&selected);
         let pending = Rc::clone(&pending);
         let st = Rc::clone(state);
         let kind = kind.clone();
+        let label = label.to_string();
+        let options = options.to_vec();
         press.connect_released(move |_, _, _, _| {
             if let Some(id) = pending.borrow_mut().take() {
                 id.remove();
             }
-            if !fired.replace(false) {
+            let was_open = fired.replace(false);
+            let choice = selected.replace(None);
+            if consume_swipe(&mut st.borrow_mut()) {
+                hide_bubble(&st);
+                return;
+            }
+            if !was_open {
                 on_key_clicked(&st, &kind);
+                return;
+            }
+            // The popup closes as soon as the finger is lifted.
+            hide_bubble(&st);
+            match choice.and_then(|index| options.get(index).cloned()) {
+                Some(option) => {
+                    st.borrow().emit(&format!(
+                        "KIBO bubble choose key=\"{}\" option=\"{}\"",
+                        escape(&label),
+                        escape(&option)
+                    ));
+                    if !crate::emoji_ui::handle_query_text(&st, &option) {
+                        press_text(&st, &option);
+                    }
+                }
+                None => on_key_clicked(&st, &kind),
+            }
+        });
+    }
+    button.add_controller(press);
+}
+
+/// Top-left corner of the popup surface relative to the keyboard surface.
+/// The popup is a separate X11/Wayland popup surface, so its options are
+/// matched by converting the pointer (keyboard window coordinates) into
+/// popup-local coordinates.
+fn popover_origin(popover: &gtk::Popover) -> Option<(f64, f64)> {
+    let surface = popover.surface()?;
+    let popup = surface.downcast::<gtk::gdk::Popup>().ok()?;
+    Some((f64::from(popup.position_x()), f64::from(popup.position_y())))
+}
+
+/// Index of the bubble option under window point `point`, if any.
+fn bubble_option_at(st: &KeyboardApp, point: (f64, f64)) -> Option<usize> {
+    let popover = st.bubble_popover.as_ref()?;
+    let (origin_x, origin_y) = popover_origin(popover)?;
+    let local = (point.0 - origin_x, point.1 - origin_y);
+    for (index, option) in st.bubble_buttons.iter().enumerate() {
+        if let Some(rect) = option.compute_bounds(popover) {
+            let x = f64::from(rect.x());
+            let y = f64::from(rect.y());
+            if local.0 >= x
+                && local.0 <= x + f64::from(rect.width())
+                && local.1 >= y
+                && local.1 <= y + f64::from(rect.height())
+            {
+                return Some(index);
+            }
+        }
+    }
+    None
+}
+
+/// Highlight one bubble option (all others lose the selected class).
+fn mark_bubble_option(st: &KeyboardApp, hit: Option<usize>) {
+    for (index, option) in st.bubble_buttons.iter().enumerate() {
+        if Some(index) == hit {
+            option.add_css_class("kibo-alt-selected");
+        } else {
+            option.remove_css_class("kibo-alt-selected");
+        }
+    }
+}
+
+/// Hold an emoji that has skin tones: after the long-press delay a popup
+/// with the default glyph and the five skin variants opens above the key and
+/// stays while the finger is down. Sliding over an option highlights it;
+/// releasing picks the highlighted skin (stored for that emoji and typed) or
+/// the normal pick when nothing is highlighted. A short tap picks normally.
+fn attach_emoji_skins(
+    button: &Button,
+    state: &Rc<RefCell<KeyboardApp>>,
+    kind: &KeyKind,
+    label: &str,
+    base: &str,
+    options: &[String],
+    delay_ms: u32,
+) {
+    let press = gtk::GestureClick::new();
+    press.set_button(1);
+    press.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let fired = Rc::new(Cell::new(false));
+    let selected: Rc<Cell<Option<usize>>> = Rc::new(Cell::new(None));
+    let anchor_point: Rc<Cell<(f64, f64)>> = Rc::new(Cell::new((0.0, 0.0)));
+    let pending: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
+    {
+        let fired = Rc::clone(&fired);
+        let selected = Rc::clone(&selected);
+        let anchor_point = Rc::clone(&anchor_point);
+        let pending = Rc::clone(&pending);
+        let st = Rc::clone(state);
+        let anchor = button.clone();
+        let label = label.to_string();
+        let options = options.to_vec();
+        let delay = Duration::from_millis(u64::from(delay_ms));
+        press.connect_pressed(move |_, _, x, y| {
+            fired.set(false);
+            selected.set(None);
+            if let Some(id) = pending.borrow_mut().take() {
+                id.remove();
+            }
+            let window = st.borrow().window.clone();
+            if let Some(point) =
+                anchor.compute_point(&window, &gtk::graphene::Point::new(x as f32, y as f32))
+            {
+                anchor_point.set((f64::from(point.x()), f64::from(point.y())));
+            }
+            let st = Rc::clone(&st);
+            let anchor = anchor.clone();
+            let label = label.clone();
+            let options = options.clone();
+            let fired_later = Rc::clone(&fired);
+            let pending_later = Rc::clone(&pending);
+            let page_at_press = st.borrow().page;
+            let timeout = glib::timeout_add_local_once(delay, move || {
+                *pending_later.borrow_mut() = None;
+                if !anchor.is_mapped() || st.borrow().page != page_at_press {
+                    return;
+                }
+                fired_later.set(true);
+                show_bubble(&st, &label, &options, &anchor);
+                st.borrow().emit(&format!(
+                    "KIBO emoji skin_popup key=\"{}\" options={} anchored=key",
+                    escape(&label),
+                    options.len()
+                ));
+            });
+            *pending.borrow_mut() = Some(timeout);
+        });
+    }
+    {
+        let fired = Rc::clone(&fired);
+        let selected = Rc::clone(&selected);
+        let pending = Rc::clone(&pending);
+        let st = Rc::clone(state);
+        press.connect_cancel(move |_, _| {
+            if let Some(id) = pending.borrow_mut().take() {
+                id.remove();
+            }
+            fired.set(false);
+            selected.set(None);
+            hide_bubble(&st);
+        });
+    }
+    let drag = gtk::GestureDrag::new();
+    drag.set_button(1);
+    {
+        let fired = Rc::clone(&fired);
+        let selected = Rc::clone(&selected);
+        let anchor_point = Rc::clone(&anchor_point);
+        let st = Rc::clone(state);
+        let fired_cancel = Rc::clone(&fired);
+        let selected_cancel = Rc::clone(&selected);
+        let st_cancel = Rc::clone(&st);
+        drag.connect_cancel(move |_, _| {
+            fired_cancel.set(false);
+            selected_cancel.set(None);
+            hide_bubble(&st_cancel);
+        });
+        drag.connect_drag_update(move |_, offset_x, offset_y| {
+            if !fired.get() {
+                return;
+            }
+            let (px, py) = anchor_point.get();
+            let st = st.borrow();
+            let hit = bubble_option_at(&st, (px + offset_x, py + offset_y));
+            selected.set(hit);
+            mark_bubble_option(&st, hit);
+        });
+    }
+    button.add_controller(drag);
+    {
+        let fired = Rc::clone(&fired);
+        let selected = Rc::clone(&selected);
+        let pending = Rc::clone(&pending);
+        let st = Rc::clone(state);
+        let kind = kind.clone();
+        let label = label.to_string();
+        let base = base.to_string();
+        let options = options.to_vec();
+        press.connect_released(move |_, _, _, _| {
+            if let Some(id) = pending.borrow_mut().take() {
+                id.remove();
+            }
+            let was_open = fired.replace(false);
+            let choice = selected.replace(None);
+            if consume_swipe(&mut st.borrow_mut()) {
+                hide_bubble(&st);
+                return;
+            }
+            if !was_open {
+                on_key_clicked(&st, &kind);
+                return;
+            }
+            // The popup closes as soon as the finger is lifted.
+            hide_bubble(&st);
+            match choice {
+                Some(index) => {
+                    let option = options.get(index).cloned().unwrap_or_default();
+                    st.borrow().emit(&format!(
+                        "KIBO bubble choose key=\"{}\" option=\"{}\"",
+                        escape(&label),
+                        escape(&option)
+                    ));
+                    crate::emoji_ui::pick_skin(&st, &base, index as u8);
+                }
+                None => on_key_clicked(&st, &kind),
             }
         });
     }
@@ -334,13 +1152,36 @@ fn attach_alternates(
 }
 
 /// Clipboard entries: a short click types the text; holding opens a small
-/// action bubble with Pin/Unpin and Delete. Both actions save the store.
+/// action bubble with Pin/Unpin and Delete directly above the entry. Both
+/// actions save the store. A left swipe deletes the entry (`keyboard.gestures`).
 fn attach_clip_entry(
     button: &Button,
     state: &Rc<RefCell<KeyboardApp>>,
     text: String,
     delay_ms: u32,
 ) {
+    // KBoard K6: a left swipe on an entry deletes it (when `keyboard.gestures`
+    // is on). A drag far enough to leave the button never fires a click.
+    let swipe = gtk::GestureDrag::new();
+    swipe.set_button(1);
+    {
+        let swipe_state = Rc::clone(state);
+        let swipe_text = text.clone();
+        swipe.connect_drag_end(move |_, dx, dy| {
+            if !swipe_state.borrow().config.keyboard.gestures {
+                return;
+            }
+            if kibo_core::gesture::classify_clip(dx, dy)
+                == kibo_core::gesture::GestureIntent::Delete
+            {
+                swipe_state.borrow().emit("KIBO gesture clip_delete=1");
+                hide_bubble(&swipe_state);
+                click_clip_delete(&swipe_state, &swipe_text);
+                // Delete rebuilt the page, so this button is gone.
+            }
+        });
+    }
+    button.add_controller(swipe);
     let press = gtk::GestureClick::new();
     press.set_button(1);
     press.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -350,6 +1191,7 @@ fn attach_clip_entry(
         let fired = Rc::clone(&fired);
         let pending = Rc::clone(&pending);
         let st = Rc::clone(state);
+        let anchor = button.clone();
         let text = text.clone();
         let delay = Duration::from_millis(u64::from(delay_ms.max(300)));
         press.connect_pressed(move |_, _, _, _| {
@@ -358,15 +1200,32 @@ fn attach_clip_entry(
                 id.remove();
             }
             let st = Rc::clone(&st);
+            let anchor = anchor.clone();
             let text = text.clone();
             let fired_later = Rc::clone(&fired);
             let pending_later = Rc::clone(&pending);
+            let page_at_press = st.borrow().page;
             let timeout = glib::timeout_add_local_once(delay, move || {
                 *pending_later.borrow_mut() = None;
+                if !anchor.is_mapped() || st.borrow().page != page_at_press {
+                    return;
+                }
                 fired_later.set(true);
-                show_clip_bubble(&st, &text);
+                show_clip_bubble(&st, &text, &anchor);
             });
             *pending.borrow_mut() = Some(timeout);
+        });
+    }
+    {
+        let fired = Rc::clone(&fired);
+        let pending = Rc::clone(&pending);
+        let st = Rc::clone(state);
+        press.connect_cancel(move |_, _| {
+            if let Some(id) = pending.borrow_mut().take() {
+                id.remove();
+            }
+            fired.set(false);
+            hide_bubble(&st);
         });
     }
     {
@@ -378,7 +1237,19 @@ fn attach_clip_entry(
             if let Some(id) = pending.borrow_mut().take() {
                 id.remove();
             }
-            if !fired.replace(false) {
+            if fired.replace(false) {
+                // The bubble stays for the Pin/Delete buttons; it closes on
+                // their click or on the next key click.
+                return;
+            }
+            // KBoard port K8: long clipboard entries are pasted through the
+            // system clipboard (one Ctrl+V, then restore) instead of being
+            // typed key by key; short entries keep the plain typing path.
+            if let KeyKind::Text(text) = &kind
+                && kibo_core::clipboard_store::paste_via_clipboard(text)
+            {
+                crate::edit::paste_long(&st, text);
+            } else {
                 on_key_clicked(&st, &kind);
             }
         });
@@ -417,7 +1288,7 @@ fn reload_clipboard(state: &Rc<RefCell<KeyboardApp>>) {
     }
 }
 
-fn show_clip_bubble(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
+fn show_clip_bubble(state: &Rc<RefCell<KeyboardApp>>, text: &str, anchor: &Button) {
     reload_clipboard(state);
     let bubble = state.borrow().bubble_box.clone();
     while let Some(child) = bubble.first_child() {
@@ -463,7 +1334,8 @@ fn show_clip_bubble(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
             click_clip_delete(&st, &text);
         });
     }
-    bubble.set_visible(true);
+    // Pin/Delete are real buttons, so this bubble needs pointer targets.
+    open_popover(state, anchor, true);
     {
         let mut st = state.borrow_mut();
         st.bubble_visible = true;
@@ -663,8 +1535,115 @@ fn attach_repeat(button: &Button, state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKi
     button.add_controller(press);
 }
 
-/// Show the alternate-symbol bubble inside the keyboard window.
-pub(crate) fn show_bubble(state: &Rc<RefCell<KeyboardApp>>, label: &str, options: &[String]) {
+/// KBoard port K7: drag gestures on the space bar (move the cursor by steps)
+/// and on Backspace (delete words with Ctrl+Backspace). A tap does nothing
+/// here: the normal click handler already ran. Gestures are off when
+/// `keyboard.gestures` is false.
+fn attach_gestures(button: &Button, state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
+    let which = match kind {
+        KeyKind::Text(text) if text == " " => kibo_core::gesture::SpaceOrBackspace::Space,
+        KeyKind::Control(ControlKey::Backspace) => kibo_core::gesture::SpaceOrBackspace::Backspace,
+        _ => return,
+    };
+    let drag = gtk::GestureDrag::new();
+    drag.set_button(1);
+    let st = Rc::clone(state);
+    drag.connect_drag_end(move |_, dx, dy| {
+        if !st.borrow().config.keyboard.gestures {
+            return;
+        }
+        match kibo_core::gesture::classify_key(which, dx, dy) {
+            kibo_core::gesture::GestureIntent::Tap
+            | kibo_core::gesture::GestureIntent::None
+            | kibo_core::gesture::GestureIntent::Delete => {}
+            kibo_core::gesture::GestureIntent::Hide => {
+                st.borrow().emit("KIBO gesture hide=1");
+                crate::window::hide_window(&st);
+            }
+            kibo_core::gesture::GestureIntent::Cursor(steps) => {
+                let direction = if steps < 0 {
+                    ControlKey::Left
+                } else {
+                    ControlKey::Right
+                };
+                let count = steps
+                    .unsigned_abs()
+                    .min(kibo_core::gesture::MAX_CURSOR_STEPS as u32);
+                let mut st = st.borrow_mut();
+                st.emit(&format!(
+                    "KIBO gesture cursor steps={count} direction={}",
+                    if steps < 0 { "left" } else { "right" }
+                ));
+                st.break_word();
+                crate::assist::refresh(&mut st);
+                for _ in 0..count {
+                    queue_injection(
+                        &mut st,
+                        InjectionTag::Control(direction),
+                        InjectAction::TapControl(direction),
+                    );
+                }
+            }
+            kibo_core::gesture::GestureIntent::WordDelete(words) => {
+                let mut st = st.borrow_mut();
+                st.emit(&format!("KIBO gesture backspace words={words}"));
+                st.break_word();
+                crate::assist::refresh(&mut st);
+                for _ in 0..words {
+                    queue_injection(
+                        &mut st,
+                        InjectionTag::Chord {
+                            mods: mods_string(&[Modifier::Ctrl]),
+                            key: ControlKey::Backspace,
+                        },
+                        InjectAction::TapChord {
+                            mods: vec![Modifier::Ctrl],
+                            key: ControlKey::Backspace,
+                        },
+                    );
+                }
+            }
+        }
+    });
+    button.add_controller(drag);
+}
+
+/// Attach the shared bubble box to a floating GtkPopover centered directly
+/// above `anchor` (pointing at the key's center). No arrow is drawn: the
+/// popup is one rounded pill whose middle sits on the key, and it can extend
+/// past the keyboard edges like the Gboard key preview.
+fn open_popover(state: &Rc<RefCell<KeyboardApp>>, anchor: &Button, interactive: bool) {
+    let bubble = state.borrow().bubble_box.clone();
+    if bubble.parent().is_some() {
+        bubble.unparent();
+    }
+    let popover = gtk::Popover::new();
+    popover.add_css_class("kibo-bubble-popover");
+    popover.set_has_arrow(false);
+    popover.set_autohide(false);
+    popover.set_focusable(false);
+    popover.set_can_focus(false);
+    popover.set_can_target(interactive);
+    popover.set_position(gtk::PositionType::Top);
+    popover.set_parent(anchor);
+    bubble.set_can_target(interactive);
+    bubble.set_visible(true);
+    popover.set_child(Some(&bubble));
+    let rect = gtk::gdk::Rectangle::new(0, 0, anchor.width().max(1), anchor.height().max(1));
+    popover.set_pointing_to(Some(&rect));
+    popover.popup();
+    state.borrow_mut().bubble_popover = Some(popover);
+}
+
+/// Show the alternate popup directly above the held key. The options are
+/// display-only: the held key's gesture tracks the finger and picks the
+/// highlighted option on release, so the popup stays exactly while pressed.
+pub(crate) fn show_bubble(
+    state: &Rc<RefCell<KeyboardApp>>,
+    label: &str,
+    options: &[String],
+    anchor: &Button,
+) {
     let bubble = state.borrow().bubble_box.clone();
     while let Some(child) = bubble.first_child() {
         bubble.remove(&child);
@@ -674,28 +1653,25 @@ pub(crate) fn show_bubble(state: &Rc<RefCell<KeyboardApp>>, label: &str, options
         let button = Button::with_label(&display_label(option));
         button.set_focus_on_click(false);
         button.set_can_focus(false);
+        button.set_can_target(false);
         button.add_css_class("kibo-key");
         button.add_css_class("kibo-alt");
-        let option = option.clone();
-        let st = Rc::clone(state);
-        button.connect_clicked(move |_| {
-            hide_bubble(&st);
-            if !crate::emoji_ui::handle_query_text(&st, &option) {
-                press_text(&st, &option);
-            }
-        });
         bubble.append(&button);
         buttons.push(button);
     }
-    bubble.set_visible(true);
+    open_popover(state, anchor, false);
     {
         let mut st = state.borrow_mut();
+        if let Some(previous) = st.bubble_anchor.replace(anchor.clone()) {
+            previous.remove_css_class("kibo-key-long-press");
+        }
+        anchor.add_css_class("kibo-key-long-press");
         st.bubble_visible = true;
         st.bubble_key = label.to_string();
         st.bubble_options = options.to_vec();
         st.bubble_buttons = buttons;
         st.emit(&format!(
-            "KIBO bubble key=\"{}\" options=\"{}\"",
+            "KIBO bubble key=\"{}\" options=\"{}\" anchored=key",
             escape(label),
             escape(&options.join("|"))
         ));
@@ -705,21 +1681,13 @@ pub(crate) fn show_bubble(state: &Rc<RefCell<KeyboardApp>>, label: &str, options
 
 /// Hide the alternate-symbol bubble and forget its options.
 pub(crate) fn hide_bubble(state: &Rc<RefCell<KeyboardApp>>) {
-    let bubble = {
+    {
         let mut st = state.borrow_mut();
         if !st.bubble_visible && st.bubble_buttons.is_empty() {
             return;
         }
-        st.bubble_visible = false;
-        st.bubble_key.clear();
-        st.bubble_options.clear();
-        st.bubble_buttons.clear();
-        st.bubble_box.clone()
-    };
-    while let Some(child) = bubble.first_child() {
-        bubble.remove(&child);
+        st.reset_bubble();
     }
-    bubble.set_visible(false);
     schedule_geometry(state);
 }
 
@@ -749,6 +1717,10 @@ pub(crate) enum InjectionTag {
         target: String,
         chars: usize,
     },
+    /// Undo of the last inserted translation (original input typed back).
+    Undo {
+        chars: usize,
+    },
 }
 
 /// Queue an injection action on the worker thread. The tracker and suggestion
@@ -765,24 +1737,20 @@ pub(crate) fn queue_injection(st: &mut KeyboardApp, tag: InjectionTag, action: I
     }
 }
 
-pub(crate) fn spawn_injection_poller(state: &Rc<RefCell<KeyboardApp>>) {
-    let st = Rc::clone(state);
-    glib::timeout_add_local(Duration::from_millis(5), move || {
+/// Drain finished injections on the GTK main loop. The injection worker wakes
+/// the loop after each completion, so no periodic timer is needed.
+pub(crate) fn drain_injection_events() {
+    crate::ui_events::with_app(|state| {
         let events: Vec<InjectDone> = {
-            let s = st.borrow();
-            let mut events = Vec::new();
-            while let Ok(event) = s.injection_rx.try_recv() {
-                events.push(event);
-            }
-            events
+            let s = state.borrow();
+            s.injection_rx.try_iter().collect()
         };
         for event in events {
-            let mut s = st.borrow_mut();
+            let mut s = state.borrow_mut();
             if let Some(tag) = s.injection_tags.remove(&event.id) {
                 finish_injection(&mut s, tag, event.result);
             }
         }
-        ControlFlow::Continue
     });
 }
 
@@ -900,6 +1868,22 @@ fn finish_injection(st: &mut KeyboardApp, tag: InjectionTag, result: Result<(), 
                 }
             }
         },
+        InjectionTag::Undo { chars } => match result {
+            Ok(()) => {
+                st.set_status("");
+                st.emit(&format!("KIBO translate undo chars={chars} inserted=true"));
+            }
+            Err(err) => {
+                st.emit(&format!(
+                    "KIBO translate undo inserted=false error=\"{}\"",
+                    escape(&err)
+                ));
+                if !is_cancel(&err) {
+                    let msg = format!("{}: {err}", st.strings.injection_failed);
+                    st.set_status(&msg);
+                }
+            }
+        },
         InjectionTag::Translation {
             provider,
             source,
@@ -926,11 +1910,24 @@ fn finish_injection(st: &mut KeyboardApp, tag: InjectionTag, result: Result<(), 
     }
 }
 
-/// Fixed digits rule (ADR-0015): every `KeyKind::Text` source (layout keys,
-/// clipboard entries, emoji and future long-press alternates) passes through
-/// `clean_key_text` before it is shown, tracked or injected.
+/// Digits rule (ADR-0015, keyboard part superseded by ADR-0027): internal
+/// text and mixed strings convert to Latin digits through `clean_key_text`.
+/// Pure digit keys may follow `keyboard.digit_style` through
+/// `key_text_for_injection`.
 pub(crate) fn clean_key_text(raw: &str) -> String {
     kibo_core::digits::latin_digits(raw)
+}
+
+/// One decision for what a keyboard text key types: a pure digit key keeps
+/// Arabic-Indic digits only while the Arabic digit style is active for the
+/// current (custom or system) Arabic-script layout; every other text stays
+/// Latin so labels and injected text always agree.
+pub(crate) fn key_text_for_injection(st: &KeyboardApp, raw: &str) -> String {
+    if st.digits_are_arabic() && kibo_core::digits::is_digit_text(raw) {
+        raw.to_string()
+    } else {
+        clean_key_text(raw)
+    }
 }
 
 pub(crate) fn mods_string(mods: &[Modifier]) -> String {
@@ -966,8 +1963,13 @@ fn replace_typing_word(st: &mut KeyboardApp, old_chars: usize, replacement: &str
 }
 
 pub(crate) fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
-    // Fixed digits rule (ADR-0015): keys never type Arabic digits.
-    let text = clean_key_text(raw);
+    // Digits typed from keyboard digit keys follow `keyboard.digit_style`:
+    // Arabic-Indic digits are kept only for pure digit text while that style
+    // is active on an Arabic-script layout; every other text path stays Latin.
+    let text = {
+        let st = state.borrow();
+        key_text_for_injection(&st, raw)
+    };
     let had_latched = {
         let mut st = state.borrow_mut();
         st.autocorrect_undo = None;
@@ -1032,7 +2034,36 @@ pub(crate) fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
             applied = true;
         }
         if separator && !applied {
-            if st.config.keyboard.autocorrect
+            // KBoard port K8: grammar and tashkeel hints for the completed word
+            // (and the two-word phrase). A hint only shows a suggestion in the
+            // status line; it never changes the typed text.
+            if st.config.typing.grammar_hints && !typed.is_empty() {
+                let tail = if st.last_word.is_empty() {
+                    typed.clone()
+                } else {
+                    format!("{} {}", st.last_word, typed)
+                };
+                let hint = kibo_core::grammar::hint_for(&tail).or_else(|| {
+                    kibo_core::grammar::tashkeel_for(&typed).map(|suggestion| {
+                        kibo_core::grammar::Hint {
+                            found: "",
+                            suggestion,
+                            kind: kibo_core::grammar::HintKind::Tashkeel,
+                        }
+                    })
+                });
+                if let Some(hint) = hint {
+                    let suggestion = kibo_core::grammar::apply_hint_case(&typed, hint.suggestion);
+                    let message = format!("{}: {}", st.strings.hint_label, suggestion);
+                    st.set_status(&message);
+                    st.emit(&format!(
+                        "KIBO hint kind={} shown=true suggestion_chars={}",
+                        hint.kind.label(),
+                        suggestion.chars().count()
+                    ));
+                }
+            }
+            if st.autocorrect_enabled()
                 && let Some(corrected) = kibo_core::autocorrect::correction_for(&typed)
             {
                 let backspaces = st.tracker.raw_len();
@@ -1046,6 +2077,7 @@ pub(crate) fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
                     st.prev_word.clear();
                 }
                 crate::assist::refresh(&mut st);
+                flash_correction(&st);
                 st.autocorrect_undo = Some(AutocorrectUndo {
                     corrected: corrected.clone(),
                     original: typed.clone(),
@@ -1065,7 +2097,7 @@ pub(crate) fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
                     },
                 );
                 applied = true;
-            } else if st.config.keyboard.autocorrect
+            } else if st.autocorrect_enabled()
                 && st.config.typing.nearby_correction
                 && let Some(corrected) = kibo_core::typing::nearby_correction(&typed)
             {
@@ -1080,6 +2112,7 @@ pub(crate) fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
                     st.prev_word.clear();
                 }
                 crate::assist::refresh(&mut st);
+                flash_correction(&st);
                 st.autocorrect_undo = Some(AutocorrectUndo {
                     corrected: corrected.clone(),
                     original: typed.clone(),
@@ -1113,6 +2146,7 @@ pub(crate) fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
                     st.prev_word.clear();
                 }
                 crate::assist::refresh(&mut st);
+                flash_correction(&st);
                 st.autocorrect_undo = Some(AutocorrectUndo {
                     corrected: expanded.clone(),
                     original: typed.clone(),
@@ -1281,7 +2315,53 @@ fn toggle_shift(state: &Rc<RefCell<KeyboardApp>>) {
     request_rebuild(state);
 }
 
+/// Brief highlight on the window background when a correction or shortcut
+/// replaced the typed word (`.kibo-correct-flash`, KBoard K3). The window
+/// background stays visible around the keys, unlike the suggestion strip
+/// which is hidden when there are no suggestions.
+fn flash_correction(st: &KeyboardApp) {
+    st.window.remove_css_class("kibo-correct-flash");
+    st.window.add_css_class("kibo-correct-flash");
+    let target = st.window.clone();
+    glib::timeout_add_local_once(Duration::from_millis(300), move || {
+        target.remove_css_class("kibo-correct-flash");
+    });
+}
+
+/// True while a swipe that passed the threshold owns the current release;
+/// consumes the flag so only one click can be suppressed.
+fn consume_swipe(st: &mut KeyboardApp) -> bool {
+    match st.swipe_suppress_until.take() {
+        Some(until) => std::time::Instant::now() < until,
+        None => false,
+    }
+}
+
+/// Insert already-decided text (swipe word, voice transcript, gamepad space)
+/// through the same typing pipeline as a key press, then queue it.
+pub(crate) fn insert_committed(st: &mut KeyboardApp, text: String) {
+    st.tracker.on_text(&text);
+    st.typing_aid.on_text(&text);
+    crate::assist::refresh(st);
+    let label = display_label(&text);
+    queue_injection(
+        st,
+        InjectionTag::Key {
+            label,
+            text: text.clone(),
+        },
+        InjectAction::TypeText(text),
+    );
+}
+
 fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
+    // A swipe ends with a release on its starting key; ignore that one click.
+    if matches!(kind, KeyKind::Text(text)
+        if text.chars().count() == 1 && text.chars().all(|c| c.is_alphabetic()))
+        && consume_swipe(&mut state.borrow_mut())
+    {
+        return;
+    }
     // Any other key click cancels a pending Clear unpinned confirmation, and
     // any key except Backspace ends the one-step autocorrect undo.
     {
@@ -1316,8 +2396,30 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
         return;
     }
     hide_bubble(state);
+    if state.borrow().config.keyboard.haptics {
+        let _ = kibo_platform::haptics::pulse();
+    }
     match kind {
         KeyKind::Shift | KeyKind::Modifier(_) => {}
+        KeyKind::Voice => crate::voice_ui::toggle(state),
+        KeyKind::SwitchLayout => crate::app::switch_language_from_ui(state),
+        KeyKind::NewLine => {
+            let mut st = state.borrow_mut();
+            st.clear_oneshot_modifiers();
+            st.break_word();
+            crate::assist::refresh(&mut st);
+            queue_injection(
+                &mut st,
+                InjectionTag::Chord {
+                    mods: "Shift".to_string(),
+                    key: ControlKey::Enter,
+                },
+                InjectAction::TapChord {
+                    mods: vec![Modifier::Shift],
+                    key: ControlKey::Enter,
+                },
+            );
+        }
         KeyKind::Chord { mods, key } => {
             let mods = mods.clone();
             let key = *key;
@@ -1357,7 +2459,10 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
             // (Ctrl+C, Ctrl+V, Ctrl+A, Ctrl+X, Ctrl+Y, Ctrl+Z).
             let active = state.borrow().active_modifiers();
             let has_command_mod = active.iter().any(|m| !matches!(m, Modifier::Shift));
-            let text = clean_key_text(raw);
+            let text = {
+                let st = state.borrow();
+                key_text_for_injection(&st, raw)
+            };
             if has_command_mod && text.chars().count() == 1 {
                 let ch = text.chars().next().unwrap_or(' ').to_ascii_lowercase();
                 if let Some(key) = ControlKey::letter(ch) {
@@ -1396,6 +2501,9 @@ fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
             }
         }
         KeyKind::LanguageAuto => crate::translator::set_source_auto(state),
+        KeyKind::LanguagePagePrev => crate::translator::prev_language_page(state),
+        KeyKind::LanguagePageNext => crate::translator::next_language_page(state),
+        KeyKind::LanguagePageIndicator => {}
         KeyKind::Control(key) => {
             let key = *key;
             if matches!(key, ControlKey::Backspace) {
@@ -1582,10 +2690,13 @@ fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32, previous: Optio
         ("clip", &st.clip_button),
         ("fn", &st.fn_button),
         ("edit", &st.edit_button),
+        ("phone", &st.phone_button),
         ("tr", &st.translate_button),
         ("settings", &st.settings_button),
-        ("lang", &st.lang_button),
     ];
+    if st.lang_button.get_visible() {
+        buttons.push(("lang", &st.lang_button));
+    }
     if st.quick_button.get_visible() {
         buttons.push(("quick", &st.quick_button));
     }
@@ -1620,7 +2731,9 @@ fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32, previous: Optio
         }
     }
     for (index, button) in st.suggest_buttons.iter().enumerate() {
-        if let Some(bounds) = button.compute_bounds(window) {
+        if button.get_visible()
+            && let Some(bounds) = button.compute_bounds(window)
+        {
             extra.push(format!(
                 "KIBO button name=sugg{index} x={:.0} y={:.0}",
                 bounds.x() + bounds.width() / 2.0,
@@ -1628,9 +2741,9 @@ fn emit_geometry(state: &Rc<RefCell<KeyboardApp>>, attempt: u32, previous: Optio
             ));
         }
     }
-    if let Some(bounds) = st.grip.compute_bounds(window) {
+    if let Some(bounds) = st.toolbar.compute_bounds(window) {
         extra.push(format!(
-            "KIBO button name=grip x={:.0} y={:.0}",
+            "KIBO button name=toolbar x={:.0} y={:.0}",
             bounds.x() + bounds.width() / 2.0,
             bounds.y() + bounds.height() / 2.0
         ));
@@ -1683,6 +2796,156 @@ mod tests {
             shift_transition(true, true, Some(Duration::from_millis(100))),
             Unlock
         );
+    }
+
+    fn text_spec(label: &str) -> KeySpec {
+        KeySpec {
+            kind: KeyKind::Text(label.to_string()),
+            label: label.to_string(),
+        }
+    }
+
+    #[test]
+    fn gboard_row_styles_are_chosen_per_row_shape() {
+        let plain = |labels: &[&str]| labels.iter().map(|l| text_spec(l)).collect::<Vec<_>>();
+        let row = plain(&["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]);
+        assert_eq!(row_style(&row, true), RowStyle::Grid);
+        assert_eq!(row_style(&row, false), RowStyle::Centered);
+        // Second letter row: one key shorter, all plain text.
+        let second = plain(&["a", "s", "d", "f", "g", "h", "j", "k", "l"]);
+        assert_eq!(stagger_inset(&second, Some(&row)), Some(38));
+        assert_eq!(stagger_inset(&row, Some(&second)), None);
+        // Number row on top of a QWERTY row: same length, no stagger.
+        assert_eq!(stagger_inset(&row, Some(&row)), None);
+        // Row with Shift and Backspace at the ends.
+        let mut home = plain(&["z", "x", "c", "v", "b", "n", "m"]);
+        home.insert(
+            0,
+            KeySpec {
+                kind: KeyKind::Shift,
+                label: "⇧".into(),
+            },
+        );
+        home.push(KeySpec {
+            kind: KeyKind::Control(ControlKey::Backspace),
+            label: "⌫".into(),
+        });
+        assert_eq!(
+            row_style(&home, true),
+            RowStyle::Sided {
+                left: true,
+                right: true
+            }
+        );
+        assert_eq!(stagger_inset(&home, Some(&second)), None);
+        assert_eq!(
+            gboard_width(&home[0], 0, &home, row_style(&home, true), 4),
+            Some(108)
+        );
+        assert_eq!(
+            gboard_width(
+                home.last().unwrap_or(&home[0]),
+                home.len() - 1,
+                &home,
+                row_style(&home, true),
+                4
+            ),
+            Some(108)
+        );
+        // Bottom row: punctuation, space, period, Enter.
+        let bottom = vec![
+            text_spec(","),
+            text_spec(" "),
+            text_spec("."),
+            KeySpec {
+                kind: KeyKind::Control(ControlKey::Enter),
+                label: "⏎".into(),
+            },
+        ];
+        let style = row_style(&bottom, true);
+        assert_eq!(style, RowStyle::Bottom);
+        assert_eq!(gboard_width(&bottom[0], 0, &bottom, style, 4), Some(62));
+        assert_eq!(gboard_width(&bottom[1], 1, &bottom, style, 4), None);
+        assert_eq!(gboard_width(&bottom[3], 3, &bottom, style, 4), Some(82));
+        // Compact bottom row: every key, Space included, shares the width.
+        let mut compact = plain(&[",", "?", "", " ", ".", "!", ";"]);
+        compact[2] = KeySpec {
+            kind: KeyKind::SwitchLayout,
+            label: "EN ⇄".into(),
+        };
+        compact.push(KeySpec {
+            kind: KeyKind::Control(ControlKey::Enter),
+            label: "⏎".into(),
+        });
+        let style = row_style(&compact, true);
+        assert_eq!(style, RowStyle::CompactBottom);
+        for (col, key) in compact.iter().enumerate() {
+            assert_eq!(gboard_width(key, col, &compact, style, 4), None, "{col}");
+        }
+        // Only 8 cells at 90.5 px each inside the 752 px budget.
+        let cell = row_budget(compact.len(), 4) / compact.len() as f32;
+        assert!((cell - 90.5).abs() < 0.01, "compact cell {cell}");
+        // Split mode leaves the language key and Space in the same cluster,
+        // with four keys on each side.
+        assert_eq!(crate::compact_row::split_index(&compact), 4);
+        assert_eq!(compact.len(), 8);
+        assert!(matches!(&compact[2].kind, KeyKind::SwitchLayout));
+        assert!(matches!(&compact[3].kind, KeyKind::Text(text) if text == " "));
+        // Dense Arabic-style row (Shift + 10 letters + Backspace).
+        let mut ara = vec![KeySpec {
+            kind: KeyKind::Shift,
+            label: "⇧".into(),
+        }];
+        ara.extend(plain(&["ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح"]));
+        ara.push(KeySpec {
+            kind: KeyKind::Control(ControlKey::Backspace),
+            label: "⌫".into(),
+        });
+        let style = row_style(&ara, true);
+        assert_eq!(gboard_width(&ara[0], 0, &ara, style, 4), Some(81));
+    }
+
+    #[test]
+    fn newline_key_width_follows_compact_enter_cell() {
+        assert_eq!(newline_key_width(false, 4), NEWLINE_KEY_WIDTH);
+        // Compact bottom row: (752 - 7 * 4) / 8 = 90.5 -> 91 px.
+        assert_eq!(newline_key_width(true, 4), 91);
+        assert!(newline_key_width(true, 4) > 0);
+    }
+
+    #[test]
+    fn gboard_widths_fit_us_and_arabic_rows() {
+        // US home row: Shift + 7 letters + Backspace -> 72 px letters (same as
+        // the 10-key top row) and 108 px side keys inside the 752 px budget.
+        let budget = row_budget(9, 4);
+        let side = side_key_width(9, 2, 4);
+        let inner = (budget - 2.0 * side as f32) / 7.0;
+        assert_eq!(side, 108);
+        assert!((inner - 72.0).abs() < 0.01, "US letter width {inner}");
+        // Arabic home row: Shift + 11 letters + Backspace must fit 752 px.
+        let budget = row_budget(13, 4);
+        let side = side_key_width(13, 2, 4);
+        let inner = (budget - 2.0 * side as f32) / 11.0;
+        assert_eq!(side, 75);
+        assert!(inner >= 48.0, "Arabic letter width {inner}");
+        assert!(11.0 * inner + 2.0 * side as f32 <= budget + 0.01);
+        // Symbols row: 10 symbols + Backspace only.
+        let side = side_key_width(11, 1, 4);
+        let inner = (row_budget(11, 4) - side as f32) / 10.0;
+        assert_eq!(side, 92);
+        assert!(inner >= 48.0, "symbol width {inner}");
+        // Equal grids: 10-key US and 12-key Arabic top rows.
+        for keys in [10usize, 12] {
+            let cell = row_budget(keys, 4) / keys as f32;
+            assert!(cell >= 48.0, "grid cell {cell} for {keys} keys");
+            assert!(cell * keys as f32 <= ROW_WIDTH_PX);
+        }
+        // Every row (including gaps) stays inside the 752 px content width.
+        let checks = [(9usize, 2usize), (13, 2), (11, 1), (6, 0), (7, 0), (4, 0)];
+        for (keys, sides) in checks {
+            let side = side_key_width(keys, sides, 4);
+            assert!(sides == 0 || side >= 48, "side {side} for {keys} keys");
+        }
     }
 
     #[test]

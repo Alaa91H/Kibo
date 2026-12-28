@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use clap::Subcommand;
 use kibo_core::digits::latin_digits;
 use kibo_core::emoji::{EmojiPrefs, SEARCH_LIMIT, search, search_kaomoji};
+use kibo_core::emoji_ext::{UserKaomojiStore, search_user_kaomoji};
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum EmojiCommand {
@@ -39,6 +40,34 @@ pub(crate) enum EmojiCommand {
         glyph: String,
         /// Skin tone index
         index: usize,
+    },
+    /// Add your own kaomoji (saved to kaomoji-user.json, 0600)
+    AddKaomoji {
+        /// Kaomoji text
+        text: String,
+        /// Search keywords separated by spaces
+        #[arg(long, default_value = "")]
+        keys: String,
+    },
+    /// Edit one of your kaomoji
+    EditKaomoji {
+        /// Existing kaomoji text
+        old: String,
+        /// New kaomoji text
+        new: String,
+        /// New search keywords
+        #[arg(long, default_value = "")]
+        keys: String,
+    },
+    /// Remove one of your kaomoji
+    RemoveKaomoji {
+        /// Kaomoji text to remove
+        text: String,
+    },
+    /// List your own kaomoji, optionally filtered by a query
+    MyKaomoji {
+        /// Words to search for (empty lists all)
+        query: Vec<String>,
     },
 }
 
@@ -126,6 +155,48 @@ fn execute(command: EmojiCommand) -> Result<(), String> {
                 "KIBO emoji skin glyph=\"{glyph}\" resolved=\"{}\"",
                 prefs.resolve(&glyph)
             );
+        }
+        EmojiCommand::AddKaomoji { text, keys } => {
+            let mut store = UserKaomojiStore::load();
+            if !store.add(&text, &keys)? {
+                return Err("that kaomoji is already saved".to_string());
+            }
+            if !store.save() {
+                return Err("cannot save your kaomoji".to_string());
+            }
+            println!("KIBO emoji kaomoji_added=true count={}", store.items.len());
+        }
+        EmojiCommand::EditKaomoji { old, new, keys } => {
+            let mut store = UserKaomojiStore::load();
+            if !store.edit(&old, &new, &keys)? {
+                return Err("kaomoji not found or unchanged".to_string());
+            }
+            if !store.save() {
+                return Err("cannot save your kaomoji".to_string());
+            }
+            println!("KIBO emoji kaomoji_edited=true count={}", store.items.len());
+        }
+        EmojiCommand::RemoveKaomoji { text } => {
+            let mut store = UserKaomojiStore::load();
+            if !store.remove(&text) {
+                return Err("kaomoji not found".to_string());
+            }
+            if !store.save() {
+                return Err("cannot save your kaomoji".to_string());
+            }
+            println!(
+                "KIBO emoji kaomoji_removed=true count={}",
+                store.items.len()
+            );
+        }
+        EmojiCommand::MyKaomoji { query } => {
+            let store = UserKaomojiStore::load();
+            let query = latin_digits(&query.join(" "));
+            let found = search_user_kaomoji(&store, &query, 50);
+            for item in &found {
+                println!("{}\t{}", item.text, item.keys);
+            }
+            println!("KIBO emoji my_kaomoji results={}", found.len());
         }
     }
     Ok(())

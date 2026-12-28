@@ -1,0 +1,80 @@
+.TH KIBO 1 "2026-12-28" "Kibo" "User Commands"
+.SH NAME
+kibo \- virtual keyboard, writing assistant and online translator
+.SH SYNOPSIS
+.B kibo
+[\fICOMMAND\fR] [\fIOPTIONS\fR]
+.SH DESCRIPTION
+Kibo is a GTK4 virtual keyboard that types into the focused application without
+taking keyboard focus. It supports wlroots Wayland compositors and X11, follows
+the active XKB layout, and includes writing aids, clipboard history, emoji and
+kaomoji browsers, online translation, voice transcription and 75 interface
+languages.
+.PP
+Running
+.B kibo
+without a command starts the keyboard. The commands
+.BR show ,
+.BR hide ,
+.BR toggle
+and
+.B quit
+control the running single instance over D-Bus.
+.SH COMMANDS
+.TP
+.B show, hide, toggle, quit
+Show, hide, toggle or quit the running keyboard.
+.TP
+.B doctor [--json]
+Report platform capabilities as supported, partial or unsupported with reasons.
+.TP
+.B settings [--close] [--undo] [--page NAME] [--search QUERY]
+Open, close or navigate the settings window, or undo the last saved change.
+.TP
+.B set \fIKEY\fR \fIVALUE\fR
+Validate, apply and save one configuration setting.
+.TP
+.B config export|import|reset|path
+Manage the configuration file at $XDG_CONFIG_HOME/kibo/config.json.
+.TP
+.B translate [TEXT] [--to LANG] [--from LANG] [--provider ID] [--allow-network] [--json]
+Translate text with one of the online providers. Use --list-providers,
+--check-provider, --search-languages or --favorite for provider and language
+helpers. User text requires persistent consent or --allow-network; the explicit
+availability probe sends only the fixed word hello.
+.TP
+.B dictionary list|add|remove|import|export|reset|path
+Manage the personal suggestion dictionary.
+.TP
+.B clipboard list|add|pin|unpin|delete|delete-many|page|clear-unpinned|search|export|import|expiry|pause|persist|path
+Manage encrypted clipboard history.
+.TP
+.B clipboard-window [--close]
+Open or close the clipboard manager window in the running instance.
+.TP
+.B emoji search|kaomoji|recent|favorites|favorite|skin|add-kaomoji|edit-kaomoji|remove-kaomoji|my-kaomoji
+Search and manage emoji, kaomoji, favorites, recents and skin tones.
+.TP
+.B voice status|fetch-model|transcribe
+Manage offline voice transcription through external whisper-cli.
+.TP
+.B gif search \fIQUERY\fR
+Optional KLIPY GIF search; requires enabling, consent and an API key.
+.TP
+.B --version
+Print the release version derived from the git tag.
+.SH FILES
+.TP
+.I $XDG_CONFIG_HOME/kibo/config.json
+Configuration file (default ~/.config/kibo/config.json).
+.TP
+.I $XDG_DATA_HOME/kibo/
+Clipboard store, encryption key, personal dictionary, usage counts and emoji preferences.
+.SH ENVIRONMENT
+.TP
+.B KIBO_DATA_DIR
+Directory containing runtime data files such as word lists and dictionaries.
+.SH SEE ALSO
+Documentation and issue tracking: https://github.com/Alaa91H/Kibo
+.SH LICENSE
+GPL-3.0-only.

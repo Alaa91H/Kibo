@@ -1,390 +1,443 @@
-//! UI strings: Arabic and English, chosen from the locale environment.
+//! Interface languages and localized UI strings (75 locales).
+//!
+//! `Lang` is the compile-time list of locales; the 230 strings of each
+//! locale live in `data/i18n/<code>.json` and are loaded once by
+//! `i18n_catalog` (English fallback, no panics on bad data).
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub use crate::i18n_strings::Strings;
+
+/// BCP-47-ish code stored in `keyboard.language` for "use the system locale".
+pub const LANGUAGE_SYSTEM: &str = "system";
+
+/// An interface language; the order matches `kibo_core::config::UI_LANGUAGES`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(usize)]
 pub enum Lang {
     Ar,
     En,
+    Fr,
+    Es,
+    De,
+    It,
+    Pt,
+    Ru,
+    Tr,
+    Fa,
+    Ur,
+    Zh,
+    ZhTw,
+    Ja,
+    Ko,
+    Hi,
+    Bn,
+    Id,
+    Ms,
+    Vi,
+    Th,
+    Nl,
+    Pl,
+    Uk,
+    Ro,
+    El,
+    He,
+    Sv,
+    Da,
+    No,
+    Fi,
+    Cs,
+    Sk,
+    Hu,
+    Bg,
+    Sr,
+    Hr,
+    Sl,
+    Sq,
+    Mk,
+    Bs,
+    Is,
+    Et,
+    Lv,
+    Lt,
+    Af,
+    Sw,
+    Am,
+    Ha,
+    So,
+    Fil,
+    Ta,
+    Te,
+    Mr,
+    Gu,
+    Kn,
+    Ml,
+    Pa,
+    Ne,
+    Si,
+    Km,
+    Lo,
+    My,
+    Ka,
+    Hy,
+    Az,
+    Kk,
+    Uz,
+    Mn,
+    Ps,
+    Ky,
+    Tg,
+    Ca,
+    Ckb,
+    Sd,
 }
 
+pub const ALL_LANGS: [Lang; 75] = [
+    Lang::Ar,
+    Lang::En,
+    Lang::Fr,
+    Lang::Es,
+    Lang::De,
+    Lang::It,
+    Lang::Pt,
+    Lang::Ru,
+    Lang::Tr,
+    Lang::Fa,
+    Lang::Ur,
+    Lang::Zh,
+    Lang::ZhTw,
+    Lang::Ja,
+    Lang::Ko,
+    Lang::Hi,
+    Lang::Bn,
+    Lang::Id,
+    Lang::Ms,
+    Lang::Vi,
+    Lang::Th,
+    Lang::Nl,
+    Lang::Pl,
+    Lang::Uk,
+    Lang::Ro,
+    Lang::El,
+    Lang::He,
+    Lang::Sv,
+    Lang::Da,
+    Lang::No,
+    Lang::Fi,
+    Lang::Cs,
+    Lang::Sk,
+    Lang::Hu,
+    Lang::Bg,
+    Lang::Sr,
+    Lang::Hr,
+    Lang::Sl,
+    Lang::Sq,
+    Lang::Mk,
+    Lang::Bs,
+    Lang::Is,
+    Lang::Et,
+    Lang::Lv,
+    Lang::Lt,
+    Lang::Af,
+    Lang::Sw,
+    Lang::Am,
+    Lang::Ha,
+    Lang::So,
+    Lang::Fil,
+    Lang::Ta,
+    Lang::Te,
+    Lang::Mr,
+    Lang::Gu,
+    Lang::Kn,
+    Lang::Ml,
+    Lang::Pa,
+    Lang::Ne,
+    Lang::Si,
+    Lang::Km,
+    Lang::Lo,
+    Lang::My,
+    Lang::Ka,
+    Lang::Hy,
+    Lang::Az,
+    Lang::Kk,
+    Lang::Uz,
+    Lang::Mn,
+    Lang::Ps,
+    Lang::Ky,
+    Lang::Tg,
+    Lang::Ca,
+    Lang::Ckb,
+    Lang::Sd,
+];
+
 impl Lang {
-    /// Arabic when LC_ALL / LC_MESSAGES / LANG starts with `ar`, else English.
+    /// Every interface language, in the order shown in the settings list.
+    pub const ALL: [Lang; 75] = ALL_LANGS;
+
+    /// Stable code stored in the config (`ar`, `en`, `fr`, `zh-tw`, ...).
+    pub fn code(self) -> &'static str {
+        match self {
+            Lang::Ar => "ar",
+            Lang::En => "en",
+            Lang::Fr => "fr",
+            Lang::Es => "es",
+            Lang::De => "de",
+            Lang::It => "it",
+            Lang::Pt => "pt",
+            Lang::Ru => "ru",
+            Lang::Tr => "tr",
+            Lang::Fa => "fa",
+            Lang::Ur => "ur",
+            Lang::Zh => "zh",
+            Lang::ZhTw => "zh-tw",
+            Lang::Ja => "ja",
+            Lang::Ko => "ko",
+            Lang::Hi => "hi",
+            Lang::Bn => "bn",
+            Lang::Id => "id",
+            Lang::Ms => "ms",
+            Lang::Vi => "vi",
+            Lang::Th => "th",
+            Lang::Nl => "nl",
+            Lang::Pl => "pl",
+            Lang::Uk => "uk",
+            Lang::Ro => "ro",
+            Lang::El => "el",
+            Lang::He => "he",
+            Lang::Sv => "sv",
+            Lang::Da => "da",
+            Lang::No => "no",
+            Lang::Fi => "fi",
+            Lang::Cs => "cs",
+            Lang::Sk => "sk",
+            Lang::Hu => "hu",
+            Lang::Bg => "bg",
+            Lang::Sr => "sr",
+            Lang::Hr => "hr",
+            Lang::Sl => "sl",
+            Lang::Sq => "sq",
+            Lang::Mk => "mk",
+            Lang::Bs => "bs",
+            Lang::Is => "is",
+            Lang::Et => "et",
+            Lang::Lv => "lv",
+            Lang::Lt => "lt",
+            Lang::Af => "af",
+            Lang::Sw => "sw",
+            Lang::Am => "am",
+            Lang::Ha => "ha",
+            Lang::So => "so",
+            Lang::Fil => "fil",
+            Lang::Ta => "ta",
+            Lang::Te => "te",
+            Lang::Mr => "mr",
+            Lang::Gu => "gu",
+            Lang::Kn => "kn",
+            Lang::Ml => "ml",
+            Lang::Pa => "pa",
+            Lang::Ne => "ne",
+            Lang::Si => "si",
+            Lang::Km => "km",
+            Lang::Lo => "lo",
+            Lang::My => "my",
+            Lang::Ka => "ka",
+            Lang::Hy => "hy",
+            Lang::Az => "az",
+            Lang::Kk => "kk",
+            Lang::Uz => "uz",
+            Lang::Mn => "mn",
+            Lang::Ps => "ps",
+            Lang::Ky => "ky",
+            Lang::Tg => "tg",
+            Lang::Ca => "ca",
+            Lang::Ckb => "ckb",
+            Lang::Sd => "sd",
+        }
+    }
+
+    /// Name written in the language itself, readable in any interface.
+    pub fn native_name(self) -> &'static str {
+        match self {
+            Lang::Ar => "العربية",
+            Lang::En => "English",
+            Lang::Fr => "Français",
+            Lang::Es => "Español",
+            Lang::De => "Deutsch",
+            Lang::It => "Italiano",
+            Lang::Pt => "Português",
+            Lang::Ru => "Русский",
+            Lang::Tr => "Türkçe",
+            Lang::Fa => "فارسی",
+            Lang::Ur => "اردو",
+            Lang::Zh => "简体中文",
+            Lang::ZhTw => "繁體中文",
+            Lang::Ja => "日本語",
+            Lang::Ko => "한국어",
+            Lang::Hi => "हिन्दी",
+            Lang::Bn => "বাংলা",
+            Lang::Id => "Bahasa Indonesia",
+            Lang::Ms => "Bahasa Melayu",
+            Lang::Vi => "Tiếng Việt",
+            Lang::Th => "ไทย",
+            Lang::Nl => "Nederlands",
+            Lang::Pl => "Polski",
+            Lang::Uk => "Українська",
+            Lang::Ro => "Română",
+            Lang::El => "Ελληνικά",
+            Lang::He => "עברית",
+            Lang::Sv => "Svenska",
+            Lang::Da => "Dansk",
+            Lang::No => "Norsk bokmål",
+            Lang::Fi => "Suomi",
+            Lang::Cs => "Čeština",
+            Lang::Sk => "Slovenčina",
+            Lang::Hu => "Magyar",
+            Lang::Bg => "Български",
+            Lang::Sr => "Српски",
+            Lang::Hr => "Hrvatski",
+            Lang::Sl => "Slovenščina",
+            Lang::Sq => "Shqip",
+            Lang::Mk => "Македонски",
+            Lang::Bs => "Bosanski",
+            Lang::Is => "Íslenska",
+            Lang::Et => "Eesti",
+            Lang::Lv => "Latviešu",
+            Lang::Lt => "Lietuvių",
+            Lang::Af => "Afrikaans",
+            Lang::Sw => "Kiswahili",
+            Lang::Am => "አማርኛ",
+            Lang::Ha => "Hausa",
+            Lang::So => "Soomaali",
+            Lang::Fil => "Filipino",
+            Lang::Ta => "தமிழ்",
+            Lang::Te => "తెలుగు",
+            Lang::Mr => "मराठी",
+            Lang::Gu => "ગુજરાતી",
+            Lang::Kn => "ಕನ್ನಡ",
+            Lang::Ml => "മലയാളം",
+            Lang::Pa => "ਪੰਜਾਬੀ",
+            Lang::Ne => "नेपाली",
+            Lang::Si => "සිංහල",
+            Lang::Km => "ខ្មែរ",
+            Lang::Lo => "ລາວ",
+            Lang::My => "မြန်မာ",
+            Lang::Ka => "ქართული",
+            Lang::Hy => "Հայերեն",
+            Lang::Az => "Azərbaycan dili",
+            Lang::Kk => "Қазақша",
+            Lang::Uz => "Oʻzbekcha",
+            Lang::Mn => "Монгол хэл",
+            Lang::Ps => "پښتو",
+            Lang::Ky => "Кыргызча",
+            Lang::Tg => "Тоҷикӣ",
+            Lang::Ca => "Català",
+            Lang::Ckb => "کوردی",
+            Lang::Sd => "سنڌي",
+        }
+    }
+
+    /// True for right-to-left scripts (Arabic, Persian, Urdu, Hebrew,
+    /// Pashto, Sorani Kurdish and Sindhi).
+    pub fn is_rtl(self) -> bool {
+        matches!(
+            self,
+            Lang::Ar | Lang::Fa | Lang::Ur | Lang::He | Lang::Ps | Lang::Ckb | Lang::Sd
+        )
+    }
+
+    /// Index in `Lang::ALL`, used by the catalog cache.
+    pub fn index(self) -> usize {
+        self as usize
+    }
+
+    /// Parse a language code (`ar`, `en`, `zh-tw`); `system` and unknown
+    /// codes give `None` so callers can fall back to the system locale.
+    pub fn from_code(code: &str) -> Option<Self> {
+        let code = code.trim().to_ascii_lowercase();
+        Self::ALL.iter().copied().find(|lang| lang.code() == code)
+    }
+
+    /// Resolve a `keyboard.language` setting: `system` (or an unknown value)
+    /// follows the locale environment, an explicit code selects that language.
+    pub fn resolve(setting: &str) -> Self {
+        Self::from_code(setting).unwrap_or_else(Self::detect)
+    }
+
+    /// True when `code` is a valid `keyboard.language` value.
+    pub fn valid_setting(setting: &str) -> bool {
+        setting == LANGUAGE_SYSTEM || Self::from_code(setting).is_some()
+    }
+
+    /// Interface language from LC_ALL / LC_MESSAGES / LANG, else English.
     pub fn detect() -> Self {
         for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
             if let Ok(value) = std::env::var(key)
                 && !value.is_empty()
             {
-                return if value.to_lowercase().starts_with("ar") {
-                    Lang::Ar
-                } else {
-                    Lang::En
-                };
+                return Self::detect_from_locale(&value).unwrap_or(Lang::En);
             }
         }
         Lang::En
     }
+
+    /// Map a POSIX locale (`fr_FR.UTF-8`, `zh_TW`, `ckb_IQ`) to a language.
+    pub fn detect_from_locale(locale: &str) -> Option<Self> {
+        let trimmed = locale.trim().split(['.', '@']).next().unwrap_or("");
+        let tag = trimmed.replace('_', "-").to_ascii_lowercase();
+        if tag.is_empty() || tag == "c" || tag == "posix" {
+            return None;
+        }
+        let mut parts = tag.split('-');
+        let first = parts.next().unwrap_or("");
+        let rest: Vec<&str> = parts.collect();
+        if first == "zh" {
+            let traditional = rest
+                .iter()
+                .any(|part| matches!(*part, "tw" | "hk" | "mo" | "hant"));
+            return Some(if traditional { Lang::ZhTw } else { Lang::Zh });
+        }
+        let canonical = match first {
+            "nb" | "nn" => "no",
+            "iw" => "he",
+            "in" => "id",
+            "tl" => "fil",
+            other => other,
+        };
+        Self::from_code(canonical)
+    }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct Strings {
-    pub app_title: &'static str,
-    pub space: &'static str,
-    pub shift: &'static str,
-    pub backspace: &'static str,
-    pub enter: &'static str,
-    pub hide: &'static str,
-    pub hide_tooltip: &'static str,
-    pub switch_layout: &'static str,
-    pub drag: &'static str,
-    pub injection_failed: &'static str,
-    pub layout_switch_failed: &'static str,
-    pub layout_load_failed: &'static str,
-    pub no_input_source: &'static str,
-    pub unsupported_layout: &'static str,
-    pub single_layout: &'static str,
-    pub symbols_tooltip: &'static str,
-    pub emoji_tooltip: &'static str,
-    pub emoji_top: &'static str,
-    pub emoji_category: &'static str,
-    pub emoji_skin: &'static str,
-    pub emoji_fav_mode: &'static str,
-    pub emoji_search_prompt: &'static str,
-    pub clipboard_tooltip: &'static str,
-    pub clipboard_empty: &'static str,
-    pub clipboard_watch_failed: &'static str,
-    pub clip_pause: &'static str,
-    pub clip_resume: &'static str,
-    pub clip_clear: &'static str,
-    pub clip_clear_confirm: &'static str,
-    pub clip_pin: &'static str,
-    pub clip_unpin: &'static str,
-    pub clip_delete: &'static str,
-    pub clip_store_failed: &'static str,
-    pub clip_search_placeholder: &'static str,
-    pub clip_save: &'static str,
-    pub clip_add: &'static str,
-    pub clip_toggle_pin: &'static str,
-    pub clip_manage: &'static str,
-    pub clip_filter: &'static str,
-    pub clip_chars_unit: &'static str,
-    pub clip_paused_banner: &'static str,
-    pub quick_paste_tooltip: &'static str,
-    pub quick_dismiss_tooltip: &'static str,
-    pub translate_tooltip: &'static str,
-    pub translate_placeholder: &'static str,
-    pub translate_run: &'static str,
-    pub translate_working: &'static str,
-    pub translate_failed: &'static str,
-    pub translate_no_provider: &'static str,
-    pub translate_close: &'static str,
-    pub translate_language_tooltip: &'static str,
-    pub translate_swap_tooltip: &'static str,
-    pub translate_swap_unavailable: &'static str,
-    pub translate_source_tooltip: &'static str,
-    pub language_auto: &'static str,
-    pub suggestion_tooltip: &'static str,
-    pub suggest_forgotten: &'static str,
-    pub suggest_not_learned: &'static str,
-    pub config_invalid_values: &'static str,
-    pub settings_title: &'static str,
-    pub settings_tooltip: &'static str,
-    pub settings_search: &'static str,
-    pub settings_no_results: &'static str,
-    pub settings_preview: &'static str,
-    pub settings_modified: &'static str,
-    pub settings_defaults: &'static str,
-    pub settings_page_appearance: &'static str,
-    pub settings_page_typing: &'static str,
-    pub settings_page_keyboard: &'static str,
-    pub settings_modified_tooltip: &'static str,
-    pub settings_side_margin: &'static str,
-    pub settings_bottom_margin: &'static str,
-    pub settings_always_on_top: &'static str,
-    pub settings_number_row: &'static str,
-    pub settings_suggestions: &'static str,
-    pub settings_learning: &'static str,
-    pub settings_autocorrect: &'static str,
-    pub settings_double_space: &'static str,
-    pub settings_punctuation_spacing: &'static str,
-    pub settings_shortcuts: &'static str,
-    pub settings_next_word: &'static str,
-    pub settings_capitalize: &'static str,
-    pub settings_middle_correction: &'static str,
-    pub settings_nearby_correction: &'static str,
-    pub settings_reset: &'static str,
-    pub settings_undo: &'static str,
-    pub settings_theme: &'static str,
-    pub settings_theme_dark: &'static str,
-    pub settings_theme_light: &'static str,
-    pub settings_theme_system: &'static str,
-    pub settings_font_size: &'static str,
-    pub settings_key_height: &'static str,
-    pub settings_key_spacing: &'static str,
-    pub settings_corner_radius: &'static str,
-    pub settings_opacity: &'static str,
-    pub settings_long_press: &'static str,
-    pub settings_long_press_delay: &'static str,
-    pub settings_close: &'static str,
-    pub settings_save_failed: &'static str,
-    pub fn_tooltip: &'static str,
-    pub settings_alternates: &'static str,
-    pub alternates_key: &'static str,
-    pub alternates_values: &'static str,
-    pub alternates_apply: &'static str,
-    pub alternates_reset: &'static str,
-    pub alternates_bad_key: &'static str,
-    pub edit_tooltip: &'static str,
-    pub edit_select: &'static str,
-    pub edit_all: &'static str,
-    pub edit_copy: &'static str,
-    pub edit_cut: &'static str,
-    pub edit_paste: &'static str,
-    pub edit_undo: &'static str,
-    pub edit_redo: &'static str,
-    pub edit_terminal: &'static str,
-    pub edit_clipboard_empty: &'static str,
-    pub edit_digits_converted: &'static str,
-}
-
+/// Localized UI strings for `lang` (embedded catalog, English fallback).
 pub fn strings(lang: Lang) -> Strings {
-    match lang {
-        Lang::Ar => Strings {
-            app_title: "Kibo",
-            space: "مسافة",
-            shift: "⇧",
-            backspace: "⌫",
-            enter: "⏎",
-            hide: "إخفاء",
-            hide_tooltip: "إخفاء لوحة المفاتيح",
-            switch_layout: "تبديل لغة الإدخال في النظام",
-            drag: "⠿⠿ اسحب للتحريك ⠿⠿",
-            injection_failed: "تعذر الإدخال",
-            layout_switch_failed: "تعذر تبديل اللغة",
-            layout_load_failed: "تعذر تحميل التخطيط",
-            no_input_source: "تبديل اللغة غير مدعوم في هذه الجلسة",
-            unsupported_layout: "تخطيط غير مدعوم",
-            single_layout: "لا يوجد تخطيط إدخال آخر لتبديله",
-            symbols_tooltip: "الأرقام والرموز",
-            emoji_tooltip: "الرموز التعبيرية",
-            emoji_top: "الأعلى",
-            emoji_category: "أقسام",
-            emoji_skin: "البشرة",
-            emoji_fav_mode: "تمييز",
-            emoji_search_prompt: "ابحث: ",
-            clipboard_tooltip: "سجل الحافظة",
-            clipboard_empty: "لا يوجد نص في الحافظة بعد — انسخ نصًا ليظهر هنا",
-            clipboard_watch_failed: "تعذرت مراقبة الحافظة",
-            clip_pause: "إيقاف",
-            clip_resume: "متابعة",
-            clip_clear: "حذف غير المثبّت",
-            clip_clear_confirm: "اضغط «حذف غير المثبّت» مرة أخرى للتأكيد",
-            clip_pin: "تثبيت",
-            clip_unpin: "إلغاء التثبيت",
-            clip_delete: "حذف",
-            clip_store_failed: "تعذر حفظ الحافظة",
-            clip_search_placeholder: "ابحث في الحافظة",
-            clip_save: "حفظ التعديل",
-            clip_add: "إضافة نص مثبّت",
-            clip_toggle_pin: "تثبيت/إلغاء",
-            clip_manage: "إدارة",
-            clip_filter: "تصفية",
-            clip_chars_unit: "حرف",
-            clip_paused_banner: "⏸ لا تُحفظ النسخ الجديدة",
-            quick_paste_tooltip: "لصق آخر نسخة (خلال 20 ثانية)",
-            quick_dismiss_tooltip: "إخفاء اللصق السريع",
-            translate_tooltip: "الترجمة عبر خدمة إنترنت مجانية",
-            translate_placeholder: "اكتب نصًا للترجمة ثم اضغط ⏎",
-            translate_run: "ترجم",
-            translate_working: "جارٍ الترجمة…",
-            translate_failed: "تعذرت الترجمة",
-            translate_no_provider: "لم يُضبط مزوّد ترجمة في الإعدادات",
-            translate_close: "إغلاق لوحة الترجمة",
-            translate_language_tooltip: "اختيار لغة الهدف",
-            translate_swap_tooltip: "تبديل اتجاه الترجمة",
-            translate_swap_unavailable: "تعذر التبديل: اكتب نصًا أو اضبط المصدر أولًا",
-            translate_source_tooltip: "اختيار لغة المصدر",
-            language_auto: "تلقائي",
-            suggestion_tooltip: "إكمال الكلمة (مساعد الكتابة المحلي)",
-            suggest_forgotten: "تم نسيان:",
-            suggest_not_learned: "هذه الكلمة ليست متعلَّمة",
-            config_invalid_values: "قيم إعدادات غير صالحة تم تجاهلها",
-            settings_title: "إعدادات Kibo",
-            settings_tooltip: "فتح الإعدادات",
-            settings_search: "بحث في الإعدادات",
-            settings_no_results: "لا توجد إعدادات مطابقة",
-            settings_preview: "معاينة: Aa سلام 123",
-            settings_modified: "معدّل",
-            settings_defaults: "الافتراضي",
-            settings_page_appearance: "المظهر",
-            settings_page_typing: "الكتابة",
-            settings_page_keyboard: "لوحة المفاتيح",
-            settings_modified_tooltip: "الإعدادات المعدّلة عن الافتراضي:",
-            settings_side_margin: "الهامش الجانبي",
-            settings_bottom_margin: "الهامش السفلي",
-            settings_always_on_top: "البقاء في الأعلى",
-            settings_number_row: "صف الأرقام",
-            settings_suggestions: "اقتراحات الكلمات",
-            settings_learning: "تعلّم الكلمات المقبولة",
-            settings_autocorrect: "التصحيح التلقائي",
-            settings_double_space: "نقطة المسافة المزدوجة",
-            settings_punctuation_spacing: "تباعد الترقيم",
-            settings_shortcuts: "اختصارات الكتابة",
-            settings_next_word: "توقع الكلمة التالية",
-            settings_capitalize: "تكبير أول الجملة",
-            settings_middle_correction: "تصحيح الكلمة في المنتصف",
-            settings_nearby_correction: "تصحيح المفاتيح المتجاورة",
-            settings_reset: "استعادة الافتراضي",
-            settings_undo: "تراجع",
-            settings_theme: "المظهر",
-            settings_theme_dark: "داكن",
-            settings_theme_light: "فاتح",
-            settings_theme_system: "النظام",
-            settings_font_size: "حجم الخط",
-            settings_key_height: "ارتفاع المفاتيح",
-            settings_key_spacing: "تباعد المفاتيح",
-            settings_corner_radius: "استدارة الزوايا",
-            settings_opacity: "الشفافية",
-            settings_long_press: "الضغط المطوّل للرموز البديلة",
-            settings_long_press_delay: "مدة الضغط المطوّل (مللي ثانية)",
-            settings_close: "إغلاق",
-            settings_save_failed: "تعذر حفظ الإعدادات",
-            fn_tooltip: "مفاتيح الوظائف F1 إلى F12",
-            settings_alternates: "الرموز البديلة (الضغط المطوّل)",
-            alternates_key: "المفتاح",
-            alternates_values: "الرموز مفصولة بمسافة",
-            alternates_apply: "تطبيق",
-            alternates_reset: "استعادة الافتراضي",
-            alternates_bad_key: "اكتب رمز مفتاح واحد",
-            edit_tooltip: "تحرير النص",
-            edit_select: "تحديد",
-            edit_all: "الكل",
-            edit_copy: "نسخ",
-            edit_cut: "قص",
-            edit_paste: "لصق",
-            edit_undo: "تراجع",
-            edit_redo: "إعادة",
-            edit_terminal: "طرفية",
-            edit_clipboard_empty: "لا يوجد نص في الحافظة للصقه",
-            edit_digits_converted: "حُوّلت الأرقام إلى أرقام لاتينية قبل اللصق",
-        },
-        Lang::En => Strings {
-            app_title: "Kibo",
-            space: "Space",
-            shift: "⇧",
-            backspace: "⌫",
-            enter: "⏎",
-            hide: "Hide",
-            hide_tooltip: "Hide the keyboard",
-            switch_layout: "Switch the system input language",
-            drag: "⠿⠿ drag to move ⠿⠿",
-            injection_failed: "Injection failed",
-            layout_switch_failed: "Cannot switch layout",
-            layout_load_failed: "Cannot load layout",
-            no_input_source: "Layout switching is unsupported in this session",
-            unsupported_layout: "Unsupported layout",
-            single_layout: "No other input layout is available to switch to",
-            symbols_tooltip: "Numbers and symbols",
-            emoji_tooltip: "Emoji picker",
-            emoji_top: "Top",
-            emoji_category: "Cat",
-            emoji_skin: "Skin",
-            emoji_fav_mode: "Fav",
-            emoji_search_prompt: "Search: ",
-            clipboard_tooltip: "Clipboard history",
-            clipboard_empty: "No clipboard text yet — copy some text and it appears here",
-            clipboard_watch_failed: "Clipboard watching failed",
-            clip_pause: "Pause",
-            clip_resume: "Resume",
-            clip_clear: "Clear unpinned",
-            clip_clear_confirm: "Press Clear unpinned again to confirm",
-            clip_pin: "Pin",
-            clip_unpin: "Unpin",
-            clip_delete: "Delete",
-            clip_store_failed: "Could not save the clipboard",
-            clip_search_placeholder: "Search clipboard",
-            clip_save: "Save edit",
-            clip_add: "Add pinned",
-            clip_toggle_pin: "Pin/Unpin",
-            clip_manage: "Manage",
-            clip_filter: "Filter",
-            clip_chars_unit: "chars",
-            clip_paused_banner: "⏸ New copies are not being saved",
-            quick_paste_tooltip: "Paste the latest copy (fresh for 20 s)",
-            quick_dismiss_tooltip: "Dismiss quick paste",
-            translate_tooltip: "Translate with a free online service",
-            translate_placeholder: "Type text to translate, then press ⏎",
-            translate_run: "Translate",
-            translate_working: "Translating…",
-            translate_failed: "Translation failed",
-            translate_no_provider: "No translation provider is configured in the settings",
-            translate_close: "Close the translation panel",
-            translate_language_tooltip: "Choose the target language",
-            translate_swap_tooltip: "Swap translation direction",
-            translate_swap_unavailable: "Cannot swap: type text or set the source first",
-            translate_source_tooltip: "Choose the source language",
-            language_auto: "Auto",
-            suggestion_tooltip: "Complete the word (local writing aid)",
-            suggest_forgotten: "Forgotten:",
-            suggest_not_learned: "That word is not learned",
-            config_invalid_values: "Invalid settings ignored",
-            settings_title: "Kibo settings",
-            settings_tooltip: "Open settings",
-            settings_search: "Search settings",
-            settings_no_results: "No settings match",
-            settings_preview: "Preview: Aa Kibo 123",
-            settings_modified: "Modified",
-            settings_defaults: "Defaults",
-            settings_page_appearance: "Appearance",
-            settings_page_typing: "Typing",
-            settings_page_keyboard: "Keyboard",
-            settings_modified_tooltip: "Settings changed from defaults:",
-            settings_side_margin: "Side margin",
-            settings_bottom_margin: "Bottom margin",
-            settings_always_on_top: "Stay on top",
-            settings_number_row: "Number row",
-            settings_suggestions: "Word suggestions",
-            settings_learning: "Learn accepted words",
-            settings_autocorrect: "Autocorrect",
-            settings_double_space: "Double space period",
-            settings_punctuation_spacing: "Punctuation spacing",
-            settings_shortcuts: "Text shortcuts",
-            settings_next_word: "Next-word prediction",
-            settings_capitalize: "Capitalize sentences",
-            settings_middle_correction: "Middle-slot correction",
-            settings_nearby_correction: "Nearby-key correction",
-            settings_reset: "Reset to defaults",
-            settings_undo: "Undo",
-            settings_theme: "Theme",
-            settings_theme_dark: "Dark",
-            settings_theme_light: "Light",
-            settings_theme_system: "System",
-            settings_font_size: "Font size",
-            settings_key_height: "Key height",
-            settings_key_spacing: "Key spacing",
-            settings_corner_radius: "Corner radius",
-            settings_opacity: "Opacity",
-            settings_long_press: "Long-press alternate symbols",
-            settings_long_press_delay: "Long-press delay (ms)",
-            settings_close: "Close",
-            settings_save_failed: "Cannot save the settings",
-            fn_tooltip: "Function keys F1 to F12",
-            settings_alternates: "Long-press alternates",
-            alternates_key: "Key",
-            alternates_values: "Symbols separated by spaces",
-            alternates_apply: "Apply",
-            alternates_reset: "Reset to default",
-            alternates_bad_key: "Enter one key label",
-            edit_tooltip: "Text editing",
-            edit_select: "Select",
-            edit_all: "All",
-            edit_copy: "Copy",
-            edit_cut: "Cut",
-            edit_paste: "Paste",
-            edit_undo: "Undo",
-            edit_redo: "Redo",
-            edit_terminal: "Term",
-            edit_clipboard_empty: "No clipboard text to paste",
-            edit_digits_converted: "Digits converted to Latin digits before pasting",
-        },
+    crate::i18n_catalog::load(lang)
+}
+
+/// Display name of a translation language in the active interface language:
+/// Arabic names for Arabic, English names for English, native names otherwise.
+pub fn language_name(ui: Lang, lang: &kibo_core::translate::Language) -> &'static str {
+    match ui {
+        Lang::Ar => lang.name_ar,
+        Lang::En => lang.name_en,
+        _ => lang.name_native,
+    }
+}
+
+/// Localized display name of an input layout code from
+/// `kibo_core::input_layouts` (`ara`, `us`, `gb`, `fr`, `in+mal`, ...).
+/// `us` and `gb` keep their English regional suffix.
+pub fn input_layout_name(lang: Lang, code: &str) -> &'static str {
+    match (lang, code) {
+        (Lang::Ar, "us") => "الإنجليزية (أمريكي)",
+        (Lang::Ar, "gb") => "الإنجليزية (بريطاني)",
+        (_, "us") => "English (US)",
+        (_, "gb") => "English (UK)",
+        _ => {
+            let Some(language_code) = kibo_core::input_layouts::language_for(code) else {
+                return "?";
+            };
+            let Some(language) = kibo_core::translate::language(language_code) else {
+                return "?";
+            };
+            language_name(lang, language)
+        }
     }
 }
 
@@ -393,188 +446,99 @@ mod tests {
     use super::*;
 
     #[test]
-    fn arabic_and_english_strings_are_filled() {
-        for lang in [Lang::Ar, Lang::En] {
-            let s = strings(lang);
-            assert!(!s.space.is_empty());
-            assert!(!s.switch_layout.is_empty());
-            assert!(!s.hide.is_empty());
+    fn language_codes_match_the_config_registry() {
+        let app_codes: Vec<&str> = Lang::ALL.iter().map(|lang| lang.code()).collect();
+        let core_codes: Vec<&str> = kibo_core::config::UI_LANGUAGES.to_vec();
+        assert_eq!(app_codes, core_codes);
+        let catalog_codes: Vec<&str> = crate::i18n_catalog::CATALOGS
+            .iter()
+            .map(|(code, _)| *code)
+            .collect();
+        assert_eq!(app_codes, catalog_codes);
+        assert_eq!(Lang::ALL.len(), 75);
+        let mut unique = app_codes.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), app_codes.len());
+    }
+
+    #[test]
+    fn languages_resolve_codes_and_fall_back_to_the_locale() {
+        assert_eq!(Lang::from_code("ar"), Some(Lang::Ar));
+        assert_eq!(Lang::from_code("EN"), Some(Lang::En));
+        assert_eq!(Lang::from_code("fr"), Some(Lang::Fr));
+        assert_eq!(Lang::from_code("zh-tw"), Some(Lang::ZhTw));
+        assert_eq!(Lang::from_code("zh_TW"), None);
+        assert_eq!(Lang::from_code("xx"), None);
+        assert_eq!(Lang::from_code(LANGUAGE_SYSTEM), None);
+        assert!(Lang::valid_setting("ar") && Lang::valid_setting("ja"));
+        assert!(Lang::valid_setting(LANGUAGE_SYSTEM));
+        assert!(!Lang::valid_setting("xx"));
+        assert_eq!(Lang::resolve("ar"), Lang::Ar);
+        assert_eq!(Lang::resolve("ja"), Lang::Ja);
+        assert_eq!(Lang::resolve("system"), Lang::detect());
+        for lang in Lang::ALL {
+            assert!(!lang.code().is_empty());
+            assert!(!lang.native_name().is_empty());
+            assert_eq!(Lang::from_code(lang.code()), Some(lang));
+            assert_eq!(
+                lang.index(),
+                Lang::ALL.iter().position(|l| *l == lang).unwrap_or(99)
+            );
         }
-        assert_eq!(strings(Lang::Ar).space, "مسافة");
-        assert_eq!(strings(Lang::En).space, "Space");
-        for lang in [Lang::Ar, Lang::En] {
-            let s = strings(lang);
-            assert!(!s.symbols_tooltip.is_empty());
-            assert!(!s.emoji_tooltip.is_empty());
-            assert!(!s.clipboard_tooltip.is_empty());
-            assert!(!s.clipboard_empty.is_empty());
-            assert!(!s.clipboard_watch_failed.is_empty());
-            assert!(!s.clip_pause.is_empty() && !s.clip_resume.is_empty());
-            assert!(!s.clip_clear.is_empty() && !s.clip_clear_confirm.is_empty());
-            assert!(!s.clip_pin.is_empty() && !s.clip_unpin.is_empty());
-            assert!(!s.clip_delete.is_empty() && !s.clip_store_failed.is_empty());
-            assert!(!s.clip_search_placeholder.is_empty() && !s.clip_save.is_empty());
-            assert!(!s.clip_add.is_empty() && !s.clip_toggle_pin.is_empty());
-            assert!(!s.clip_manage.is_empty() && !s.clip_chars_unit.is_empty());
-            assert!(!s.clip_paused_banner.is_empty());
-            assert!(!s.quick_paste_tooltip.is_empty() && !s.quick_dismiss_tooltip.is_empty());
-            assert!(!s.settings_punctuation_spacing.is_empty());
-            assert!(!s.translate_tooltip.is_empty());
-            assert!(!s.translate_placeholder.is_empty());
-            assert!(!s.translate_run.is_empty());
-            assert!(!s.translate_working.is_empty());
-            assert!(!s.translate_failed.is_empty());
-            assert!(!s.translate_no_provider.is_empty());
-            assert!(!s.translate_close.is_empty());
-            assert!(!s.translate_language_tooltip.is_empty());
-            assert!(!s.translate_swap_tooltip.is_empty());
-            assert!(!s.translate_swap_unavailable.is_empty());
-            assert!(!s.translate_source_tooltip.is_empty());
-            assert!(!s.language_auto.is_empty());
-            assert!(!s.suggestion_tooltip.is_empty());
-            assert!(!s.config_invalid_values.is_empty());
-            assert!(!s.settings_title.is_empty());
-            assert!(!s.settings_search.is_empty() && !s.settings_no_results.is_empty());
-            assert!(!s.settings_preview.is_empty());
-            assert!(!s.settings_modified.is_empty() && !s.settings_defaults.is_empty());
-            assert!(!s.settings_page_appearance.is_empty());
-            assert!(!s.settings_page_typing.is_empty());
-            assert!(!s.settings_page_keyboard.is_empty());
-            assert!(!s.settings_modified_tooltip.is_empty());
-            assert!(!s.settings_tooltip.is_empty());
-            assert!(!s.settings_side_margin.is_empty());
-            assert!(!s.settings_bottom_margin.is_empty());
-            assert!(!s.settings_always_on_top.is_empty());
-            assert!(!s.settings_number_row.is_empty());
-            assert!(!s.settings_suggestions.is_empty());
-            assert!(!s.settings_learning.is_empty());
-            assert!(!s.settings_autocorrect.is_empty());
-            assert!(!s.settings_theme.is_empty());
-            assert!(!s.settings_theme_dark.is_empty());
-            assert!(!s.settings_theme_light.is_empty());
-            assert!(!s.settings_theme_system.is_empty());
-            assert!(!s.settings_font_size.is_empty());
-            assert!(!s.settings_key_height.is_empty());
-            assert!(!s.settings_corner_radius.is_empty());
-            assert!(!s.settings_opacity.is_empty());
-            assert!(!s.settings_long_press.is_empty());
-            assert!(!s.settings_long_press_delay.is_empty());
-            assert!(!s.settings_close.is_empty());
-            assert!(!s.settings_save_failed.is_empty());
-            assert!(!s.fn_tooltip.is_empty());
-            assert!(!s.settings_alternates.is_empty());
-            assert!(!s.alternates_key.is_empty());
-            assert!(!s.alternates_values.is_empty());
-            assert!(!s.alternates_apply.is_empty());
-            assert!(!s.alternates_reset.is_empty());
-            assert!(!s.alternates_bad_key.is_empty());
-            assert!(!s.edit_tooltip.is_empty());
-            assert!(!s.edit_select.is_empty());
-            assert!(!s.edit_all.is_empty());
-            assert!(!s.edit_copy.is_empty());
-            assert!(!s.edit_cut.is_empty());
-            assert!(!s.edit_paste.is_empty());
-            assert!(!s.edit_undo.is_empty());
-            assert!(!s.edit_redo.is_empty());
-            assert!(!s.edit_terminal.is_empty());
-            assert!(!s.edit_clipboard_empty.is_empty());
-            assert!(!s.edit_digits_converted.is_empty());
+        assert!(strings(Lang::Ar).space != strings(Lang::En).space);
+        assert!(!strings(Lang::Fr).space.is_empty());
+        assert!(!strings(Lang::Ja).settings_title.is_empty());
+    }
+
+    #[test]
+    fn detect_maps_locale_tags_to_interface_languages() {
+        assert_eq!(Lang::detect_from_locale("ar_SA.UTF-8"), Some(Lang::Ar));
+        assert_eq!(Lang::detect_from_locale("fr_FR.UTF-8"), Some(Lang::Fr));
+        assert_eq!(Lang::detect_from_locale("de_DE@euro"), Some(Lang::De));
+        assert_eq!(Lang::detect_from_locale("ja_JP.UTF-8"), Some(Lang::Ja));
+        assert_eq!(Lang::detect_from_locale("zh_CN.UTF-8"), Some(Lang::Zh));
+        assert_eq!(Lang::detect_from_locale("zh_TW.UTF-8"), Some(Lang::ZhTw));
+        assert_eq!(Lang::detect_from_locale("zh_Hant"), Some(Lang::ZhTw));
+        assert_eq!(Lang::detect_from_locale("pt_BR.UTF-8"), Some(Lang::Pt));
+        assert_eq!(Lang::detect_from_locale("ckb_IQ"), Some(Lang::Ckb));
+        assert_eq!(Lang::detect_from_locale("nb_NO.UTF-8"), Some(Lang::No));
+        assert_eq!(Lang::detect_from_locale("iw_IL"), Some(Lang::He));
+        assert_eq!(Lang::detect_from_locale("C.UTF-8"), None);
+        assert_eq!(Lang::detect_from_locale("xx_YY"), None);
+    }
+
+    #[test]
+    fn right_to_left_languages_are_marked() {
+        for lang in [
+            Lang::Ar,
+            Lang::Fa,
+            Lang::Ur,
+            Lang::He,
+            Lang::Ps,
+            Lang::Ckb,
+            Lang::Sd,
+        ] {
+            assert!(lang.is_rtl(), "{lang:?} must be RTL");
+        }
+        for lang in [Lang::En, Lang::Fr, Lang::Ru, Lang::Hi, Lang::Ja, Lang::Zh] {
+            assert!(!lang.is_rtl(), "{lang:?} must be LTR");
         }
     }
 
     #[test]
-    fn every_ui_string_uses_latin_digits_only() {
-        for lang in [Lang::Ar, Lang::En] {
-            let s = strings(lang);
-            let all = [
-                s.app_title,
-                s.space,
-                s.shift,
-                s.backspace,
-                s.enter,
-                s.hide,
-                s.hide_tooltip,
-                s.switch_layout,
-                s.drag,
-                s.injection_failed,
-                s.layout_switch_failed,
-                s.layout_load_failed,
-                s.no_input_source,
-                s.unsupported_layout,
-                s.single_layout,
-                s.symbols_tooltip,
-                s.emoji_tooltip,
-                s.clipboard_tooltip,
-                s.clipboard_empty,
-                s.clipboard_watch_failed,
-                s.translate_tooltip,
-                s.translate_placeholder,
-                s.translate_run,
-                s.translate_working,
-                s.translate_failed,
-                s.translate_no_provider,
-                s.translate_close,
-                s.translate_language_tooltip,
-                s.translate_swap_tooltip,
-                s.translate_swap_unavailable,
-                s.translate_source_tooltip,
-                s.language_auto,
-                s.suggestion_tooltip,
-                s.config_invalid_values,
-                s.settings_title,
-                s.settings_tooltip,
-                s.settings_search,
-                s.settings_no_results,
-                s.settings_preview,
-                s.settings_modified,
-                s.settings_defaults,
-                s.settings_page_appearance,
-                s.settings_page_typing,
-                s.settings_page_keyboard,
-                s.settings_modified_tooltip,
-                s.settings_side_margin,
-                s.settings_bottom_margin,
-                s.settings_always_on_top,
-                s.settings_number_row,
-                s.settings_suggestions,
-                s.settings_learning,
-                s.settings_autocorrect,
-                s.settings_theme,
-                s.settings_theme_dark,
-                s.settings_theme_light,
-                s.settings_theme_system,
-                s.settings_font_size,
-                s.settings_corner_radius,
-                s.settings_opacity,
-                s.settings_long_press,
-                s.settings_long_press_delay,
-                s.settings_close,
-                s.settings_save_failed,
-                s.fn_tooltip,
-                s.settings_alternates,
-                s.alternates_key,
-                s.alternates_values,
-                s.alternates_apply,
-                s.alternates_reset,
-                s.alternates_bad_key,
-                s.edit_tooltip,
-                s.edit_select,
-                s.edit_all,
-                s.edit_copy,
-                s.edit_cut,
-                s.edit_paste,
-                s.edit_undo,
-                s.edit_redo,
-                s.edit_terminal,
-                s.edit_clipboard_empty,
-                s.edit_digits_converted,
-            ];
-            for text in all {
-                assert!(
-                    !kibo_core::digits::has_forbidden_digit(text),
-                    "{lang:?} string has an Arabic digit: {text}"
-                );
+    fn input_layout_names_exist_for_every_supported_layout() {
+        for lang in Lang::ALL {
+            for layout in kibo_core::input_layouts::INPUT_LAYOUT_SPECS {
+                let name = input_layout_name(lang, layout.code);
+                assert_ne!(name, "?", "{} for {} has no name", layout.code, lang.code());
+                assert!(!name.is_empty());
             }
         }
+        assert_eq!(input_layout_name(Lang::Ar, "ara"), "العربية");
+        assert_eq!(input_layout_name(Lang::En, "ara"), "Arabic");
+        assert_eq!(input_layout_name(Lang::En, "ml"), "Malayalam");
+        assert_eq!(input_layout_name(Lang::Ar, "fr"), "الفرنسية");
+        assert_ne!(input_layout_name(Lang::Fr, "fr"), "?");
     }
 }

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::os::fd::AsFd;
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
@@ -21,7 +21,7 @@ use wayland_protocols_wlr::data_control::v1::client::{
     zwlr_data_control_offer_v1::{Event as OfferEvent, ZwlrDataControlOfferV1},
 };
 
-use crate::clipboard::{ClipboardEvent, deliver, has_password_hint};
+use crate::clipboard::{ClipboardEvent, ClipboardSink, has_password_hint};
 
 /// Preferred text MIME types, best first.
 const TEXT_MIMES: [&str; 5] = [
@@ -157,7 +157,7 @@ fn read_fd_with_timeout(fd: std::os::fd::OwnedFd) -> Result<Vec<u8>> {
 }
 
 /// Watch the Wayland clipboard forever; every text selection goes to `tx`.
-pub(crate) fn watch(tx: Sender<ClipboardEvent>) -> Result<()> {
+pub(crate) fn watch(sink: ClipboardSink) -> Result<()> {
     let conn = Connection::connect_to_env()
         .context("cannot connect to the Wayland display (check WAYLAND_DISPLAY)")?;
     let (globals, mut queue) =
@@ -189,11 +189,22 @@ pub(crate) fn watch(tx: Sender<ClipboardEvent>) -> Result<()> {
         .roundtrip(&mut state)
         .context("initial roundtrip failed")?;
 
-    while !state.finished {
-        queue
-            .roundtrip(&mut state)
-            .context("Wayland roundtrip failed")?;
-        for offer in std::mem::take(&mut state.pending_selection) {
+    loop {
+        // Drain selections already queued (from the initial roundtrip or from
+        // a receive roundtrip) before blocking for new compositor events.
+        let pending = std::mem::take(&mut state.pending_selection);
+        if pending.is_empty() {
+            if state.finished {
+                break;
+            }
+            // Block until the compositor sends events; an idle watcher uses no
+            // CPU and no periodic wakeups.
+            queue
+                .blocking_dispatch(&mut state)
+                .context("Wayland dispatch failed")?;
+            continue;
+        }
+        for offer in pending {
             let mimes = state.offers.remove(&offer.id()).unwrap_or_default();
             // Password-manager selections carry the KDE hint MIME type: never
             // read, store or show them on the history buttons.
@@ -210,19 +221,18 @@ pub(crate) fn watch(tx: Sender<ClipboardEvent>) -> Result<()> {
             let flushed = queue.roundtrip(&mut state);
             drop(writer);
             if let Err(err) = flushed {
-                let _ = tx.send(ClipboardEvent::Error(format!(
+                sink.send(ClipboardEvent::Error(format!(
                     "Wayland roundtrip after receive failed: {err}"
                 )));
-                break;
+                continue;
             }
             match read_fd_with_timeout(reader) {
-                Ok(bytes) => deliver(&tx, String::from_utf8_lossy(&bytes).into_owned()),
+                Ok(bytes) => sink.deliver(String::from_utf8_lossy(&bytes).into_owned()),
                 Err(err) => {
-                    let _ = tx.send(ClipboardEvent::Error(format!("{err:#}")));
+                    sink.send(ClipboardEvent::Error(format!("{err:#}")));
                 }
             }
         }
-        std::thread::sleep(Duration::from_millis(15));
     }
 
     device.destroy();

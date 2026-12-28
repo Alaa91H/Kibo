@@ -100,6 +100,16 @@ fn parse_reply(reply: &HttpResponse) -> Result<String, TranslateError> {
     Ok(text.to_string())
 }
 
+/// MyMemory expects `zh-CN`/`zh-TW` for Chinese and `tl` for Filipino.
+fn language_code(code: &str) -> &str {
+    match code {
+        "zh" => "zh-CN",
+        "zh-tw" => "zh-TW",
+        "fil" => "tl",
+        _ => code,
+    }
+}
+
 impl TranslationProvider for MyMemory {
     fn id(&self) -> &'static str {
         ID
@@ -124,11 +134,44 @@ impl TranslationProvider for MyMemory {
             let url = format!(
                 "{ENDPOINT}?q={}&langpair={}|{}",
                 url_encode(chunk),
-                source.code,
-                target.code
+                language_code(source.code),
+                language_code(target.code)
             );
             let reply = self.transport.get(&url)?;
             parts.push(parse_reply(&reply)?);
+        }
+        Ok(clean_output(&parts.join(" "), usize::MAX))
+    }
+
+    fn translate_cancellable(
+        &self,
+        text: &str,
+        source: &Language,
+        target: &Language,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<String, TranslateError> {
+        let chunks = split_chunks(text, MAX_CHUNK_BYTES);
+        if chunks.is_empty() {
+            return Err(TranslateError::EmptyInput);
+        }
+        let mut parts = Vec::with_capacity(chunks.len());
+        for chunk in chunks {
+            // Real cancellation: a long text split into several requests stops
+            // before the next chunk is sent.
+            if cancelled() {
+                return Err(TranslateError::Cancelled);
+            }
+            let url = format!(
+                "{ENDPOINT}?q={}&langpair={}|{}",
+                url_encode(chunk),
+                language_code(source.code),
+                language_code(target.code)
+            );
+            let reply = self.transport.get(&url)?;
+            parts.push(parse_reply(&reply)?);
+        }
+        if cancelled() {
+            return Err(TranslateError::Cancelled);
         }
         Ok(clean_output(&parts.join(" "), usize::MAX))
     }
@@ -203,6 +246,25 @@ mod tests {
         assert!(!urls[0].contains(' '));
     }
 
+    #[test]
+    fn maps_chinese_and_filipino_language_codes() {
+        let fake = FakeTransport::fixed(
+            200,
+            r#"{"responseStatus":200,"responseData":{"translatedText":"ok"}}"#,
+        );
+        let provider = MyMemory::with_transport(fake.clone());
+        let lang = |code| kibo_core::translate::language(code).expect("language");
+        for target in ["zh", "zh-tw", "fil"] {
+            provider
+                .translate("hello", en(), lang(target))
+                .expect("translation");
+        }
+        let urls = fake.urls.lock().expect("lock");
+        assert!(urls[0].contains("langpair=en|zh-CN"), "{}", urls[0]);
+        assert!(urls[1].contains("langpair=en|zh-TW"), "{}", urls[1]);
+        assert!(urls[2].contains("langpair=en|tl"), "{}", urls[2]);
+    }
+
     fn decode_query(url: &str) -> String {
         let raw = url
             .split("q=")
@@ -266,6 +328,48 @@ mod tests {
         assert_eq!(strip(&joined), strip(long.trim()));
         assert_eq!(text.matches('<').count(), decoded.len());
         assert!(!text.contains('\n'));
+    }
+
+    #[test]
+    fn cancellation_stops_between_chunks() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let calls = Arc::new(AtomicUsize::new(0));
+        let made_calls = Arc::clone(&calls);
+        let fake = FakeTransport::dynamic(move |_| {
+            made_calls.fetch_add(1, Ordering::SeqCst);
+            HttpResponse {
+                status: 200,
+                body: r#"{"responseStatus":200,"responseData":{"translatedText":"part"}}"#.into(),
+            }
+        });
+        let provider = MyMemory::with_transport(fake.clone());
+        let long = "كلمة ".repeat(300);
+        let seen = AtomicUsize::new(0);
+        let err = provider
+            .translate_cancellable(long.trim(), ar(), en(), &|| {
+                // Cancel after the first chunk request was made.
+                seen.fetch_add(1, Ordering::SeqCst) > 2
+            })
+            .expect_err("must be cancelled");
+        assert_eq!(err, TranslateError::Cancelled);
+        let made = calls.load(Ordering::SeqCst);
+        assert!(made >= 1, "first chunk runs");
+        let total = split_chunks(long.trim(), MAX_CHUNK_BYTES).len();
+        assert!(made < total, "cancellation stops before all {total} chunks");
+        // Cancelled before the first request: no request is sent.
+        let fake2 = FakeTransport::fixed(
+            200,
+            r#"{"responseStatus":200,"responseData":{"translatedText":"x"}}"#,
+        );
+        let provider2 = MyMemory::with_transport(fake2.clone());
+        assert_eq!(
+            provider2
+                .translate_cancellable("hello", ar(), en(), &|| true)
+                .expect_err("cancelled"),
+            TranslateError::Cancelled
+        );
+        assert!(fake2.urls.lock().expect("lock").is_empty());
     }
 
     #[test]

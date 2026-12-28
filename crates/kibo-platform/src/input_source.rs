@@ -2,9 +2,14 @@
 //!
 //! * Sway: Sway IPC is the single source of truth (`get_inputs`,
 //!   `input <id> xkb_switch_layout next`).
+//! * Hyprland: `hyprctl -j devices` reports each keyboard's active keymap and
+//!   `hyprctl switchxkblayout <device> next` switches it.
 //! * X11: XKB group state on the core keyboard (`XkbGetState`,
 //!   `XkbLatchLockState`).
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -18,6 +23,7 @@ use x11rb::rust_connection::RustConnection;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AdapterKind {
     Sway,
+    Hyprland,
     X11,
 }
 
@@ -39,6 +45,12 @@ impl InputSource {
                 kind: AdapterKind::Sway,
             });
         }
+        // Hyprland sets DISPLAY for XWayland too, so check it before X11.
+        if env_nonempty("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+            return Some(Self {
+                kind: AdapterKind::Hyprland,
+            });
+        }
         if env_nonempty("DISPLAY").is_some() {
             return Some(Self {
                 kind: AdapterKind::X11,
@@ -50,6 +62,7 @@ impl InputSource {
     pub fn describe(&self) -> &'static str {
         match self.kind {
             AdapterKind::Sway => "sway IPC",
+            AdapterKind::Hyprland => "Hyprland IPC",
             AdapterKind::X11 => "X11 XKB",
         }
     }
@@ -58,6 +71,7 @@ impl InputSource {
     pub fn active_layout(&self) -> Result<String> {
         match self.kind {
             AdapterKind::Sway => sway_active_layout(),
+            AdapterKind::Hyprland => hyprland_active_layout(),
             AdapterKind::X11 => x11_active_layout(),
         }
     }
@@ -69,6 +83,7 @@ impl InputSource {
     pub fn next_layout(&self) -> Result<(String, String)> {
         match self.kind {
             AdapterKind::Sway => sway_next_layout(),
+            AdapterKind::Hyprland => hyprland_next_layout(),
             AdapterKind::X11 => x11_next_layout(),
         }
     }
@@ -107,13 +122,36 @@ fn sway_layout_keyboard(keyboards: &[Input]) -> &Input {
         .unwrap_or(&keyboards[0])
 }
 
+fn with_sway_connection<T>(f: impl FnOnce(&mut SwayConnection) -> Result<T>) -> Result<T> {
+    thread_local! {
+        static CACHE: RefCell<Option<SwayConnection>> = const { RefCell::new(None) };
+    }
+    CACHE.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(sway_connect()?);
+        }
+        let Some(conn) = slot.as_mut() else {
+            bail!("Sway IPC connection is not available");
+        };
+        match f(conn) {
+            Ok(value) => Ok(value),
+            Err(err) => {
+                *slot = None;
+                Err(err)
+            }
+        }
+    })
+}
+
 fn sway_active_layout() -> Result<String> {
-    let mut conn = sway_connect()?;
-    let keyboards = sway_keyboards(&mut conn)?;
-    Ok(sway_layout_keyboard(&keyboards)
-        .xkb_active_layout_name
-        .clone()
-        .unwrap_or_default())
+    with_sway_connection(|conn| {
+        let keyboards = sway_keyboards(conn)?;
+        Ok(sway_layout_keyboard(&keyboards)
+            .xkb_active_layout_name
+            .clone()
+            .unwrap_or_default())
+    })
 }
 
 /// Escape a keyboard identifier for a double-quoted Sway command argument.
@@ -122,34 +160,125 @@ fn sway_command_arg(value: &str) -> String {
 }
 
 fn sway_next_layout() -> Result<(String, String)> {
-    let before = sway_active_layout()?;
-    let mut conn = sway_connect()?;
-    let keyboards = sway_keyboards(&mut conn)?;
-    // Prefer a real keyboard; Kibo's own virtual keyboard only controls its
-    // keymap while injecting text, so when it is the only keyboard the switch
-    // applies to all keyboards of the session.
-    let command = match keyboards
-        .iter()
-        .find(|keyboard| !is_virtual_keyboard(keyboard))
-    {
-        Some(real) => format!(
-            "input \"{}\" xkb_switch_layout next",
-            sway_command_arg(&real.identifier)
-        ),
-        None => "input type:keyboard xkb_switch_layout next".to_string(),
-    };
-    let outcomes = conn
-        .run_command(&command)
-        .with_context(|| format!("sway command failed: {command}"))?;
-    let failures: Vec<String> = outcomes
-        .into_iter()
-        .filter_map(Result::err)
-        .map(|err| err.to_string())
-        .collect();
-    if !failures.is_empty() {
-        bail!("sway rejected \"{command}\": {}", failures.join("; "));
-    }
+    let before = with_sway_connection(|conn| {
+        let keyboards = sway_keyboards(conn)?;
+        let before = sway_layout_keyboard(&keyboards)
+            .xkb_active_layout_name
+            .clone()
+            .unwrap_or_default();
+        // Prefer a real keyboard; Kibo's own virtual keyboard only controls its
+        // keymap while injecting text, so when it is the only keyboard the switch
+        // applies to all keyboards of the session.
+        let command = match keyboards
+            .iter()
+            .find(|keyboard| !is_virtual_keyboard(keyboard))
+        {
+            Some(real) => format!(
+                "input \"{}\" xkb_switch_layout next",
+                sway_command_arg(&real.identifier)
+            ),
+            None => "input type:keyboard xkb_switch_layout next".to_string(),
+        };
+        let outcomes = conn
+            .run_command(&command)
+            .with_context(|| format!("sway command failed: {command}"))?;
+        let failures: Vec<String> = outcomes
+            .into_iter()
+            .filter_map(Result::err)
+            .map(|err| err.to_string())
+            .collect();
+        if !failures.is_empty() {
+            bail!("sway rejected \"{command}\": {}", failures.join("; "));
+        }
+        Ok(before)
+    })?;
     let after = sway_active_layout()?;
+    Ok((before, after))
+}
+
+// ------------------------------ Hyprland ----------------------------------
+
+fn hyprctl(args: &[&str]) -> Result<String> {
+    let output = Command::new("hyprctl")
+        .args(args)
+        .output()
+        .context("cannot run hyprctl (is Hyprland installed and on PATH?)")?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let message = if stderr.trim().is_empty() {
+            stdout.trim().to_string()
+        } else {
+            stderr.trim().to_string()
+        };
+        bail!("hyprctl {} failed: {}", args.join(" "), message);
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Parse `hyprctl -j devices` JSON into `(keyboard name, active keymap)`.
+/// Keyboards created by Kibo or other injection clients are skipped when a
+/// real keyboard exists. Returns an error when no keyboard is listed.
+fn parse_hyprland_devices(json: &str) -> Result<(String, String)> {
+    let value: serde_json::Value =
+        serde_json::from_str(json).context("hyprctl devices returned invalid JSON")?;
+    let keyboards = value
+        .get("keyboards")
+        .and_then(serde_json::Value::as_array)
+        .context("hyprctl devices has no keyboards list")?;
+    let mut parsed: Vec<(String, String)> = Vec::new();
+    for keyboard in keyboards {
+        let Some(name) = keyboard.get("name").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        if name.is_empty() {
+            continue;
+        }
+        let active = keyboard
+            .get("active_keymap")
+            .and_then(serde_json::Value::as_str)
+            .or_else(|| keyboard.get("layout").and_then(serde_json::Value::as_str))
+            .unwrap_or("")
+            .to_string();
+        parsed.push((name.to_string(), active));
+    }
+    if parsed.is_empty() {
+        bail!("no keyboard device is present in Hyprland");
+    }
+    let is_virtual = |name: &str| {
+        let lower = name.to_lowercase();
+        lower.contains("kibo") || lower.contains("virtual") || lower.contains("sway")
+    };
+    let chosen = parsed
+        .iter()
+        .find(|(name, _)| !is_virtual(name))
+        .unwrap_or(&parsed[0]);
+    Ok((chosen.0.clone(), chosen.1.clone()))
+}
+
+fn hyprland_keyboard() -> Result<(String, String)> {
+    let output = hyprctl(&["-j", "devices"])?;
+    parse_hyprland_devices(&output)
+}
+
+fn hyprland_active_layout() -> Result<String> {
+    Ok(hyprland_keyboard()?.1)
+}
+
+fn hyprland_next_layout() -> Result<(String, String)> {
+    let (device, before) = hyprland_keyboard()?;
+    let reply = hyprctl(&["switchxkblayout", &device, "next"])?;
+    let trimmed = reply.trim();
+    if !trimmed.is_empty() && trimmed.to_lowercase().contains("not found") {
+        bail!("hyprctl rejected keyboard '{device}': {trimmed}");
+    }
+    // Read the state back; give a slow compositor a moment to apply it.
+    let deadline = Instant::now() + Duration::from_secs(1);
+    let mut after = hyprland_active_layout()?;
+    while after == before && Instant::now() < deadline {
+        sleep(Duration::from_millis(25));
+        after = hyprland_active_layout()?;
+    }
     Ok((before, after))
 }
 
@@ -191,7 +320,43 @@ impl X11LayoutState {
     }
 }
 
-fn x11_read_state(conn: &RustConnection) -> Result<X11LayoutState> {
+/// A persistent X11 XKB connection plus a cache of atom names. The watcher
+/// reads the active layout about once per second; reusing the connection and
+/// the atom-name lookups avoids repeated setup round trips while idle.
+struct X11SourceCache {
+    conn: RustConnection,
+    atom_names: HashMap<u32, String>,
+}
+
+fn with_x11_source<T>(
+    f: impl FnOnce(&RustConnection, &mut HashMap<u32, String>) -> Result<T>,
+) -> Result<T> {
+    thread_local! {
+        static CACHE: RefCell<Option<X11SourceCache>> = const { RefCell::new(None) };
+    }
+    CACHE.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(X11SourceCache {
+                conn: x11_connect_xkb()?,
+                atom_names: HashMap::new(),
+            });
+        }
+        let Some(cache) = slot.as_mut() else {
+            bail!("X11 XKB connection is not available");
+        };
+        let result = f(&cache.conn, &mut cache.atom_names);
+        if result.is_err() {
+            *slot = None;
+        }
+        result
+    })
+}
+
+fn x11_read_state(
+    conn: &RustConnection,
+    atom_names: &mut HashMap<u32, String>,
+) -> Result<X11LayoutState> {
     let spec = core_keyboard();
     let state = conn
         .xkb_get_state(spec)
@@ -212,12 +377,18 @@ fn x11_read_state(conn: &RustConnection) -> Result<X11LayoutState> {
     let mut names = Vec::with_capacity(usize::from(num_groups));
     if let Some(atoms) = names_reply.value_list.groups {
         for atom in atoms.into_iter().take(usize::from(num_groups)) {
-            let name = conn
-                .get_atom_name(atom)
-                .ok()
-                .and_then(|cookie| cookie.reply().ok())
-                .map(|reply| String::from_utf8_lossy(&reply.name).into_owned())
-                .unwrap_or_default();
+            let name = if let Some(cached) = atom_names.get(&atom) {
+                cached.clone()
+            } else {
+                let name = conn
+                    .get_atom_name(atom)
+                    .ok()
+                    .and_then(|cookie| cookie.reply().ok())
+                    .map(|reply| String::from_utf8_lossy(&reply.name).into_owned())
+                    .unwrap_or_default();
+                atom_names.insert(atom, name.clone());
+                name
+            };
             names.push(name);
         }
     }
@@ -233,46 +404,82 @@ fn x11_read_state(conn: &RustConnection) -> Result<X11LayoutState> {
 }
 
 fn x11_active_layout() -> Result<String> {
-    let conn = x11_connect_xkb()?;
-    Ok(x11_read_state(&conn)?.active_name())
+    with_x11_source(|conn, atom_names| Ok(x11_read_state(conn, atom_names)?.active_name()))
 }
 
 fn x11_next_layout() -> Result<(String, String)> {
-    let conn = x11_connect_xkb()?;
-    let before = x11_read_state(&conn)?;
-    let before_name = before.active_name();
-    if before.num_groups <= 1 {
-        return Ok((before_name.clone(), before_name));
-    }
-    let target = (before.group + 1) % before.num_groups;
-    let no_mods = ModMask::from(0u8);
-    conn.xkb_latch_lock_state(
-        core_keyboard(),
-        no_mods,
-        no_mods,
-        true,
-        xkb::Group::from(target),
-        no_mods,
-        false,
-        0,
-    )
-    .context("XkbLatchLockState request failed")?
-    .check()
-    .context("XkbLatchLockState failed")?;
-    conn.flush().context("X11 flush failed")?;
+    with_x11_source(|conn, atom_names| {
+        let before = x11_read_state(conn, atom_names)?;
+        let before_name = before.active_name();
+        if before.num_groups <= 1 {
+            return Ok((before_name.clone(), before_name));
+        }
+        let target = (before.group + 1) % before.num_groups;
+        let no_mods = ModMask::from(0u8);
+        conn.xkb_latch_lock_state(
+            core_keyboard(),
+            no_mods,
+            no_mods,
+            true,
+            xkb::Group::from(target),
+            no_mods,
+            false,
+            0,
+        )
+        .context("XkbLatchLockState request failed")?
+        .check()
+        .context("XkbLatchLockState failed")?;
+        conn.flush().context("X11 flush failed")?;
 
-    let deadline = Instant::now() + Duration::from_secs(2);
-    let mut after = x11_read_state(&conn)?;
-    while after.group != target && Instant::now() < deadline {
-        sleep(Duration::from_millis(25));
-        after = x11_read_state(&conn)?;
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut after = x11_read_state(conn, atom_names)?;
+        while after.group != target && Instant::now() < deadline {
+            sleep(Duration::from_millis(25));
+            after = x11_read_state(conn, atom_names)?;
+        }
+        if after.group != target {
+            bail!(
+                "XKB group did not change after XkbLatchLockState (still {} instead of {})",
+                after.group,
+                target
+            );
+        }
+        Ok((before_name, after.active_name()))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HYPR_DEVICES: &str = r#"{
+        "mice": [],
+        "keyboards": [
+            {"name": "kibo-virtual-keyboard", "layout": "us", "active_keymap": "English (US)"},
+            {"name": "at-translated-set-2-keyboard", "layout": "us,ara", "active_keymap": "English (US)"},
+            {"name": "hdmi-keyboard", "layout": "ara", "active_keymap": "Arabic"}
+        ],
+        "tablets": []
+    }"#;
+
+    #[test]
+    fn hyprland_devices_parse_prefers_a_real_keyboard() {
+        let (name, active) = parse_hyprland_devices(HYPR_DEVICES).expect("parse");
+        assert_eq!(name, "at-translated-set-2-keyboard");
+        assert_eq!(active, "English (US)");
     }
-    if after.group != target {
-        bail!(
-            "XKB group did not change after XkbLatchLockState (still {} instead of {})",
-            after.group,
-            target
-        );
+
+    #[test]
+    fn hyprland_devices_fall_back_to_layout_and_skip_missing_fields() {
+        let json = r#"{"keyboards": [
+            {"name": "", "active_keymap": "X"},
+            {"name": "kibo-vk", "layout": "ara"}
+        ]}"#;
+        let (name, active) = parse_hyprland_devices(json).expect("parse");
+        assert_eq!(name, "kibo-vk");
+        assert_eq!(active, "ara");
+        assert!(parse_hyprland_devices(r#"{"keyboards": []}"#).is_err());
+        assert!(parse_hyprland_devices(r#"{"mice": []}"#).is_err());
+        assert!(parse_hyprland_devices("not json").is_err());
     }
-    Ok((before_name, after.active_name()))
 }

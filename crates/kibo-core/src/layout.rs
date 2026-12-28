@@ -12,21 +12,73 @@ const SHIFT_MASK: ModMask = 1 << 0;
 /// An XKB layout from the installed xkeyboard-config data.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LayoutId {
-    /// xkeyboard-config layout name, e.g. `us`, `ara`, `de`.
+    /// xkeyboard-config layout name, e.g. `us`, `ara`, `in`, `ir`.
     pub name: String,
+    /// xkeyboard-config variant, e.g. `mal`, `swa`; empty for the default.
+    pub variant: String,
+    /// Input-layout code from `kibo_core::input_layouts` when this layout came
+    /// from the picker (`ara`, `us`, `fa`, `ur`, `mal`, ...); it keeps the
+    /// toolbar badge and the input-language metadata stable even when the XKB
+    /// layout name differs (`fa` loads `ir`).
+    pub input_code: Option<String>,
 }
 
 impl LayoutId {
-    pub fn new(name: impl Into<String>) -> Self {
-        Self { name: name.into() }
+    /// Parse a literal XKB spec: `name` or `name+variant` (for example `us`,
+    /// `ara`, `in+mal`).
+    pub fn new(spec: impl Into<String>) -> Self {
+        let spec = spec.into();
+        let (name, variant) = match spec.split_once('+') {
+            Some((name, variant)) => (name.to_string(), variant.to_string()),
+            None => (spec, String::new()),
+        };
+        Self {
+            name,
+            variant,
+            input_code: None,
+        }
     }
 
     pub fn us() -> Self {
-        Self { name: "us".into() }
+        Self {
+            name: "us".into(),
+            variant: String::new(),
+            input_code: Some("us".into()),
+        }
+    }
+
+    /// Resolve an input-layout code from `kibo_core::input_layouts` to its
+    /// XKB layout and variant while keeping the picker code for the badge.
+    pub fn from_input_code(code: &str) -> Option<Self> {
+        let spec = crate::input_layouts::spec(code)?;
+        Some(Self {
+            name: spec.xkb_layout.to_string(),
+            variant: spec.xkb_variant.to_string(),
+            input_code: Some(spec.code.to_string()),
+        })
+    }
+
+    /// Picker code (`ara`, `fa`, `us`, `in`, ...) or the XKB layout name for
+    /// layouts that did not come from the input picker.
+    pub fn input_code(&self) -> &str {
+        self.input_code.as_deref().unwrap_or(&self.name)
+    }
+
+    /// XKB layout names whose primary letters are Arabic-script.
+    const ARABIC_SCRIPT_XKB_LAYOUTS: &'static [&'static str] = &["ara", "ir", "pk", "af", "iq"];
+
+    /// True for layouts that type Arabic-script letters; the digit-style
+    /// option (`keyboard.digit_style`) applies to these. Picker codes are
+    /// resolved through the shared input-layout registry, so adding a new
+    /// Arabic-script layout only needs a registry entry.
+    pub fn is_arabic_script(&self) -> bool {
+        let xkb = crate::input_layouts::spec(self.input_code())
+            .map_or(self.name.as_str(), |spec| spec.xkb_layout);
+        Self::ARABIC_SCRIPT_XKB_LAYOUTS.contains(&xkb)
     }
 
     /// Map a system layout display name (Sway "English (US)", XKB group
-    /// "Arabic") to an xkeyboard-config layout name.
+    /// "Arabic", locale "fr") to a layout.
     ///
     /// This is a heuristic over the names desktops publish; unknown names fall
     /// back to `None` (callers decide what to do).
@@ -35,56 +87,84 @@ impl LayoutId {
         if lower.is_empty() {
             return None;
         }
-        let mapped = if lower.contains("arabic") || display_name.contains("العربية") {
-            Some("ara")
-        } else if lower.contains("english (us)")
-            || lower.contains("english (usa)")
-            || lower == "us"
-            || lower == "usa"
-            || lower == "english"
+        if lower.contains("english (uk)") || lower.contains("british") || lower == "gb" {
+            return Self::from_input_code("gb");
+        }
+        if lower.contains("traditional")
+            || lower.contains("taiwan")
+            || lower.contains("hong kong")
+            || lower.contains("macau")
+            || lower.contains("macao")
         {
-            Some("us")
-        } else if lower.contains("english (uk)") || lower == "gb" {
-            Some("gb")
-        } else if lower.contains("german") || lower == "de" {
-            Some("de")
-        } else if lower.contains("french") || lower == "fr" {
-            Some("fr")
-        } else if lower.contains("spanish") || lower == "es" {
-            Some("es")
-        } else if lower.contains("russian") || lower == "ru" {
-            Some("ru")
-        } else if lower.contains("turkish") || lower == "tr" {
-            Some("tr")
-        } else if lower.contains("persian") || lower.contains("farsi") || lower == "fa" {
-            Some("fa")
-        } else if lower.contains("urdu") || lower == "ur" {
-            Some("ur")
-        } else if lower.contains("hebrew") || lower == "il" {
-            Some("il")
-        } else if (2..=4).contains(&lower.len()) && lower.chars().all(|c| c.is_ascii_lowercase()) {
-            // Already an xkeyboard-config layout id such as "ara" or "us".
+            return Self::from_input_code("zh-tw");
+        }
+        if lower.contains("simplified") || lower == "chinese" {
+            return Self::from_input_code("zh");
+        }
+        if lower.contains("chinese") {
+            return Self::from_input_code("zh");
+        }
+        if lower.contains("kurdish") || lower.contains("sorani") {
+            return Self::from_input_code("ckb");
+        }
+        if lower == "farsi" {
+            return Self::from_input_code("fa");
+        }
+        if lower == "usa" || lower == "us" || lower == "english (us)" || lower == "english" {
+            return Self::from_input_code("us");
+        }
+        // Match the English language names from the language table, longest
+        // first so "Malayalam" wins over "Malay".
+        let mut names: Vec<(String, &str)> = crate::translate::LANGUAGES
+            .iter()
+            .filter(|lang| !lang.code.is_empty())
+            .map(|lang| (lang.name_en.to_lowercase(), lang.code))
+            .collect();
+        names.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
+        for (name, lang_code) in &names {
+            if lower.contains(name.as_str()) {
+                if *lang_code == "en" {
+                    return Self::from_input_code("us");
+                }
+                if let Some(spec) = crate::input_layouts::INPUT_LAYOUT_SPECS
+                    .iter()
+                    .find(|layout| layout.language == *lang_code)
+                {
+                    return Self::from_input_code(spec.code);
+                }
+            }
+        }
+        if (2..=8).contains(&lower.len())
+            && lower.chars().all(|c| {
+                c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '+' | '-' | '_')
+            })
+        {
+            // Already an input-layout code (`ara`, `fa`, `zh-tw`, `in+mal`)
+            // or an xkeyboard-config layout/variant spec (`us`, `ir`, `pk`).
+            if let Some(id) = Self::from_input_code(&lower) {
+                return Some(id);
+            }
             return Some(Self::new(lower));
-        } else {
-            None
-        };
-        mapped.map(Self::new)
+        }
+        None
     }
 
     /// Short badge shown on the toolbar/tray: AR, EN, DE...
     pub fn short_label(&self) -> String {
-        match self.name.as_str() {
+        match self.input_code() {
             "ara" => "AR".into(),
             "us" | "gb" => "EN".into(),
-            "de" => "DE".into(),
-            "fr" => "FR".into(),
-            "es" => "ES".into(),
-            "ru" => "RU".into(),
-            "tr" => "TR".into(),
+            "il" => "HE".into(),
             "fa" => "FA".into(),
             "ur" => "UR".into(),
-            "il" => "HE".into(),
-            other => other.chars().take(2).collect::<String>().to_uppercase(),
+            "fil" => "FIL".into(),
+            "ckb" => "CKB".into(),
+            code => code
+                .chars()
+                .filter(|ch| ch.is_ascii_alphanumeric())
+                .take(2)
+                .collect::<String>()
+                .to_uppercase(),
         }
     }
 }
@@ -103,11 +183,17 @@ impl KeyboardLayout {
             "",
             "pc105",
             &id.name,
-            "",
+            &id.variant,
             None,
             xkb::KEYMAP_COMPILE_NO_FLAGS,
         )
-        .ok_or_else(|| anyhow!("cannot compile XKB layout '{}'", id.name))?;
+        .ok_or_else(|| {
+            if id.variant.is_empty() {
+                anyhow!("cannot compile XKB layout '{}'", id.name)
+            } else {
+                anyhow!("cannot compile XKB layout '{}+{}'", id.name, id.variant)
+            }
+        })?;
         Ok(Self { id, keymap })
     }
 
@@ -249,5 +335,79 @@ mod tests {
         assert_eq!(LayoutId::new("ara").short_label(), "AR");
         assert_eq!(LayoutId::new("us").short_label(), "EN");
         assert_eq!(LayoutId::new("de").short_label(), "DE");
+    }
+    #[test]
+    fn input_codes_map_to_compilable_xkb_layouts() {
+        for layout in crate::input_layouts::INPUT_LAYOUT_SPECS {
+            let id = LayoutId::from_input_code(layout.code)
+                .unwrap_or_else(|| panic!("no spec for {}", layout.code));
+            let loaded = KeyboardLayout::load(id);
+            assert!(
+                loaded.is_ok(),
+                "layout {} should compile: {:?}",
+                layout.code,
+                loaded.err()
+            );
+            assert_eq!(
+                loaded.map(|l| l.id().input_code().to_string()).ok(),
+                Some(layout.code.to_string())
+            );
+        }
+        assert_eq!(
+            LayoutId::from_input_code("fa").map(|id| id.name),
+            Some("ir".to_string())
+        );
+        assert_eq!(
+            LayoutId::from_input_code("ur").map(|id| id.name),
+            Some("pk".to_string())
+        );
+        assert_eq!(
+            LayoutId::from_input_code("ml").map(|id| (id.name, id.variant)),
+            Some(("in".to_string(), "mal".to_string()))
+        );
+        assert!(!LayoutId::new("in+mal").is_arabic_script());
+        assert!(LayoutId::from_input_code("fa").is_some_and(|id| id.is_arabic_script()));
+        assert!(LayoutId::from_input_code("ara").is_some_and(|id| id.is_arabic_script()));
+        assert!(LayoutId::from_input_code("ckb").is_some_and(|id| id.is_arabic_script()));
+        assert!(LayoutId::from_input_code("sd").is_some_and(|id| id.is_arabic_script()));
+        assert!(LayoutId::new("iq").is_arabic_script());
+        assert!(!LayoutId::new("us").is_arabic_script());
+        assert_eq!(
+            LayoutId::from_input_code("fa").map(|id| id.short_label()),
+            Some("FA".to_string())
+        );
+        assert_eq!(
+            LayoutId::from_system_name("French").map(|id| id.input_code().to_string()),
+            Some("fr".to_string())
+        );
+        assert_eq!(
+            LayoutId::from_system_name("Persian").map(|id| id.input_code().to_string()),
+            Some("fa".to_string())
+        );
+        assert_eq!(
+            LayoutId::from_system_name("Chinese (Traditional)")
+                .map(|id| id.input_code().to_string()),
+            Some("zh-tw".to_string())
+        );
+        assert_eq!(
+            LayoutId::from_system_name("Chinese").map(|id| id.input_code().to_string()),
+            Some("zh".to_string())
+        );
+        assert_eq!(
+            LayoutId::from_system_name("Chinese (Hong Kong)").map(|id| id.input_code().to_string()),
+            Some("zh-tw".to_string())
+        );
+        assert_eq!(
+            LayoutId::from_system_name("Kurdish (Sorani)").map(|id| id.input_code().to_string()),
+            Some("ckb".to_string())
+        );
+        assert_eq!(
+            LayoutId::from_system_name("in+mal").map(|id| (id.name, id.variant, id.input_code)),
+            Some(("in".to_string(), "mal".to_string(), None))
+        );
+        assert_eq!(
+            LayoutId::from_system_name("zh-tw").and_then(|id| id.input_code),
+            Some("zh-tw".to_string())
+        );
     }
 }

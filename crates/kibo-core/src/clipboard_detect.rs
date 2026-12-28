@@ -157,6 +157,29 @@ pub fn format_otp(code: &str) -> String {
     }
 }
 
+/// Link card text: `(host, path summary)` for a link entry, `None` for other
+/// kinds. The path is the part after the host (query included), shortened to
+/// 32 characters with an ellipsis.
+pub fn link_card(text: &str) -> Option<(String, String)> {
+    let trimmed = text.trim();
+    if detect(trimmed).kind != ClipKind::Link {
+        return None;
+    }
+    let rest = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))?;
+    let (authority, tail) = match rest.find(['/', '?', '#']) {
+        Some(pos) => (&rest[..pos], &rest[pos..]),
+        None => (rest, ""),
+    };
+    let host = host_of(trimmed).unwrap_or_else(|| authority.to_lowercase());
+    let mut path: String = tail.chars().take(32).collect();
+    if tail.chars().count() > 32 {
+        path.push('…');
+    }
+    Some((host, path))
+}
+
 /// True when `det` belongs to the selected filter.
 pub fn matches_filter(det: &Detection, filter: ClipFilter) -> bool {
     match filter {
@@ -238,6 +261,23 @@ mod tests {
         assert_eq!(ClipFilter::from_name("Links"), Some(ClipFilter::Links));
         assert_eq!(ClipFilter::from_name("bad"), None);
         assert_eq!(ClipFilter::Otp.name(), "otp");
+    }
+
+    #[test]
+    fn link_cards_show_host_and_short_path() {
+        let (host, path) = link_card("https://www.example.com/docs/page?x=1").expect("link card");
+        assert_eq!(host, "example.com");
+        assert_eq!(path, "/docs/page?x=1");
+        assert_eq!(
+            link_card("https://example.com"),
+            Some(("example.com".into(), String::new()))
+        );
+        let long = format!("https://example.com/{}", "a".repeat(40));
+        let (_, path) = link_card(&long).expect("long link");
+        assert_eq!(path.chars().count(), 33);
+        assert!(path.ends_with('…'));
+        assert_eq!(link_card("plain text"), None);
+        assert_eq!(link_card("654321"), None);
     }
 
     #[test]

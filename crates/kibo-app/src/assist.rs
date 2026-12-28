@@ -12,6 +12,9 @@
 //! stored.
 
 use std::cell::{Cell, RefCell};
+use std::fs;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -85,7 +88,7 @@ pub(crate) fn wire(state: &Rc<RefCell<KeyboardApp>>) {
     let st = Rc::clone(state);
     glib::timeout_add_seconds_local(1, move || {
         let mut app = st.borrow_mut();
-        if app.tracker.expire(Instant::now()) && app.config.keyboard.suggestions {
+        if app.tracker.expire(Instant::now()) && app.suggestions_enabled() {
             app.emit("KIBO suggest cleared reason=timeout");
             refresh(&mut app);
         }
@@ -99,26 +102,59 @@ pub(crate) fn clean_word(word: &str) -> String {
     latin_digits(word)
 }
 
+/// Plain word suggestions (English letters or an Arabic word) are completed
+/// or replaced as text; anything else (an emoji glyph) is pasted whole.
+fn is_plain_word(word: &str) -> bool {
+    (!word.is_empty() && word.chars().all(|ch| ch.is_ascii_alphabetic()))
+        || kibo_core::freq::is_arabic_word(word)
+}
+
+/// Cheap change stamp for a data file: size, ctime and inode. Reading the
+/// metadata on each keystroke lets `kibo dictionary` and learned usage take
+/// effect immediately without re-reading and re-parsing the files.
+fn file_stamp(path: Option<&Path>) -> Option<(u64, i64, i64, u64)> {
+    let meta = fs::metadata(path?).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    Some((meta.len(), meta.ctime(), meta.ctime_nsec(), meta.ino()))
+}
+
+/// Refresh the personal dictionary and usage caches only when their files
+/// changed. With learning off the usage file is neither read nor kept.
+fn refresh_input_caches(st: &mut KeyboardApp) {
+    let personal_path = kibo_core::dictionary::dictionary_path();
+    let personal_stamp = file_stamp(personal_path.as_deref());
+    if st.personal_stamp != personal_stamp {
+        st.personal_stamp = personal_stamp;
+        st.personal_cache = kibo_core::dictionary::load_words();
+    }
+    if st.config.keyboard.learning {
+        let usage_path = kibo_core::usage::usage_path();
+        let usage_stamp = file_stamp(usage_path.as_deref());
+        if st.usage_stamp != usage_stamp {
+            st.usage_stamp = usage_stamp;
+            st.usage_cache = kibo_core::usage::load_usage();
+        }
+    } else {
+        st.usage_stamp = None;
+        st.usage_cache = kibo_core::usage::Usage::default();
+    }
+}
+
 /// Recompute the suggestions for the tracked word and update the labels.
 ///
-/// The bar keeps its three fixed slots and height at all times so the window
-/// never changes size while typing; empty slots have an empty label and are
-/// not sensitive.
+/// Only filled slots are visible and the whole strip is hidden while there is
+/// no suggestion, so no empty boxes sit below the toolbar.
 pub(crate) fn refresh(st: &mut KeyboardApp) {
-    let suggestions: Vec<String> = if st.config.keyboard.suggestions
+    refresh_input_caches(st);
+    let suggestions: Vec<String> = if st.suggestions_enabled()
         && !st.translator_open
         && !st.emoji_query_active
         && st.page == Page::Letters
     {
-        // Re-read the personal dictionary so `kibo dictionary` changes apply
-        // to the next keystroke without restarting the app. Learned usage
-        // counts are read only while learning is enabled.
-        let personal = kibo_core::dictionary::load_words();
-        let usage = if st.config.keyboard.learning {
-            kibo_core::usage::load_usage()
-        } else {
-            kibo_core::usage::Usage::default()
-        };
+        let personal = &st.personal_cache;
+        let usage = &st.usage_cache;
         let ascii_word = |w: &str| !w.is_empty() && w.chars().all(|ch| ch.is_ascii_alphabetic());
         let arabic_word = |w: &str| kibo_core::freq::is_arabic_word(w);
         let plain_word = |w: &str| ascii_word(w) || arabic_word(w);
@@ -147,7 +183,7 @@ pub(crate) fn refresh(st: &mut KeyboardApp) {
             }
         } else {
             st.tracker
-                .suggestions_ranked(MAX_SUGGESTIONS, &personal, &usage)
+                .suggestions_ranked(MAX_SUGGESTIONS, personal, usage)
         };
         // KBoard port K2: the proposed correction goes in the middle slot
         // when it is not already one of the completions.
@@ -169,6 +205,21 @@ pub(crate) fn refresh(st: &mut KeyboardApp) {
                 list.truncate(MAX_SUGGESTIONS);
             }
         }
+        // KBoard port K5/K8: emoji suggestions for the typed word (3+ letters)
+        // fill free slots after the word completions.
+        if list.len() < MAX_SUGGESTIONS
+            && !typed.is_empty()
+            && !st.tracker.stale()
+            && typed.chars().count() >= 3
+        {
+            for entry in
+                kibo_core::emoji_ext::suggest_for_word(&typed, MAX_SUGGESTIONS - list.len())
+            {
+                if !list.iter().any(|word| word == &entry.glyph) {
+                    list.push(entry.glyph.clone());
+                }
+            }
+        }
         list
     } else {
         Vec::new()
@@ -178,11 +229,15 @@ pub(crate) fn refresh(st: &mut KeyboardApp) {
         .into_iter()
         .map(|word| clean_word(&word))
         .collect();
+    let mut any = false;
     for (index, button) in st.suggest_buttons.iter().enumerate() {
         let label = suggestions.get(index).map(String::as_str).unwrap_or("");
         button.set_label(label);
         button.set_sensitive(!label.is_empty());
+        button.set_visible(!label.is_empty());
+        any |= !label.is_empty();
     }
+    st.suggest_bar.set_visible(any);
     st.suggestions = suggestions;
 }
 
@@ -194,7 +249,7 @@ pub(crate) fn forget(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
         if st.translator_open
             || st.emoji_query_active
             || st.page != Page::Letters
-            || !st.config.keyboard.suggestions
+            || !st.suggestions_enabled()
         {
             return;
         }
@@ -233,7 +288,7 @@ pub(crate) fn accept(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
     if st.translator_open
         || st.emoji_query_active
         || st.page != Page::Letters
-        || !st.config.keyboard.suggestions
+        || !st.suggestions_enabled()
     {
         return;
     }
@@ -242,6 +297,36 @@ pub(crate) fn accept(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
     };
     let word = clean_word(&word);
     let typed = st.tracker.word().to_string();
+    // An emoji suggestion (not a plain letter word) replaces the typed word
+    // with the glyph through the normal injection path and is remembered as
+    // recent in the emoji preferences.
+    if !is_plain_word(&word) {
+        if typed.is_empty() {
+            return;
+        }
+        let backspaces = st.tracker.raw_len();
+        let typed_chars = typed.chars().count();
+        let chars = word.chars().count();
+        st.tracker.replace_with(&word);
+        st.typing_aid.remove_chars(typed_chars);
+        st.typing_aid.on_text(&word);
+        let mut prefs = kibo_core::emoji::EmojiPrefs::load();
+        prefs.add_recent(&word);
+        let _ = prefs.save();
+        refresh(&mut st);
+        rows::queue_injection(
+            &mut st,
+            rows::InjectionTag::Suggestion {
+                completed: word.clone(),
+                chars,
+            },
+            InjectAction::Replace {
+                backspaces,
+                text: word,
+            },
+        );
+        return;
+    }
     if typed.is_empty() {
         // Next-word prediction: type the whole word and track it.
         if st.tracker.stale() {
@@ -337,5 +422,24 @@ mod tests {
         assert_eq!(clean_word("سنة٢٠٢٦"), "سنة2026");
         assert_eq!(clean_word("٩٩"), "99");
         assert_eq!(clean_word("hello"), "hello");
+    }
+
+    #[test]
+    fn file_stamp_tracks_writes_and_disappearance() {
+        let path = std::env::temp_dir().join(format!(
+            "kibo-stamp-{}-{:?}.txt",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = fs::remove_file(&path);
+        assert_eq!(file_stamp(Some(&path)), None);
+        assert_eq!(file_stamp(None), None);
+        fs::write(&path, b"one").expect("write stamp file");
+        let first = file_stamp(Some(&path)).expect("stamp after write");
+        fs::write(&path, b"two words").expect("rewrite stamp file");
+        let second = file_stamp(Some(&path)).expect("stamp after rewrite");
+        assert_ne!(first, second);
+        fs::remove_file(&path).expect("remove stamp file");
+        assert_eq!(file_stamp(Some(&path)), None);
     }
 }

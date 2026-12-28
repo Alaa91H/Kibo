@@ -290,6 +290,17 @@ pub fn by_group(group: &str) -> Vec<&'static EmojiEntry> {
         .collect()
 }
 
+/// Skin-tone variants of `glyph` in tone order (🏻..🏿); empty when the
+/// emoji has no skin tones or is not in the data set.
+pub fn skins(glyph: &str) -> &'static [String] {
+    load_all()
+        .entries
+        .iter()
+        .find(|entry| entry.glyph == glyph)
+        .map(|entry| entry.skins.as_slice())
+        .unwrap_or(&[])
+}
+
 /// Arabic search words stored for `glyph` (empty when none).
 pub fn arabic_keywords(glyph: &str) -> &'static [&'static str] {
     ARABIC_KEYWORDS
@@ -541,6 +552,17 @@ impl EmojiPrefs {
     }
 }
 
+/// True when an emoji should be inserted through clipboard paste instead of
+/// synthetic key events (KBoard port K5): ZWJ sequences, subdivision flags
+/// (tag characters) and keycaps are often split or dropped by key injection
+/// on X11 and some toolkits. Simple emoji and variation-selector sequences
+/// are typed directly.
+pub fn needs_paste_fallback(glyph: &str) -> bool {
+    glyph
+        .chars()
+        .any(|ch| matches!(ch, '\u{200D}' | '\u{20E3}' | '\u{E0020}'..='\u{E007F}'))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -561,6 +583,82 @@ mod tests {
         let thumbs = all().iter().find(|e| e.glyph == "👍").expect("thumbs up");
         assert_eq!(thumbs.skins.len(), 5);
         assert!(thumbs.keywords.iter().any(|k| k == "like"));
+    }
+
+    #[test]
+    fn emoji_data_matches_emoji_test_exactly() {
+        // Every fully-qualified entry of Unicode emoji-test.txt must be in
+        // the data file, and nothing else.
+        let test = include_str!("../../../data/emoji-test.txt");
+        let mut expected = std::collections::BTreeSet::new();
+        for line in test.lines() {
+            if !line.contains("; fully-qualified") {
+                continue;
+            }
+            let codes = line.split(';').next().unwrap_or("").trim();
+            let Some(tail) = line.split_once('#').map(|(_, t)| t.trim()) else {
+                continue;
+            };
+            let glyph = tail.split_whitespace().next().unwrap_or("");
+            if codes.is_empty() || glyph.is_empty() {
+                continue;
+            }
+            expected.insert(glyph.to_string());
+        }
+        let actual: std::collections::BTreeSet<String> =
+            all().iter().map(|e| e.glyph.clone()).collect();
+        assert_eq!(actual.len(), all().len(), "duplicate glyphs in emoji.json");
+        let missing: Vec<&String> = expected.difference(&actual).take(8).collect();
+        let extra: Vec<&String> = actual.difference(&expected).take(8).collect();
+        assert!(
+            missing.is_empty() && extra.is_empty(),
+            "emoji.json differs from emoji-test.txt: {} expected, {} present, missing={missing:?}, extra={extra:?}",
+            expected.len(),
+            actual.len()
+        );
+        assert!(groups().len() >= 9);
+        for entry in all() {
+            assert!(!entry.name.is_empty(), "emoji {} has no name", entry.glyph);
+            assert!(
+                !entry.group.is_empty(),
+                "emoji {} has no group",
+                entry.glyph
+            );
+        }
+    }
+
+    #[test]
+    fn skins_lookup_returns_variants_or_empty() {
+        let thumbs = skins("👍");
+        assert_eq!(thumbs, &["👍🏻", "👍🏼", "👍🏽", "👍🏾", "👍🏿"]);
+        assert!(skins("😀").is_empty());
+        assert!(skins("not-an-emoji").is_empty());
+        // Every saved variant resolves back to the base emoji's skin list.
+        let mut prefs = EmojiPrefs::default();
+        assert!(prefs.set_skin("👋", 3));
+        assert!(skins("👋").contains(&prefs.resolve("👋")));
+    }
+
+    #[test]
+    fn popular_order_covers_the_full_emoji_set() {
+        let all_first = popular(usize::MAX);
+        assert_eq!(all_first.len(), len());
+        assert_eq!(all_first.first().map(|e| e.glyph.as_str()), Some("😂"));
+        let unique: std::collections::BTreeSet<&str> =
+            all_first.iter().map(|e| e.glyph.as_str()).collect();
+        assert_eq!(unique.len(), len());
+    }
+
+    #[test]
+    fn paste_fallback_selects_zwj_flags_and_keycaps() {
+        assert!(needs_paste_fallback("👨‍👩‍👧"));
+        assert!(needs_paste_fallback("👩🏽‍💻"));
+        assert!(needs_paste_fallback("🏴󠁧󠁢󠁥󠁮󠁧󠁿"));
+        assert!(needs_paste_fallback("1️⃣"));
+        assert!(!needs_paste_fallback("😀"));
+        assert!(!needs_paste_fallback("👍🏽"));
+        assert!(!needs_paste_fallback("❤️"));
+        assert!(!needs_paste_fallback("(ツ)"));
     }
 
     #[test]

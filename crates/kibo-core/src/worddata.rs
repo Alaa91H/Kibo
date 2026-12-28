@@ -18,6 +18,7 @@ use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use crate::suggest::{MAX_WORD_CHARS, MIN_PREFIX_CHARS};
 use crate::translate::is_arabic_letter;
@@ -115,14 +116,18 @@ fn load_words_from(dirs: &[PathBuf], file: &str, embedded: &str) -> Vec<String> 
     parse_words(embedded)
 }
 
-/// Built-in English words, loaded from the data file when present.
-pub(crate) fn english_words() -> Vec<String> {
-    load_words(EN_FILE, EN_EMBEDDED)
+/// Built-in English words, loaded from the data file when present and cached
+/// for the lifetime of the process so typing never re-reads or re-parses it.
+pub(crate) fn english_words() -> &'static [String] {
+    static WORDS: OnceLock<Vec<String>> = OnceLock::new();
+    WORDS.get_or_init(|| load_words(EN_FILE, EN_EMBEDDED))
 }
 
-/// Built-in Arabic words, loaded from the data file when present.
-pub(crate) fn arabic_words() -> Vec<String> {
-    load_words(AR_FILE, AR_EMBEDDED)
+/// Built-in Arabic words, loaded from the data file when present and cached
+/// for the lifetime of the process so typing never re-reads or re-parses it.
+pub(crate) fn arabic_words() -> &'static [String] {
+    static WORDS: OnceLock<Vec<String>> = OnceLock::new();
+    WORDS.get_or_init(|| load_words(AR_FILE, AR_EMBEDDED))
 }
 
 #[cfg(test)]

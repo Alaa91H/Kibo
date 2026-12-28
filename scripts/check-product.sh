@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Kibo product workspace — format, lint and test (run inside WSL Ubuntu).
+# Kibo workspace: format, lint, test and build.
 set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 export PATH="$HOME/.cargo/bin:$PATH"

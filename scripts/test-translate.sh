@@ -133,8 +133,24 @@ run --provider libretranslate --url "https://user:pass@translate.example" --allo
 [ "$RC" -ne 0 ] && echo "$ERR" | grep -q "server URL" && pass "URL with credentials is refused" || fail "credential url: rc=$RC err=$ERR"
 run --provider libretranslate --allow-network --to en "hello"
 [ "$RC" -ne 0 ] && echo "$ERR" | grep -q "libretranslate_url" && pass "libretranslate without URL reports the missing setting" || fail "missing url: rc=$RC err=$ERR"
-run --provider google --to en "hello"
-[ "$RC" -ne 0 ] && echo "$ERR" | grep -q "unknown translation provider 'google'" && pass "unknown provider id is refused" || fail "unknown provider: rc=$RC err=$ERR"
+run --provider notaprovider --to en "hello"
+[ "$RC" -ne 0 ] && echo "$ERR" | grep -q "unknown translation provider 'notaprovider'" && pass "unknown provider id is refused" || fail "unknown provider: rc=$RC err=$ERR"
+
+echo "--- provider list and availability checks ---"
+run --list-providers
+LIST_OK=1
+for ROW in $'mymemory\tMyMemory\tkeyless' $'google\tGoogle\tkeyless' $'microsoft\tMicrosoft\tkeyless' $'deepl\tDeepL\tkeyless' $'yandex\tYandex\tkeyless' $'apertium\tApertium\tkeyless' $'lingva\tLingva\tkeyless' $'mozhi\tMozhi\tkeyless' $'duckduckgo\tDuckDuckGo\tkeyless' $'reverso\tReverso\tkeyless' $'libre\tLibre\tkeyless' $'libretranslate\tLibreTranslate\tneeds-url'; do
+  echo "$OUT" | grep -qxF "$ROW" || LIST_OK=0
+done
+[ "$RC" -eq 0 ] && [ "$LIST_OK" = "1" ] && echo "$OUT" | grep -q "^KIBO translate providers count=12$" && pass "--list-providers lists all 12 free/keyless providers (LibreTranslate needs a URL)" || fail "list providers: rc=$RC out=$OUT err=$ERR"
+run --provider GOOGLE --from ar --to en "مرحبا"
+[ "$RC" -ne 0 ] && echo "$ERR" | grep -q -- "--allow-network" && pass "--provider is trimmed/lowercased (GOOGLE matches google)" || fail "provider case: rc=$RC err=$ERR"
+run --check-provider --provider libretranslate --url "$URL"
+[ "$RC" -eq 0 ] && echo "$OUT" | grep -q $'^libretranslate\tavailable$' && echo "$OUT" | grep -q "^KIBO translate check providers=1 available=1 unavailable=0$" && pass "--check-provider probes the configured provider URL and reports availability" || fail "check libretranslate: rc=$RC out=$OUT err=$ERR"
+run --check-provider --provider libretranslate
+[ "$RC" -ne 0 ] && echo "$OUT" | grep -q $'^libretranslate\tunavailable\t' && echo "$OUT" | grep -q "libretranslate_url" && pass "a provider missing its server URL is reported unavailable with the reason" || fail "check missing url: rc=$RC out=$OUT err=$ERR"
+run --check-provider --provider notaprovider
+[ "$RC" -ne 0 ] && echo "$ERR" | grep -q "unknown translation provider 'notaprovider'" && pass "--check-provider refuses an unknown provider id" || fail "check unknown: rc=$RC out=$OUT err=$ERR"
 
 echo "--- provider errors (TL-15/TL-19) ---"
 run --provider libretranslate --url "$URL" --allow-network --from ar --to en "boom"

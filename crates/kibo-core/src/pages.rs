@@ -8,6 +8,16 @@ pub const SYMBOL_ROWS: [&[&str]; 3] = [
     &["-", "_", "=", "+", "/", "\\", ":", ";", "\"", "'"],
 ];
 
+/// Rows of the phone dial pad page: digits, `*` and `#` in four rows of
+/// three, laid out like a telephone keypad. The app adds the call/erase and
+/// bottom rows (see `kibo-app` `phone_rows`).
+pub const PHONE_ROWS: [&[&str]; 4] = [
+    &["1", "2", "3"],
+    &["4", "5", "6"],
+    &["7", "8", "9"],
+    &["*", "0", "#"],
+];
+
 /// Rows of the emoji page: 32 common emoji in four rows of eight.
 pub const EMOJI_ROWS: [&[&str]; 4] = [
     &["😀", "😂", "😍", "😘", "😎", "🤔", "😢", "😡"],
@@ -63,6 +73,27 @@ mod tests {
             );
             assert!(!key.chars().next().unwrap().is_control());
         }
+    }
+
+    #[test]
+    fn phone_page_has_digits_star_and_hash() {
+        assert_eq!(PHONE_ROWS.len(), 4);
+        for row in PHONE_ROWS {
+            assert_eq!(row.len(), 3);
+            for key in row {
+                assert_eq!(key.chars().count(), 1);
+                assert!(!crate::digits::has_forbidden_digit(key));
+            }
+        }
+        let flat: Vec<&str> = PHONE_ROWS
+            .iter()
+            .flat_map(|row| row.iter().copied())
+            .collect();
+        for expected in ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "#"] {
+            assert!(flat.contains(&expected), "{expected}");
+        }
+        let unique: HashSet<&str> = flat.iter().copied().collect();
+        assert_eq!(unique.len(), flat.len());
     }
 
     #[test]

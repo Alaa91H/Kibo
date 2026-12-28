@@ -2,6 +2,21 @@
 
 use super::*;
 
+fn count_of(data: &FreqData, key: &str) -> Option<u64> {
+    data.entries.get(key).map(|entry| entry.count)
+}
+
+fn shown_of<'a>(data: &'a FreqData, key: &str) -> Option<&'a str> {
+    data.entries.get(key).map(|entry| entry.shown.as_ref())
+}
+
+fn top_word(data: &FreqData, index: usize) -> &str {
+    data.top
+        .get(index)
+        .map(|entry| entry.shown.as_ref())
+        .unwrap_or("")
+}
+
 #[test]
 fn frequency_lookup_is_case_insensitive_and_keeps_spelling() {
     assert!(english_frequency("the") > 100_000);
@@ -43,11 +58,11 @@ fn ngram_prediction_uses_trigram_then_bigram() {
 
 #[test]
 fn parse_freq_skips_bad_lines_and_sums_duplicates() {
-    let (counts, shown, top) = parse_freq("#c\nhello\t5\nHello\t3\nbad\nx\t0\nworld\t2\n");
-    assert_eq!(counts.get("hello"), Some(&8));
-    assert_eq!(shown.get("hello").map(String::as_str), Some("hello"));
-    assert_eq!(top.len(), 2);
-    assert_eq!(top[0].0, "hello");
+    let data = parse_freq("#c\nhello\t5\nHello\t3\nbad\nx\t0\nworld\t2\n");
+    assert_eq!(count_of(&data, "hello"), Some(8));
+    assert_eq!(shown_of(&data, "hello"), Some("hello"));
+    assert_eq!(data.top.len(), 2);
+    assert_eq!(top_word(&data, 0), "hello");
 }
 
 #[test]
@@ -104,25 +119,24 @@ fn arabic_ngram_prediction_uses_context_and_folds() {
 
 #[test]
 fn parse_arabic_freq_and_ngrams_fold_keys() {
-    let (counts, shown, top) = parse_arabic_freq("#c\nمدرسة\t5\nمدرسه\t3\nسيء\t0\n");
-    assert_eq!(counts.get("مدرسه"), Some(&8));
-    assert_eq!(shown.get("مدرسه").map(String::as_str), Some("مدرسة"));
-    assert_eq!(top.len(), 1);
+    let data = parse_arabic_freq("#c\nمدرسة\t5\nمدرسه\t3\nسيء\t0\n");
+    assert_eq!(count_of(&data, "مدرسه"), Some(8));
+    assert_eq!(shown_of(&data, "مدرسه"), Some("مدرسة"));
+    assert_eq!(data.top.len(), 1);
     let grams = parse_arabic_ngrams("#c\nشُكْرًا\tعلى 4\tلك 2\n");
     assert_eq!(grams.get("شكرا").map(Vec::len), Some(2));
 }
 
 #[test]
 fn parsers_handle_unsorted_overrides_duplicates_and_spelling_choice() {
-    let (counts, shown, top) =
-        parse_arabic_freq("#kboard-freq 1 ar\nمدرسه\t3\nمدرسة\t5\nمدرسه\t2\n");
-    assert_eq!(counts.get("مدرسه"), Some(&10));
-    assert_eq!(shown.get("مدرسه").map(String::as_str), Some("مدرسة"));
-    assert_eq!(top.len(), 1);
-    assert_eq!(top[0].0, "مدرسة");
+    let data = parse_arabic_freq("#kboard-freq 1 ar\nمدرسه\t3\nمدرسة\t5\nمدرسه\t2\n");
+    assert_eq!(count_of(&data, "مدرسه"), Some(10));
+    assert_eq!(shown_of(&data, "مدرسه"), Some("مدرسة"));
+    assert_eq!(data.top.len(), 1);
+    assert_eq!(top_word(&data, 0), "مدرسة");
     let grams = parse_arabic_ngrams("#kboard-ngram 1 ar\nشُكْرًا\tلك 2\tعلى 1\nشكرا\tعلى 4\n");
     let list = grams.get("شكرا").expect("folded context");
-    let pairs: Vec<(&str, u64)> = list.iter().map(|(w, c)| (w.as_str(), *c)).collect();
+    let pairs: Vec<(&str, u64)> = list.iter().map(|(w, c)| (w.as_ref(), *c)).collect();
     assert_eq!(pairs, vec![("على", 5), ("لك", 2)]);
 }
 

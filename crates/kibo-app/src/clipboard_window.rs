@@ -4,6 +4,12 @@
 //! user can search, edit, pin, delete and add pinned clipboard items with the
 //! normal keyboard layout and clipboard shortcuts. Every action reloads the
 //! store from disk first, saves it, and logs counts only (never content).
+//!
+//! Phase 8 additions: a Pause/Resume button (same state as the clipboard page
+//! pause key), a short local-only privacy hint, multi-select delete (the list
+//! uses `SelectionMode::Multiple`; Delete removes every selected row and falls
+//! back to the editor item when nothing is selected) and Prev/Next paging
+//! through `ClipboardStore::page` (100 rows per page).
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -15,12 +21,14 @@ use gtk4::{
     Align, Box as GtkBox, Button, Entry, Label, ListBox, ListBoxRow, Orientation, ScrolledWindow,
     SelectionMode, TextView, Window,
 };
+use kibo_core::clipboard_detect::ClipFilter;
 use kibo_core::clipboard_store::{ClipItem, ClipboardStore, clipboard_path};
 use kibo_core::history::summarize;
 
 use crate::app::{KeyboardApp, escape};
 
-const MAX_ROWS: usize = 200;
+/// Rows shown per page (paging keeps large histories fast).
+const PAGE_SIZE: usize = 100;
 const LABEL_CHARS: usize = 40;
 
 /// Disk store plus the memory-only unpinned items of the running keyboard.
@@ -62,181 +70,245 @@ fn commit(state: &Rc<RefCell<KeyboardApp>>, store: &ClipboardStore) -> bool {
     true
 }
 
-/// Cancel a pending Clear unpinned confirmation after any other action.
-fn disarm(clear_armed: &Rc<Cell<bool>>, clear: &Button, label: &str) {
-    if clear_armed.get() {
-        clear_armed.set(false);
-        clear.set_label(label);
-    }
-}
-
 fn row_label(item: &ClipItem, unit: &str) -> String {
     let mark = if item.pinned { "📌 " } else { "" };
-    let badge =
-        kibo_core::clipboard_detect::badge(&kibo_core::clipboard_detect::detect(&item.text))
-            .map(|b| format!("{b} "))
-            .unwrap_or_default();
+    let det = kibo_core::clipboard_detect::detect(&item.text);
+    let badge = kibo_core::clipboard_detect::badge(&det)
+        .map(|b| format!("{b} "))
+        .unwrap_or_default();
+    // Link entries show a host/path card label when the URL has one.
+    let summary = if det.kind == kibo_core::clipboard_detect::ClipKind::Link {
+        match kibo_core::clipboard_detect::link_card(&item.text) {
+            Some((host, path)) => format!("{host}{path}"),
+            None => summarize(&item.text, LABEL_CHARS),
+        }
+    } else {
+        summarize(&item.text, LABEL_CHARS)
+    };
     format!(
         "{badge}{mark}{} ({} {unit})",
-        summarize(&item.text, LABEL_CHARS),
+        summarize(&summary, LABEL_CHARS),
         item.text.chars().count()
     )
 }
 
-fn matching_items(store: &ClipboardStore, query: &str) -> Vec<ClipItem> {
-    let query = query.trim();
-    if query.is_empty() {
-        return store
-            .items
-            .iter()
-            .filter(|item| item.pinned)
-            .chain(store.items.iter().filter(|item| !item.pinned))
-            .take(MAX_ROWS)
-            .cloned()
-            .collect();
-    }
-    store
-        .search(query)
-        .into_iter()
-        .take(MAX_ROWS)
-        .filter_map(|index| store.items.get(index).cloned())
-        .collect()
+/// One page of matching items (pinned first) and the total match count.
+fn matching_items(store: &ClipboardStore, query: &str, page: usize) -> (usize, Vec<ClipItem>) {
+    store.page(ClipFilter::All, query, page * PAGE_SIZE, PAGE_SIZE)
 }
 
-/// Rebuild the list rows for the current search text.
-fn refresh_list(
-    state: &Rc<RefCell<KeyboardApp>>,
-    list: &ListBox,
-    search: &Entry,
-    editor: &TextView,
-    selected: &Rc<RefCell<Option<String>>>,
-    log_search: bool,
-) {
-    while let Some(child) = list.first_child() {
-        list.remove(&child);
+/// Widgets shared by the window's signal handlers.
+struct Ui {
+    state: Rc<RefCell<KeyboardApp>>,
+    list: ListBox,
+    search: Entry,
+    editor: TextView,
+    selected: Rc<RefCell<Option<String>>>,
+    clear_armed: Rc<Cell<bool>>,
+    clear: Button,
+    pause: Button,
+    page: Rc<Cell<usize>>,
+    pager: Label,
+}
+
+impl Ui {
+    fn clear_label(&self) -> &'static str {
+        self.state.borrow().strings.clip_clear
     }
-    let store = fresh_store(state);
-    let unit = state.borrow().strings.clip_chars_unit;
-    let query = search.text().to_string();
-    let items = matching_items(&store, &query);
-    for item in &items {
-        let row = ListBoxRow::new();
-        let label = Label::new(Some(&row_label(item, unit)));
-        label.set_halign(Align::Start);
-        label.set_margin_top(6);
-        label.set_margin_bottom(6);
-        label.set_margin_start(8);
-        label.set_margin_end(8);
-        row.set_child(Some(&label));
-        list.append(&row);
-    }
-    if log_search {
-        state.borrow().emit(&format!(
-            "KIBO clipboard window search query_chars={} matches={}",
-            query.chars().count(),
-            items.len()
-        ));
-    }
-    // Keep the editor on the selected item when it is still visible. Clone
-    // the selection first so no RefCell borrow is held while it is cleared.
-    let current = selected.borrow().clone();
-    if let Some(text) = current {
-        if items.iter().any(|item| item.text == text) {
-            editor.buffer().set_text(&text);
-        } else {
-            *selected.borrow_mut() = None;
-            editor.buffer().set_text("");
+
+    /// Cancel a pending Clear unpinned confirmation after any other action.
+    fn disarm(&self) {
+        if self.clear_armed.get() {
+            self.clear_armed.set(false);
+            self.clear.set_label(self.clear_label());
         }
     }
-}
 
-fn selected_text(selected: &Rc<RefCell<Option<String>>>) -> Option<String> {
-    selected.borrow().clone()
-}
+    /// Rebuild the list rows for the current search text and page.
+    fn refresh(&self, log_search: bool) {
+        while let Some(child) = self.list.first_child() {
+            self.list.remove(&child);
+        }
+        let store = fresh_store(&self.state);
+        let unit = self.state.borrow().strings.clip_chars_unit;
+        let query = self.search.text().to_string();
+        let pages = {
+            let (total, _) = matching_items(&store, &query, 0);
+            total.div_ceil(PAGE_SIZE).max(1)
+        };
+        if self.page.get() >= pages {
+            self.page.set(pages - 1);
+        }
+        let (total, items) = matching_items(&store, &query, self.page.get());
+        for item in &items {
+            let row = ListBoxRow::new();
+            let label = Label::new(Some(&row_label(item, unit)));
+            label.set_halign(Align::Start);
+            label.set_margin_top(6);
+            label.set_margin_bottom(6);
+            label.set_margin_start(8);
+            label.set_margin_end(8);
+            row.set_child(Some(&label));
+            self.list.append(&row);
+        }
+        self.pager
+            .set_label(&format!("{} / {}", self.page.get() + 1, pages));
+        if log_search {
+            self.state.borrow().emit(&format!(
+                "KIBO clipboard window search query_chars={} matches={} page={} pages={}",
+                query.chars().count(),
+                total,
+                self.page.get() + 1,
+                pages
+            ));
+        }
+        // Keep the editor on the selected item when it is still visible.
+        let current = self.selected.borrow().clone();
+        if let Some(text) = current {
+            if items.iter().any(|item| item.text == text) {
+                self.editor.buffer().set_text(&text);
+            } else {
+                *self.selected.borrow_mut() = None;
+                self.editor.buffer().set_text("");
+            }
+        }
+    }
 
-fn save_edit(
-    state: &Rc<RefCell<KeyboardApp>>,
-    editor: &TextView,
-    selected: &Rc<RefCell<Option<String>>>,
-) {
-    let buffer = editor.buffer();
-    let new_text = buffer
-        .text(&buffer.start_iter(), &buffer.end_iter(), false)
-        .to_string();
-    let old = selected_text(selected);
-    let mut store = fresh_store(state);
-    let changed = match &old {
-        Some(old) => store.replace_text(old, &new_text),
-        None => store.add_pinned(&new_text),
-    };
-    if !changed {
-        state.borrow().emit(&format!(
-            "KIBO clipboard window action=save changed=0 chars={}",
-            new_text.chars().count()
-        ));
-        return;
+    /// Texts of every highlighted list row on the current page.
+    fn checked_texts(&self) -> Vec<String> {
+        let store = fresh_store(&self.state);
+        let query = self.search.text();
+        let (_, items) = matching_items(&store, &query, self.page.get());
+        self.list
+            .selected_rows()
+            .into_iter()
+            .filter_map(|row| {
+                let index = usize::try_from(row.index()).ok()?;
+                items.get(index).map(|item| item.text.clone())
+            })
+            .collect()
     }
-    if commit(state, &store) {
-        *selected.borrow_mut() = Some(kibo_core::digits::latin_digits(&new_text));
-        state.borrow().emit(&format!(
-            "KIBO clipboard window action=save changed=1 chars={} entries={}",
-            new_text.chars().count(),
-            store.len()
-        ));
-    } else {
-        *selected.borrow_mut() = old;
-    }
-    crate::rows::request_rebuild(state);
-}
 
-fn toggle_pin(state: &Rc<RefCell<KeyboardApp>>, selected: &Rc<RefCell<Option<String>>>) {
-    let Some(text) = selected_text(selected) else {
-        return;
-    };
-    let mut store = fresh_store(state);
-    let Some(pinned) = store.toggle_pin_text(&text) else {
-        return;
-    };
-    if commit(state, &store) {
-        state.borrow().emit(&format!(
-            "KIBO clipboard window action=pin pinned={} chars={} entries={}",
-            u8::from(pinned),
-            text.chars().count(),
-            store.len()
-        ));
+    fn save_edit(&self, new_text: &str) {
+        let old = self.selected.borrow().clone();
+        let mut store = fresh_store(&self.state);
+        let changed = match &old {
+            Some(old) => store.replace_text(old, new_text),
+            None => store.add_pinned(new_text),
+        };
+        if !changed {
+            self.state.borrow().emit(&format!(
+                "KIBO clipboard window action=save changed=0 chars={}",
+                new_text.chars().count()
+            ));
+            return;
+        }
+        if commit(&self.state, &store) {
+            *self.selected.borrow_mut() = Some(kibo_core::digits::latin_digits(new_text));
+            self.state.borrow().emit(&format!(
+                "KIBO clipboard window action=save changed=1 chars={} entries={}",
+                new_text.chars().count(),
+                store.len()
+            ));
+        } else {
+            *self.selected.borrow_mut() = old;
+        }
+        crate::rows::request_rebuild(&self.state);
     }
-    crate::rows::request_rebuild(state);
-}
 
-fn delete_item(state: &Rc<RefCell<KeyboardApp>>, selected: &Rc<RefCell<Option<String>>>) {
-    let Some(text) = selected_text(selected) else {
-        return;
-    };
-    let mut store = fresh_store(state);
-    if store.delete_text(&text).is_none() {
-        return;
+    fn toggle_pin(&self) {
+        let Some(text) = self.selected.borrow().clone() else {
+            return;
+        };
+        let mut store = fresh_store(&self.state);
+        let Some(pinned) = store.toggle_pin_text(&text) else {
+            return;
+        };
+        if commit(&self.state, &store) {
+            self.state.borrow().emit(&format!(
+                "KIBO clipboard window action=pin pinned={} chars={} entries={}",
+                u8::from(pinned),
+                text.chars().count(),
+                store.len()
+            ));
+        }
+        crate::rows::request_rebuild(&self.state);
     }
-    if commit(state, &store) {
-        *selected.borrow_mut() = None;
-        state.borrow().emit(&format!(
-            "KIBO clipboard window action=delete chars={} entries={}",
-            text.chars().count(),
-            store.len()
-        ));
-    }
-    crate::rows::request_rebuild(state);
-}
 
-fn clear_unpinned(state: &Rc<RefCell<KeyboardApp>>) {
-    let mut store = fresh_store(state);
-    let removed = store.clear_unpinned();
-    if commit(state, &store) {
-        state.borrow().emit(&format!(
-            "KIBO clipboard window action=clear removed={removed} entries={}",
-            store.len()
-        ));
+    /// Delete every checked row; with no highlighted rows delete the item in
+    /// the editor selection (the pre-paging behavior).
+    fn delete(&self) {
+        let checked = self.checked_texts();
+        let mut store = fresh_store(&self.state);
+        if !checked.is_empty() {
+            let removed = checked
+                .iter()
+                .filter(|text| store.delete_text(text).is_some())
+                .count();
+            if removed > 0 && commit(&self.state, &store) {
+                let editor_selected = self.selected.borrow().clone();
+                if editor_selected.is_some_and(|text| checked.contains(&text)) {
+                    *self.selected.borrow_mut() = None;
+                }
+                self.state.borrow().emit(&format!(
+                    "KIBO clipboard window action=delete_selected removed={removed} entries={}",
+                    store.len()
+                ));
+                crate::rows::request_rebuild(&self.state);
+            }
+            return;
+        }
+        let Some(text) = self.selected.borrow().clone() else {
+            return;
+        };
+        if store.delete_text(&text).is_none() {
+            return;
+        }
+        if commit(&self.state, &store) {
+            *self.selected.borrow_mut() = None;
+            self.state.borrow().emit(&format!(
+                "KIBO clipboard window action=delete chars={} entries={}",
+                text.chars().count(),
+                store.len()
+            ));
+        }
+        crate::rows::request_rebuild(&self.state);
     }
-    crate::rows::request_rebuild(state);
+
+    fn clear_unpinned(&self) {
+        let mut store = fresh_store(&self.state);
+        let removed = store.clear_unpinned();
+        if commit(&self.state, &store) {
+            self.state.borrow().emit(&format!(
+                "KIBO clipboard window action=clear removed={removed} entries={}",
+                store.len()
+            ));
+        }
+        crate::rows::request_rebuild(&self.state);
+    }
+
+    /// Pause or resume saving new copies (same store flag as the page key).
+    fn toggle_pause(&self) {
+        let mut store = fresh_store(&self.state);
+        store.paused = !store.paused;
+        let paused = store.paused;
+        if commit(&self.state, &store) {
+            self.state
+                .borrow()
+                .emit(&format!("KIBO clipboard paused={}", u8::from(paused)));
+        }
+        crate::rows::request_rebuild(&self.state);
+    }
+
+    fn sync_pause_label(&self) {
+        let strings = self.state.borrow().strings;
+        let paused = fresh_store(&self.state).paused;
+        self.pause.set_label(if paused {
+            strings.clip_resume
+        } else {
+            strings.clip_pause
+        });
+    }
 }
 
 /// Open the clipboard manager window, or rebuild it when it already exists.
@@ -251,10 +323,19 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     let window = Window::builder()
         .title(strings.clipboard_tooltip)
         .resizable(true)
-        .default_width(460)
-        .default_height(520)
+        .default_width(480)
+        .default_height(560)
         .build();
     window.set_can_focus(true);
+    let rtl = {
+        let st = state.borrow();
+        st.lang.is_rtl() && st.config.keyboard.rtl_ui
+    };
+    window.set_direction(if rtl {
+        gtk::TextDirection::Rtl
+    } else {
+        gtk::TextDirection::Ltr
+    });
     let root = GtkBox::new(Orientation::Vertical, 8);
     root.set_margin_top(12);
     root.set_margin_bottom(12);
@@ -264,18 +345,34 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     heading.add_css_class("kibo-title");
     heading.set_halign(Align::Start);
     root.append(&heading);
+    let privacy = Label::new(Some(strings.clip_privacy_hint));
+    privacy.add_css_class("kibo-translate-empty");
+    privacy.set_halign(Align::Start);
+    privacy.set_wrap(true);
+    root.append(&privacy);
     let search = Entry::new();
     search.set_placeholder_text(Some(strings.clip_search_placeholder));
     search.set_hexpand(true);
     root.append(&search);
     let list = ListBox::new();
-    list.set_selection_mode(SelectionMode::Single);
+    // Multiple selection: Ctrl/Shift click marks rows for Delete selected.
+    list.set_selection_mode(SelectionMode::Multiple);
     let scrolled = ScrolledWindow::builder()
         .min_content_height(180)
         .vexpand(true)
         .child(&list)
         .build();
     root.append(&scrolled);
+    let pager_box = GtkBox::new(Orientation::Horizontal, 6);
+    let prev = Button::with_label(strings.clip_prev);
+    let pager = Label::new(Some(""));
+    pager.set_hexpand(true);
+    pager.set_halign(Align::Center);
+    let next = Button::with_label(strings.clip_next);
+    pager_box.append(&prev);
+    pager_box.append(&pager);
+    pager_box.append(&next);
+    root.append(&pager_box);
     let editor = TextView::new();
     editor.set_wrap_mode(gtk::WrapMode::WordChar);
     editor.buffer().set_text("");
@@ -288,48 +385,54 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     let save = Button::with_label(strings.clip_save);
     let add = Button::with_label(strings.clip_add);
     let toggle = Button::with_label(strings.clip_toggle_pin);
-    let delete = Button::with_label(strings.clip_delete);
+    let delete = Button::with_label(strings.clip_delete_selected);
     let clear = Button::with_label(strings.clip_clear);
+    let pause = Button::with_label(strings.clip_pause);
     let close_button = Button::with_label(strings.settings_close);
-    for button in [&save, &add, &toggle, &delete, &clear, &close_button] {
+    for button in [&save, &add, &toggle, &delete, &clear, &pause, &close_button] {
         buttons.append(button);
     }
     root.append(&buttons);
     window.set_child(Some(&root));
 
-    let selected: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
-    let clear_armed = Rc::new(Cell::new(false));
-    let clear_label = strings.clip_clear;
+    let ui = Rc::new(Ui {
+        state: Rc::clone(state),
+        list,
+        search,
+        editor,
+        selected: Rc::new(RefCell::new(None)),
+        clear_armed: Rc::new(Cell::new(false)),
+        clear,
+        pause,
+        page: Rc::new(Cell::new(0)),
+        pager,
+    });
+    ui.sync_pause_label();
 
     {
-        let st = Rc::clone(state);
-        let list = list.clone();
-        let editor_ref = editor.clone();
-        let selected = Rc::clone(&selected);
-        let clear_armed = Rc::clone(&clear_armed);
-        let clear_ref = clear.clone();
-        search.connect_changed(move |entry| {
-            // Changing the search drops the selection so Save cannot edit a
-            // hidden item by accident.
-            *selected.borrow_mut() = None;
-            editor_ref.buffer().set_text("");
-            disarm(&clear_armed, &clear_ref, clear_label);
-            refresh_list(&st, &list, entry, &editor_ref, &selected, true);
+        let ui = Rc::clone(&ui);
+        let search = ui.search.clone();
+        search.connect_changed(move |_| {
+            // Changing the search drops the selection and returns to page 1
+            // so Save cannot edit a hidden item by accident.
+            *ui.selected.borrow_mut() = None;
+            ui.editor.buffer().set_text("");
+            ui.disarm();
+            ui.page.set(0);
+            ui.refresh(true);
         });
     }
     {
-        let st = Rc::clone(state);
-        let search_ref = search.clone();
-        let editor_ref = editor.clone();
-        let selected = Rc::clone(&selected);
+        let ui = Rc::clone(&ui);
+        let list = ui.list.clone();
         list.connect_row_activated(move |_, row| {
-            let index = row.index();
-            let store = fresh_store(&st);
-            let items = matching_items(&store, &search_ref.text());
-            if let Some(item) = items.get(usize::try_from(index).unwrap_or(usize::MAX)) {
-                *selected.borrow_mut() = Some(item.text.clone());
-                editor_ref.buffer().set_text(&item.text);
-                st.borrow().emit(&format!(
+            let index = usize::try_from(row.index()).unwrap_or(usize::MAX);
+            let store = fresh_store(&ui.state);
+            let (_, items) = matching_items(&store, &ui.search.text(), ui.page.get());
+            if let Some(item) = items.get(index) {
+                *ui.selected.borrow_mut() = Some(item.text.clone());
+                ui.editor.buffer().set_text(&item.text);
+                ui.state.borrow().emit(&format!(
                     "KIBO clipboard window selected chars={} pinned={}",
                     item.text.chars().count(),
                     u8::from(item.pinned)
@@ -338,140 +441,128 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         });
     }
     {
-        let st = Rc::clone(state);
-        let editor_ref = editor.clone();
-        let selected = Rc::clone(&selected);
-        let list_ref = list.clone();
-        let search_ref = search.clone();
-        let clear_armed = Rc::clone(&clear_armed);
-        let clear_ref = clear.clone();
+        let ui = Rc::clone(&ui);
         save.connect_clicked(move |_| {
-            disarm(&clear_armed, &clear_ref, clear_label);
-            save_edit(&st, &editor_ref, &selected);
-            refresh_list(&st, &list_ref, &search_ref, &editor_ref, &selected, false);
-        });
-    }
-    {
-        let st = Rc::clone(state);
-        let editor_ref = editor.clone();
-        let selected = Rc::clone(&selected);
-        let list_ref = list.clone();
-        let search_ref = search.clone();
-        let clear_armed = Rc::clone(&clear_armed);
-        let clear_ref = clear.clone();
-        add.connect_clicked(move |_| {
-            disarm(&clear_armed, &clear_ref, clear_label);
-            let buffer = editor_ref.buffer();
+            ui.disarm();
+            let buffer = ui.editor.buffer();
             let text = buffer
                 .text(&buffer.start_iter(), &buffer.end_iter(), false)
                 .to_string();
-            let mut store = fresh_store(&st);
+            ui.save_edit(&text);
+            ui.refresh(false);
+        });
+    }
+    {
+        let ui = Rc::clone(&ui);
+        add.connect_clicked(move |_| {
+            ui.disarm();
+            let buffer = ui.editor.buffer();
+            let text = buffer
+                .text(&buffer.start_iter(), &buffer.end_iter(), false)
+                .to_string();
+            let mut store = fresh_store(&ui.state);
             let chars = text.chars().count();
             if store.add_pinned(&text) {
-                if commit(&st, &store) {
-                    *selected.borrow_mut() = Some(kibo_core::digits::latin_digits(&text));
-                    st.borrow().emit(&format!(
+                if commit(&ui.state, &store) {
+                    *ui.selected.borrow_mut() = Some(kibo_core::digits::latin_digits(&text));
+                    ui.state.borrow().emit(&format!(
                         "KIBO clipboard window action=add entries={}",
                         store.len()
                     ));
-                    crate::rows::request_rebuild(&st);
+                    crate::rows::request_rebuild(&ui.state);
                 }
             } else {
-                st.borrow().emit(&format!(
+                ui.state.borrow().emit(&format!(
                     "KIBO clipboard window action=add changed=0 chars={chars}"
                 ));
             }
-            refresh_list(&st, &list_ref, &search_ref, &editor_ref, &selected, false);
+            ui.refresh(false);
         });
     }
     {
-        let st = Rc::clone(state);
-        let selected = Rc::clone(&selected);
-        let list_ref = list.clone();
-        let search_ref = search.clone();
-        let editor_ref = editor.clone();
-        let clear_armed = Rc::clone(&clear_armed);
-        let clear_ref = clear.clone();
+        let ui = Rc::clone(&ui);
         toggle.connect_clicked(move |_| {
-            disarm(&clear_armed, &clear_ref, clear_label);
-            toggle_pin(&st, &selected);
-            refresh_list(&st, &list_ref, &search_ref, &editor_ref, &selected, false);
+            ui.disarm();
+            ui.toggle_pin();
+            ui.refresh(false);
         });
     }
     {
-        let st = Rc::clone(state);
-        let selected = Rc::clone(&selected);
-        let list_ref = list.clone();
-        let search_ref = search.clone();
-        let editor_ref = editor.clone();
-        let clear_armed = Rc::clone(&clear_armed);
-        let clear_ref = clear.clone();
+        let ui = Rc::clone(&ui);
         delete.connect_clicked(move |_| {
-            disarm(&clear_armed, &clear_ref, clear_label);
-            delete_item(&st, &selected);
-            refresh_list(&st, &list_ref, &search_ref, &editor_ref, &selected, false);
+            ui.disarm();
+            ui.delete();
+            ui.refresh(false);
         });
     }
     {
-        let st = Rc::clone(state);
-        let clear_armed = Rc::clone(&clear_armed);
-        let list_ref = list.clone();
-        let search_ref = search.clone();
-        let editor_ref = editor.clone();
-        let selected_ref = Rc::clone(&selected);
+        let ui = Rc::clone(&ui);
+        let pause = ui.pause.clone();
+        pause.connect_clicked(move |_| {
+            ui.disarm();
+            ui.toggle_pause();
+            ui.sync_pause_label();
+            ui.refresh(false);
+        });
+    }
+    {
+        let ui = Rc::clone(&ui);
+        let clear = ui.clear.clone();
         clear.connect_clicked(move |button| {
-            if clear_armed.get() {
-                clear_armed.set(false);
-                clear_unpinned(&st);
-                refresh_list(
-                    &st,
-                    &list_ref,
-                    &search_ref,
-                    &editor_ref,
-                    &selected_ref,
-                    false,
-                );
+            if ui.clear_armed.get() {
+                ui.clear_armed.set(false);
+                button.set_label(ui.clear_label());
+                ui.clear_unpinned();
+                ui.refresh(false);
             } else {
-                clear_armed.set(true);
-                button.set_label(st.borrow().strings.clip_clear_confirm);
+                ui.clear_armed.set(true);
+                button.set_label(ui.state.borrow().strings.clip_clear_confirm);
             }
         });
     }
     {
-        let st = Rc::clone(state);
-        close_button.connect_clicked(move |_| close(&st));
+        let ui = Rc::clone(&ui);
+        prev.connect_clicked(move |_| {
+            let current = ui.page.get();
+            if current > 0 {
+                ui.page.set(current - 1);
+                ui.refresh(false);
+            }
+        });
     }
     {
-        let st = Rc::clone(state);
-        let list_clone = list.clone();
-        let search_ref = search.clone();
-        let editor_ref = editor.clone();
-        let selected_ref = Rc::clone(&selected);
-        // Initial fill after the widgets exist; no search log on open.
-        refresh_list(
-            &st,
-            &list_clone,
-            &search_ref,
-            &editor_ref,
-            &selected_ref,
-            false,
-        );
+        let ui = Rc::clone(&ui);
+        next.connect_clicked(move |_| {
+            let store = fresh_store(&ui.state);
+            let (total, _) = matching_items(&store, &ui.search.text(), 0);
+            let pages = total.div_ceil(PAGE_SIZE).max(1);
+            let current = ui.page.get();
+            if current + 1 < pages {
+                ui.page.set(current + 1);
+                ui.refresh(false);
+            }
+        });
     }
     {
-        let st = Rc::clone(state);
+        let ui = Rc::clone(&ui);
+        close_button.connect_clicked(move |_| close(&ui.state));
+    }
+    {
+        let ui = Rc::clone(&ui);
         window.connect_close_request(move |win| {
             win.set_visible(false);
-            st.borrow().emit("KIBO clipboard window closed");
+            ui.state.borrow().emit("KIBO clipboard window closed");
             glib::Propagation::Stop
         });
     }
+    ui.refresh(false);
     let old = {
         let mut st = state.borrow_mut();
         st.clipboard_window.replace(window.clone())
     };
     drop(old);
     window.present();
-    search.grab_focus();
+    ui.search.grab_focus();
     state.borrow().emit(&format!(
         "KIBO clipboard window open entries={}",
         fresh_store(state).len()

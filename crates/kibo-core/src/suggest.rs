@@ -28,24 +28,29 @@ fn is_word_char(ch: char) -> bool {
     is_arabic_letter(ch) || is_latin_letter(ch) || ch.is_ascii_digit() || ch == '\'' || ch == '-'
 }
 
-/// Ranking key inside one group: accepted usage count first, then corpus
-/// frequency, then shortest completion, then alphabetical.
-fn rank_key(
-    word: &str,
-    usage: &Usage,
-    arabic: bool,
-) -> (Reverse<u32>, Reverse<u64>, usize, String) {
-    let frequency = if arabic {
-        crate::freq::arabic_frequency(word)
-    } else {
-        crate::freq::english_frequency(word)
-    };
-    (
-        Reverse(usage.count(word)),
-        Reverse(frequency),
-        word.chars().count(),
-        word.to_owned(),
-    )
+/// Ranked group ordering: accepted usage count first, then corpus frequency,
+/// then shortest completion, then alphabetical. `words` is consumed so each
+/// candidate string is moved once instead of cloned for the sort key.
+fn sort_ranked(words: Vec<String>, usage: &Usage, arabic: bool) -> Vec<String> {
+    let mut keyed: Vec<(Reverse<u32>, Reverse<u64>, usize, String)> = words
+        .into_iter()
+        .map(|word| {
+            let frequency = if arabic {
+                crate::freq::arabic_frequency(&word)
+            } else {
+                crate::freq::english_frequency(&word)
+            };
+            (
+                Reverse(usage.count(&word)),
+                Reverse(frequency),
+                word.chars().count(),
+                word,
+            )
+        })
+        .collect();
+    keyed
+        .sort_unstable_by(|a, b| (a.0, a.1, a.2, a.3.as_str()).cmp(&(b.0, b.1, b.2, b.3.as_str())));
+    keyed.into_iter().map(|(_, _, _, word)| word).collect()
 }
 
 /// Completions for `prefix`, best first: personal dictionary words that are
@@ -95,7 +100,7 @@ pub fn suggestions_ranked(
     if max == 0 {
         return Vec::new();
     }
-    let (words, wanted, arabic): (Vec<String>, String, bool) =
+    let (words, wanted, arabic): (&'static [String], String, bool) =
         if prefix.chars().any(is_arabic_letter) {
             (arabic_words(), normalize_arabic(prefix), true)
         } else if !prefix.is_empty() && prefix.chars().all(|ch| ch.is_ascii_alphabetic()) {
@@ -109,7 +114,7 @@ pub fn suggestions_ranked(
     }
     let matches = |word: &str| {
         if arabic {
-            normalize_arabic(word).starts_with(&wanted)
+            crate::arabic::starts_with_normalized(word, &wanted)
         } else {
             word.starts_with(&wanted)
         }
@@ -130,7 +135,11 @@ pub fn suggestions_ranked(
         // spelling that folds to the typed letters is a useful correction.
         // Two-letter hamza variants (ان -> إن) are left out so `ان` still
         // suggests `أنا` first.
-        arabic && len == count && len >= 3 && normalize_arabic(word) == wanted && word != prefix
+        arabic
+            && len == count
+            && len >= 3
+            && crate::arabic::equals_normalized(word, &wanted)
+            && word != prefix
     };
     // Profanity filter (ADR-0018): filtered words are never suggested.
     let curated: Vec<String> = words
@@ -170,12 +179,13 @@ pub fn suggestions_ranked(
         .filter(|word| eligible(word) && !is_blocked(word) && !curated.contains(word))
         .cloned()
         .collect();
-    personal.sort_by_cached_key(|word| rank_key(word, usage, arabic));
+    personal.sort_unstable();
     personal.dedup();
+    let personal = sort_ranked(personal, usage, arabic);
     let personal_words: std::collections::HashSet<&str> =
         personal.iter().map(String::as_str).collect();
     general.retain(|word| !personal_words.contains(word.as_str()));
-    general.sort_by_cached_key(|word| rank_key(word, usage, arabic));
+    let general = sort_ranked(general, usage, arabic);
     let mut out = personal;
     out.extend(general);
     out.truncate(max);

@@ -409,3 +409,59 @@ fn wrong_size_key_is_replaced_and_store_stays_readable() {
     assert_eq!(loaded.items[0].text, "secret");
     cleanup(&path);
 }
+
+#[test]
+fn delete_many_ignores_bad_indices_and_removes_each_once() {
+    let mut store = ClipboardStore::default();
+    for text in ["one", "two", "three", "four"] {
+        store.push(text);
+    }
+    // items: four(0), three(1), two(2), one(3)
+    assert_eq!(store.delete_many(&[0, 2, 2, 99]), 2);
+    let texts: Vec<&str> = store.items.iter().map(|i| i.text.as_str()).collect();
+    assert_eq!(texts, vec!["three", "one"]);
+    assert_eq!(store.delete_many(&[]), 0);
+    assert_eq!(store.delete_many(&[0, 1, 5]), 2);
+    assert!(store.is_empty());
+}
+
+#[test]
+fn page_supports_filters_search_and_offsets_on_large_histories() {
+    use crate::clipboard_detect::ClipFilter;
+    let mut store = ClipboardStore::default();
+    for i in 0..10_000 {
+        store.push(&format!("note {i}"));
+    }
+    let (total, page) = store.page(ClipFilter::All, "", 20, 10);
+    assert_eq!(total, 10_000);
+    assert_eq!(page.len(), 10);
+    assert_eq!(page[0].text, "note 9979");
+    // Filter and search combine; the offset applies to matching items only.
+    let mut mixed = ClipboardStore::default();
+    mixed.push("hello world");
+    mixed.push("https://example.com/a");
+    mixed.push("654321");
+    mixed.push("hello again");
+    let (total, page) = mixed.page(ClipFilter::All, "hello", 1, 5);
+    assert_eq!(total, 2);
+    assert_eq!(page.len(), 1);
+    assert_eq!(page[0].text, "hello world");
+    let (total, page) = mixed.page(ClipFilter::Links, "", 0, 10);
+    assert_eq!(total, 1);
+    assert_eq!(page[0].text, "https://example.com/a");
+    let (total, page) = mixed.page(ClipFilter::Otp, "", 0, 0);
+    assert_eq!(total, 1);
+    assert!(page.is_empty());
+    // Out-of-range offset still reports the total.
+    let (total, page) = mixed.page(ClipFilter::All, "", 99, 5);
+    assert_eq!(total, 4);
+    assert!(page.is_empty());
+}
+
+#[test]
+fn long_entries_use_clipboard_paste_and_short_ones_type_directly() {
+    assert!(!paste_via_clipboard("short text"));
+    assert!(!paste_via_clipboard(&"a".repeat(LONG_PASTE_CHARS)));
+    assert!(paste_via_clipboard(&"a".repeat(LONG_PASTE_CHARS + 1)));
+    assert!(paste_via_clipboard(&"مرحبا ".repeat(100)));
+}

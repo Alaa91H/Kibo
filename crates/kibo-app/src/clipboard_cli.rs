@@ -38,6 +38,27 @@ pub(crate) enum ClipboardCommand {
         /// Item number (1-based)
         index: usize,
     },
+    /// Delete several items at once by their numbers in `list`
+    DeleteMany {
+        /// Item numbers (1-based)
+        #[arg(required = true)]
+        indices: Vec<usize>,
+    },
+    /// Show one page of the history (on-demand loading for large histories)
+    Page {
+        /// Number of matching items to skip
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
+        /// Maximum items to show
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        /// Filter: all, text, links or otp
+        #[arg(long)]
+        filter: Option<String>,
+        /// Case-insensitive text to find
+        #[arg(long)]
+        query: Option<String>,
+    },
     /// Delete every unpinned item (pinned items stay)
     ClearUnpinned,
     /// List items that contain the query text
@@ -173,6 +194,52 @@ fn execute(command: ClipboardCommand) -> Result<()> {
             }
             store.save(&path)?;
             println!("KIBO clipboard deleted=true entries={}", store.len());
+            Ok(())
+        }
+        ClipboardCommand::DeleteMany { indices } => {
+            let mut zero_based = Vec::with_capacity(indices.len());
+            for index in indices {
+                zero_based.push(one_based(index)?);
+            }
+            let removed = store.delete_many(&zero_based);
+            if removed == 0 {
+                bail!("no clipboard item with those numbers");
+            }
+            store.save(&path)?;
+            println!(
+                "KIBO clipboard deleted_many={removed} entries={}",
+                store.len()
+            );
+            Ok(())
+        }
+        ClipboardCommand::Page {
+            offset,
+            limit,
+            filter,
+            query,
+        } => {
+            let filter = match filter.as_deref() {
+                None => kibo_core::clipboard_detect::ClipFilter::All,
+                Some(name) => match kibo_core::clipboard_detect::ClipFilter::from_name(name) {
+                    Some(filter) => filter,
+                    None => bail!("invalid filter '{name}' (use all, text, links or otp)"),
+                },
+            };
+            let query = query.unwrap_or_default();
+            let (total, page) = store.page(filter, &query, offset, limit);
+            for (position, item) in page.iter().enumerate() {
+                let mark = if item.pinned { "[pin] " } else { "" };
+                println!(
+                    "{}. {mark}{}",
+                    offset + position + 1,
+                    summarize(&item.text, 60)
+                );
+            }
+            println!(
+                "KIBO clipboard page total={total} offset={offset} shown={} filter={}",
+                page.len(),
+                filter.name()
+            );
             Ok(())
         }
         ClipboardCommand::ClearUnpinned => {

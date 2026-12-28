@@ -18,6 +18,7 @@
 //! * [`settings_history`]: bounded in-memory undo stack for saved settings.
 
 pub mod alternates;
+pub mod app_rules;
 mod arabic;
 pub mod autocorrect;
 pub mod clipboard_chip;
@@ -28,16 +29,33 @@ pub mod config;
 pub mod dictionary;
 pub mod digits;
 pub mod emoji;
+pub mod emoji_ext;
 pub mod freq;
+pub mod gamepad;
+pub mod gesture;
+pub mod gif;
+pub mod grammar;
 pub mod history;
+pub mod hunspell;
+pub mod input_layouts;
 pub mod keys;
 pub mod layout;
+pub mod layout_json;
 pub mod pages;
+pub mod placement;
 pub mod profanity;
 pub mod settings_history;
 pub mod settings_view;
 pub mod suggest;
+pub mod swipe;
 pub mod translate;
+mod translate_detect;
+pub mod translate_ext;
+pub mod translate_languages;
 pub mod typing;
 pub mod usage;
+pub mod voice;
 pub(crate) mod worddata;
+
+#[cfg(test)]
+mod property_tests;

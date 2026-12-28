@@ -158,6 +158,83 @@ pub(crate) fn paste(state: &Rc<RefCell<KeyboardApp>>) {
     }
 }
 
+/// Paste a long clipboard-page entry: put the text on the system clipboard,
+/// send one Ctrl+V chord and restore the previous clipboard text afterwards
+/// when it is still ours. Falls back to typing the text when the clipboard
+/// tool fails. The text is already Latin-digit converted by the page.
+pub(crate) fn paste_long(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
+    let (terminal, backend, previous) = {
+        let st = state.borrow();
+        (st.edit_terminal_mode, st.backend, st.clipboard_raw.clone())
+    };
+    let mods = copy_modifiers(terminal);
+    match set_clipboard_text(backend, text) {
+        Ok(()) => {
+            let expected = text.to_string();
+            {
+                let mut st = state.borrow_mut();
+                st.clipboard_restore_pending = Some(expected.clone());
+            }
+            let restore_state = Rc::clone(state);
+            glib::timeout_add_local_once(Duration::from_millis(1500), move || {
+                let still_pending = {
+                    let mut st = restore_state.borrow_mut();
+                    if st.clipboard_restore_pending.as_deref() == Some(expected.as_str()) {
+                        st.clipboard_restore_pending = None;
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if still_pending && let Some(previous) = previous {
+                    let backend = restore_state.borrow().backend;
+                    if let Err(err) = set_clipboard_text(backend, &previous) {
+                        eprintln!("kibo: clipboard restore failed: {err}");
+                    }
+                }
+            });
+            let mut st = state.borrow_mut();
+            let chars = text.chars().count();
+            st.break_word();
+            crate::assist::refresh(&mut st);
+            st.emit(&format!(
+                "KIBO clipboard paste_long chars={chars} method=clipboard"
+            ));
+            rows::queue_injection(
+                &mut st,
+                InjectionTag::Chord {
+                    mods: rows::mods_string(&mods),
+                    key: ControlKey::KeyV,
+                },
+                InjectAction::TapChord {
+                    mods: mods.clone(),
+                    key: ControlKey::KeyV,
+                },
+            );
+        }
+        Err(err) => {
+            // Fallback that still obeys the fixed digits rule: type the text.
+            let mut st = state.borrow_mut();
+            let chars = text.chars().count();
+            st.break_word();
+            crate::assist::refresh(&mut st);
+            st.emit(&format!(
+                "KIBO clipboard paste_long chars={chars} method=type error=\"{}\"",
+                crate::app::escape(&err)
+            ));
+            let label = kibo_core::keys::display_label(text);
+            rows::queue_injection(
+                &mut st,
+                InjectionTag::Key {
+                    label,
+                    text: text.to_string(),
+                },
+                InjectAction::TypeText(text.to_string()),
+            );
+        }
+    }
+}
+
 /// Replace the system clipboard text with `text` through the session tools
 /// (`wl-copy` on Wayland, `xclip` on X11). Runs on the GTK thread; both tools
 /// fork into the background once they own the selection, so this returns

@@ -1,0 +1,76 @@
+# Flatpak manifest for Kibo.
+# Build with scripts/build-flatpak.sh; cargo-sources.json is generated from
+# Cargo.lock with flatpak-cargo-generator.
+app-id: io.github.alaa91h.Kibo
+runtime: org.freedesktop.Platform
+runtime-version: "26.08"
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: kibo
+
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=session-bus
+  - --share=ipc
+  - --device=dri
+  - --own-name=io.github.alaa91h.Kibo
+  - --talk-name=org.freedesktop.portal.Desktop
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --filesystem=xdg-run/wayland-0
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/kibo/cargo
+    PKG_CONFIG_PATH: /app/lib/pkgconfig:/app/share/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig
+
+modules:
+  - name: gtk4-layer-shell
+    buildsystem: meson
+    config-opts:
+      - -Dexamples=false
+      - -Ddocs=false
+      - -Dtests=false
+      - -Dsmoke-tests=false
+      - -Dintrospection=false
+      - -Dvapi=false
+    sources:
+      - type: archive
+        url: https://github.com/wmww/gtk4-layer-shell/archive/refs/tags/v1.3.0.tar.gz
+        sha256: 1ebb01ab14e98afd1727f68f64981c37bd23305b1f131f5667c02b94cf593192
+
+  - name: kibo
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --offline --locked -p kibo-app
+      - install -Dm755 target/release/kibo /app/bin/kibo
+      - install -Dm644 packaging/io.github.alaa91h.Kibo.desktop /app/share/applications/io.github.alaa91h.Kibo.desktop
+      - install -Dm644 packaging/io.github.alaa91h.Kibo.svg /app/share/icons/hicolor/scalable/apps/io.github.alaa91h.Kibo.svg
+      - install -Dm644 packaging/io.github.alaa91h.Kibo.metainfo.xml /app/share/metainfo/io.github.alaa91h.Kibo.metainfo.xml
+      - install -Dm644 packaging/kibo.1 /app/share/man/man1/kibo.1
+      - install -Dm644 data/en_words.txt /app/share/kibo/data/en_words.txt
+      - install -Dm644 data/ar_words.txt /app/share/kibo/data/ar_words.txt
+      - install -Dm644 data/emoji.json /app/share/kibo/data/emoji.json
+      - install -Dm644 data/kaomoji.json /app/share/kibo/data/kaomoji.json
+      - install -Dm644 data/dictionaries/en.freq /app/share/kibo/data/dictionaries/en.freq
+      - install -Dm644 data/dictionaries/en.ngram /app/share/kibo/data/dictionaries/en.ngram
+      - install -Dm644 data/dictionaries/ar.freq /app/share/kibo/data/dictionaries/ar.freq
+      - install -Dm644 data/dictionaries/ar.ngram /app/share/kibo/data/dictionaries/ar.ngram
+      - install -Dm644 data/sounds/click.wav /app/share/kibo/data/sounds/click.wav
+      - install -Dm644 data/sounds/README.md /app/share/kibo/data/sounds/README.md
+      - install -Dm644 README.md /app/share/doc/kibo/README.md
+      - install -Dm644 CHANGELOG.md /app/share/doc/kibo/CHANGELOG.md
+      - install -Dm644 THIRD_PARTY_NOTICES.md /app/share/doc/kibo/THIRD_PARTY_NOTICES.md
+      - install -Dm644 LICENSE /app/share/doc/kibo/LICENSE
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - target
+          - dist
+          - build-flatpak
+      - cargo-sources.json

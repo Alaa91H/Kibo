@@ -1,6 +1,6 @@
 //! System tray icon through `StatusNotifierItem` (`ksni`, TR-01).
 
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 
 use ksni::blocking::TrayMethods as _;
 use ksni::menu::StandardItem;
@@ -13,9 +13,29 @@ pub enum TrayCommand {
     Quit,
 }
 
+/// Localized tray texts supplied by the app for the active interface language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrayLabels {
+    pub description: &'static str,
+    pub toggle: &'static str,
+    pub quit: &'static str,
+}
+
 pub struct KiboTray {
     tx: mpsc::Sender<TrayCommand>,
     code: String,
+    labels: TrayLabels,
+}
+
+impl KiboTray {
+    /// Description, show/hide label and quit label in the active app language.
+    fn labels(&self) -> (&'static str, &'static str, &'static str) {
+        (
+            self.labels.description,
+            self.labels.toggle,
+            self.labels.quit,
+        )
+    }
 }
 
 impl Tray for KiboTray {
@@ -48,7 +68,7 @@ impl Tray for KiboTray {
             icon_name: "input-keyboard-symbolic".into(),
             icon_pixmap: vec![render_code_icon(&self.code)],
             title: "Kibo".into(),
-            description: "لوحة مفاتيح ذكية · Kibo virtual keyboard".into(),
+            description: self.labels().0.into(),
         }
     }
 
@@ -57,9 +77,10 @@ impl Tray for KiboTray {
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
+        let labels = self.labels();
         vec![
             StandardItem {
-                label: "إظهار / إخفاء Kibo".into(),
+                label: labels.1.into(),
                 activate: Box::new(|tray: &mut Self, _| {
                     let _ = tray.tx.send(TrayCommand::Toggle);
                 }),
@@ -68,7 +89,7 @@ impl Tray for KiboTray {
             .into(),
             MenuItem::Separator,
             StandardItem {
-                label: "خروج".into(),
+                label: labels.2.into(),
                 icon_name: "application-exit-symbolic".into(),
                 activate: Box::new(|tray: &mut Self, _| {
                     let _ = tray.tx.send(TrayCommand::Quit);
@@ -80,13 +101,19 @@ impl Tray for KiboTray {
     }
 }
 
+/// Live tray handle kept for the process lifetime so menu labels can follow
+/// interface language changes.
+static HANDLE: Mutex<Option<ksni::blocking::Handle<KiboTray>>> = Mutex::new(None);
+
 /// Register the tray item. Returns `false` when no StatusNotifierWatcher or
 /// host is available (the caller shows this state, TR-05).
-pub fn spawn(tx: mpsc::Sender<TrayCommand>, code: String) -> bool {
-    match (KiboTray { tx, code }).spawn() {
+pub fn spawn(tx: mpsc::Sender<TrayCommand>, code: String, labels: TrayLabels) -> bool {
+    match (KiboTray { tx, code, labels }).spawn() {
         Ok(handle) => {
-            // The tray lives for the whole process lifetime.
-            std::mem::forget(handle);
+            match HANDLE.lock() {
+                Ok(mut guard) => *guard = Some(handle),
+                Err(_) => std::mem::forget(handle),
+            }
             true
         }
         Err(ksni::Error::NoWatcher) | Err(ksni::Error::NoHost) => false,
@@ -94,6 +121,15 @@ pub fn spawn(tx: mpsc::Sender<TrayCommand>, code: String) -> bool {
             eprintln!("kibo: tray unavailable: {err}");
             false
         }
+    }
+}
+
+/// Update the tray tooltip and menu labels to the active interface language.
+pub fn set_labels(labels: TrayLabels) {
+    if let Ok(guard) = HANDLE.lock()
+        && let Some(handle) = guard.as_ref()
+    {
+        handle.update(|tray| tray.labels = labels);
     }
 }
 

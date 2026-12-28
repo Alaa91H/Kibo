@@ -4,7 +4,6 @@
 //! CLIPBOARD text only (not PRIMARY). Large payloads arrive through ICCCM
 //! `INCR` transfers and are reassembled whole (ADR-0016).
 
-use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -15,7 +14,7 @@ use x11rb::protocol::xproto::{
     Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, WindowClass,
 };
 
-use crate::clipboard::{ClipboardEvent, PASSWORD_HINT, deliver};
+use crate::clipboard::{ClipboardEvent, ClipboardSink, PASSWORD_HINT};
 
 const MAX_PROPERTY_BYTES: u32 = 1 << 20;
 
@@ -316,7 +315,7 @@ fn read_incr(
 }
 
 /// Watch the X11 CLIPBOARD selection forever; every text selection goes to `tx`.
-pub(crate) fn watch(tx: Sender<ClipboardEvent>) -> Result<()> {
+pub(crate) fn watch(sink: ClipboardSink) -> Result<()> {
     let (conn, screen_num) = x11rb::connect(None).context("cannot connect to X11 display")?;
     let screen = conn
         .setup()
@@ -383,28 +382,28 @@ pub(crate) fn watch(tx: Sender<ClipboardEvent>) -> Result<()> {
 
     // Report text that is already on the clipboard when Kibo starts.
     match fetch_latest(&conn, requestor, &atoms, &targets) {
-        Ok(Some(text)) => deliver(&tx, text),
+        Ok(Some(text)) => sink.deliver(text),
         Ok(None) => {}
         Err(err) => {
-            let _ = tx.send(ClipboardEvent::Error(format!("{err:#}")));
+            sink.send(ClipboardEvent::Error(format!("{err:#}")));
         }
     }
 
     loop {
-        while let Some(event) = conn.poll_for_event().context("poll X11 events failed")? {
-            if let Event::XfixesSelectionNotify(ev) = event
-                && ev.selection == clipboard
-            {
-                match fetch_latest(&conn, requestor, &atoms, &targets) {
-                    Ok(Some(text)) => deliver(&tx, text),
-                    Ok(None) => {}
-                    Err(err) => {
-                        let _ = tx.send(ClipboardEvent::Error(format!("{err:#}")));
-                    }
+        // Block until the selection owner changes; an idle watcher uses no
+        // CPU and no periodic wakeups.
+        let event = conn.wait_for_event().context("wait X11 events failed")?;
+        if let Event::XfixesSelectionNotify(ev) = event
+            && ev.selection == clipboard
+        {
+            match fetch_latest(&conn, requestor, &atoms, &targets) {
+                Ok(Some(text)) => sink.deliver(text),
+                Ok(None) => {}
+                Err(err) => {
+                    sink.send(ClipboardEvent::Error(format!("{err:#}")));
                 }
             }
         }
-        std::thread::sleep(Duration::from_millis(15));
     }
 }
 

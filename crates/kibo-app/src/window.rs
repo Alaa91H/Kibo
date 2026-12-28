@@ -1,6 +1,6 @@
 //! Window lifecycle, drag, tray poller and test stdin commands.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -14,8 +14,131 @@ use gtk4_layer_shell::{Edge, LayerShell};
 use kibo_platform::inject::BackendKind;
 use kibo_platform::tray::TrayCommand;
 
-use crate::app::{KeyboardApp, escape, x11_position};
+use crate::app::{KeyboardApp, escape};
 use crate::x11;
+use kibo_core::config::POSITION_FREE;
+use kibo_core::placement::{self, MonitorRect};
+
+fn monitor_rect() -> MonitorRect {
+    match crate::app::monitor_geometry() {
+        Some(area) => MonitorRect {
+            x: area.x(),
+            y: area.y(),
+            width: area.width(),
+            height: area.height(),
+        },
+        None => MonitorRect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        },
+    }
+}
+
+/// Top-left position selected by the current position mode and window size.
+fn desired_position(
+    config: &kibo_core::config::KeyboardConfig,
+    width: i32,
+    height: i32,
+) -> (i32, i32) {
+    placement::compute(
+        &config.position_mode,
+        config.position_x,
+        config.position_y,
+        width.max(1),
+        height.max(1),
+        monitor_rect(),
+        config.bottom_margin,
+    )
+}
+
+/// Apply the configured keyboard position to the live window. X11 moves the
+/// window to the computed top-left; Wayland layer-shell updates the left and
+/// bottom margins for `center`/`custom` (free mode keeps the dragged margins).
+/// Logs `KIBO position mode=... x=... y=... pinned=...` when it moves.
+pub(crate) fn apply_position(state: &Rc<RefCell<KeyboardApp>>, force: bool) {
+    apply_position_live(&mut state.borrow_mut(), force);
+}
+
+/// Same as `apply_position` for callers that already hold a mutable borrow
+/// (reset and undo in `settings.rs`).
+pub(crate) fn apply_position_live(s: &mut KeyboardApp, force: bool) {
+    let mode = s.config.keyboard.position_mode.clone();
+    let (width, height) = (s.window.width().max(1), s.window.height().max(1));
+    match s.backend {
+        BackendKind::X11Xtest => {
+            if !s.x11_placed {
+                return;
+            }
+            if !force && mode == POSITION_FREE {
+                return;
+            }
+            let Some(xid) = s.xid else { return };
+            let (x, y) = desired_position(&s.config.keyboard, width, height);
+            if !force && (x, y) == s.x11_pos {
+                return;
+            }
+            match x11::place_x11(xid, x, y) {
+                Ok(()) => {
+                    s.x11_pos = (x, y);
+                    println!(
+                        "KIBO position mode={mode} x={x} y={y} pinned={}",
+                        u8::from(mode != POSITION_FREE)
+                    );
+                }
+                Err(err) => eprintln!("kibo: position move failed: {err:#}"),
+            }
+        }
+        BackendKind::WaylandVkbd => {
+            if mode == POSITION_FREE {
+                return;
+            }
+            let monitor = monitor_rect();
+            let (x, y) = desired_position(&s.config.keyboard, width, height);
+            let side = (x - monitor.x).max(0);
+            let bottom = (monitor.y + monitor.height - (y + height)).max(0);
+            if !force && (side, bottom) == (s.wayland_side, s.wayland_bottom) {
+                return;
+            }
+            s.wayland_side = side;
+            s.wayland_bottom = bottom;
+            s.window.set_margin(Edge::Left, side);
+            s.window.set_margin(Edge::Bottom, bottom);
+            println!(
+                "KIBO position mode={mode} side_margin={side} bottom_margin={bottom} pinned={}",
+                u8::from(mode != POSITION_FREE)
+            );
+        }
+    }
+}
+
+/// Convert the live window position to custom-mode percentages (0–100), or
+/// `None` when the monitor geometry is unavailable.
+pub(crate) fn pin_current_position(state: &Rc<RefCell<KeyboardApp>>) -> Option<(u32, u32)> {
+    let s = state.borrow();
+    let area = crate::app::monitor_geometry()?;
+    let monitor = MonitorRect {
+        x: area.x(),
+        y: area.y(),
+        width: area.width(),
+        height: area.height(),
+    };
+    let (x, y) = match s.backend {
+        BackendKind::X11Xtest => s.x11_pos,
+        _ => (
+            monitor.x + s.wayland_side,
+            monitor.y + monitor.height - s.wayland_bottom - s.window.height().max(1),
+        ),
+    };
+    Some(placement::pin_fractions(
+        x,
+        y,
+        s.window.width().max(1),
+        s.window.height().max(1),
+        monitor,
+    ))
+}
 
 pub(crate) fn on_x11_map(state: &Rc<RefCell<KeyboardApp>>) {
     let (xid, above) = {
@@ -40,15 +163,19 @@ pub(crate) fn on_x11_map(state: &Rc<RefCell<KeyboardApp>>) {
             )
         };
         let Some(xid) = xid else { return };
-        // The default position is computed on the first map only; later maps
-        // (hide then show) keep the position where the user dragged the window.
+        // Free mode computes the start position on the first map only; later
+        // maps (hide then show) keep where the user dragged the window. Fixed
+        // center/custom modes recompute on every map so the pin always holds.
         let first_map = !placed;
-        let (x, y) = if placed {
+        let (x, y) = {
             let s = st.borrow();
-            s.x11_pos
-        } else {
-            x11_position(width, height, margin)
+            if placed && s.config.keyboard.position_mode == POSITION_FREE {
+                s.x11_pos
+            } else {
+                desired_position(&s.config.keyboard, width, height)
+            }
         };
+        let _ = margin;
         {
             let mut s = st.borrow_mut();
             s.x11_pos = (x, y);
@@ -68,6 +195,14 @@ pub(crate) fn on_x11_map(state: &Rc<RefCell<KeyboardApp>>) {
             }
         }
         println!("KIBO x11 xid={xid} x={x} y={y} size={width}x{height}");
+        {
+            let s = st.borrow();
+            println!(
+                "KIBO position mode={} x={x} y={y} pinned={}",
+                s.config.keyboard.position_mode,
+                u8::from(s.config.keyboard.position_mode != POSITION_FREE)
+            );
+        }
         // The window manager may still be processing the map; re-apply once
         // shortly after so hints and position stick.
         let st2 = Rc::clone(&st);
@@ -87,8 +222,10 @@ pub(crate) fn on_x11_map(state: &Rc<RefCell<KeyboardApp>>) {
     });
 }
 
+/// Drag-and-drop window move: a drag that starts on the top toolbar (its
+/// title or empty area; buttons keep their own clicks) moves the keyboard.
 pub(crate) fn attach_drag(state: &Rc<RefCell<KeyboardApp>>) {
-    let grip = state.borrow().grip.clone();
+    let toolbar = state.borrow().toolbar.clone();
     let drag = gtk::GestureDrag::new();
     let start_slot: Rc<RefCell<Option<(i32, i32)>>> = Rc::new(RefCell::new(None));
 
@@ -96,11 +233,25 @@ pub(crate) fn attach_drag(state: &Rc<RefCell<KeyboardApp>>) {
         let start_slot = Rc::clone(&start_slot);
         let st = Rc::clone(state);
         drag.connect_drag_begin(move |_gesture, _x, _y| {
-            let s = st.borrow();
-            let start = match s.backend {
-                BackendKind::X11Xtest => (s.x11_pos.0, s.x11_pos.1),
-                _ => (s.wayland_side, s.wayland_bottom),
+            let (start, locked, mode, message) = {
+                let s = st.borrow();
+                let start = match s.backend {
+                    BackendKind::X11Xtest => (s.x11_pos.0, s.x11_pos.1),
+                    _ => (s.wayland_side, s.wayland_bottom),
+                };
+                (
+                    start,
+                    !placement::is_draggable(&s.config.keyboard.position_mode),
+                    s.config.keyboard.position_mode.clone(),
+                    s.strings.settings_position_locked.to_string(),
+                )
             };
+            if locked {
+                *start_slot.borrow_mut() = None;
+                st.borrow_mut().set_status(&message);
+                println!("KIBO drag locked mode={mode}");
+                return;
+            }
             *start_slot.borrow_mut() = Some(start);
         });
     }
@@ -137,7 +288,7 @@ pub(crate) fn attach_drag(state: &Rc<RefCell<KeyboardApp>>) {
             }
         });
     }
-    grip.add_controller(drag);
+    toolbar.add_controller(drag);
 }
 
 fn move_by(state: &Rc<RefCell<KeyboardApp>>, dx: i32, dy: i32) -> Result<()> {
@@ -161,12 +312,134 @@ fn move_by(state: &Rc<RefCell<KeyboardApp>>, dx: i32, dy: i32) -> Result<()> {
             println!("KIBO moved mode=x11 x={nx} y={ny}");
         }
     }
+    crate::translator::sync_bar(&mut s);
     Ok(())
+}
+
+/// Vertical position for a window whose height changed while its bottom edge
+/// stays where it was, clamped inside the monitor (`top..=bottom`).
+fn anchored_y(old_y: i32, old_height: i32, new_height: i32, top: i32, bottom: i32) -> i32 {
+    let keep_bottom = old_y + old_height - new_height;
+    let lowest = (bottom - new_height).max(top);
+    keep_bottom.clamp(top, lowest)
+}
+
+/// Keep the X11 keyboard window's bottom edge fixed when the page content
+/// changes the window height (emoji page, status line, ...): the timer sees
+/// the new height and moves the window so it stays fully on screen instead
+/// of growing off the bottom edge. Wayland layer-shell already grows upward
+/// from its bottom anchor, so only X11 needs this.
+/// Follow desktop light/dark changes while `keyboard.theme = system` when the
+/// XDG desktop portal can answer color-scheme queries. Polls every 3 s (the
+/// portal call is a small D-Bus read); without a portal it does nothing.
+pub(crate) fn spawn_system_theme_watch(state: &Rc<RefCell<KeyboardApp>>) {
+    if !crate::ui::portal_theme_available() {
+        return;
+    }
+    let weak = Rc::downgrade(state);
+    let mut last: Option<bool> = None;
+    glib::timeout_add_seconds_local(3, move || {
+        let Some(state) = weak.upgrade() else {
+            return ControlFlow::Break;
+        };
+        let system = match state.try_borrow() {
+            Ok(st) => st.config.keyboard.theme == "system",
+            Err(_) => return ControlFlow::Continue,
+        };
+        // A fixed theme never asks the portal: skip the D-Bus round trip.
+        if !system {
+            last = None;
+            return ControlFlow::Continue;
+        }
+        let light = crate::ui::system_prefers_light();
+        let changed = last.is_some_and(|previous| previous != light);
+        last = Some(light);
+        if changed && let Ok(st) = state.try_borrow() {
+            crate::settings::apply_visual(&st);
+            st.emit(&format!(
+                "KIBO theme system={}",
+                if light { "light" } else { "dark" }
+            ));
+        }
+        ControlFlow::Continue
+    });
+}
+
+pub(crate) fn spawn_height_anchor(state: &Rc<RefCell<KeyboardApp>>) {
+    let st = Rc::clone(state);
+    let last_height: Rc<Cell<i32>> = Rc::new(Cell::new(0));
+    glib::timeout_add_local(Duration::from_millis(100), move || {
+        let (backend, placed, xid, x, y, translator_open) = {
+            let s = st.borrow();
+            (
+                s.backend,
+                s.x11_placed,
+                s.xid,
+                s.x11_pos.0,
+                s.x11_pos.1,
+                s.translator_open,
+            )
+        };
+        if translator_open {
+            crate::translator::sync_bar(&mut st.borrow_mut());
+        }
+        // Only X11 needs the height anchor; Wayland layer-shell grows upward
+        // from its bottom anchor, so skip the extra height query there.
+        if backend != BackendKind::X11Xtest {
+            return ControlFlow::Continue;
+        }
+        let height = st.borrow().window.height();
+        if height < 2 {
+            return ControlFlow::Continue;
+        }
+        let previous = last_height.get();
+        if !placed || previous == 0 {
+            last_height.set(height);
+            return ControlFlow::Continue;
+        }
+        if height == previous {
+            return ControlFlow::Continue;
+        }
+        let (top, bottom, mode) = {
+            let s = st.borrow();
+            let bounds = match crate::app::monitor_geometry() {
+                Some(area) => (area.y(), area.y() + area.height()),
+                None => (i32::MIN / 2, i32::MAX / 2),
+            };
+            (bounds.0, bounds.1, s.config.keyboard.position_mode.clone())
+        };
+        // Fixed modes recompute from the pin/center rule for the new height;
+        // free mode keeps the bottom edge where the user left it.
+        let (new_x, new_y) = if mode == POSITION_FREE {
+            (x, anchored_y(y, previous, height, top, bottom))
+        } else {
+            let s = st.borrow();
+            desired_position(&s.config.keyboard, s.window.width().max(1), height)
+        };
+        if new_x == x && new_y == y {
+            last_height.set(height);
+            return ControlFlow::Continue;
+        }
+        let Some(xid) = xid else {
+            return ControlFlow::Continue;
+        };
+        match x11::place_x11(xid, new_x, new_y) {
+            Ok(()) => {
+                st.borrow_mut().x11_pos = (new_x, new_y);
+                last_height.set(height);
+                if mode != POSITION_FREE {
+                    println!("KIBO position mode={mode} x={new_x} y={new_y} pinned=1");
+                }
+            }
+            Err(err) => eprintln!("kibo: X11 height anchor failed: {err:#}"),
+        }
+        ControlFlow::Continue
+    });
 }
 
 /// Show the keyboard window.
 pub fn show_window(state: &Rc<RefCell<KeyboardApp>>) {
-    let (window, x11): (gtk::ApplicationWindow, Option<u32>) = {
+    let (window, x11, bar_open): (gtk::ApplicationWindow, Option<u32>, bool) = {
         let mut s = state.borrow_mut();
         if s.backend == BackendKind::X11Xtest {
             s.x11_hidden = false;
@@ -178,9 +451,9 @@ pub fn show_window(state: &Rc<RefCell<KeyboardApp>>) {
                 s.x11_restore_focus = Some(active);
             }
             let xid = s.xid;
-            (s.window.clone(), xid)
+            (s.window.clone(), xid, s.translator_open)
         } else {
-            (s.window.clone(), None)
+            (s.window.clone(), None, s.translator_open)
         }
     };
     if let Some(xid) = x11 {
@@ -189,6 +462,22 @@ pub fn show_window(state: &Rc<RefCell<KeyboardApp>>) {
         }
     } else {
         window.present();
+        let st = state.borrow();
+        if st.backend == BackendKind::WaylandVkbd
+            && st.config.keyboard.position_mode != POSITION_FREE
+        {
+            drop(st);
+            let delayed = Rc::clone(state);
+            glib::timeout_add_local_once(Duration::from_millis(120), move || {
+                apply_position(&delayed, true);
+            });
+        }
+    }
+    if bar_open {
+        let bar = state.borrow().translate_window.clone();
+        bar.set_visible(true);
+        bar.present();
+        crate::translator::sync_bar(&mut state.borrow_mut());
     }
 }
 
@@ -206,14 +495,8 @@ pub fn hide_window(state: &Rc<RefCell<KeyboardApp>>) {
         s.emoji_query_active = false;
         s.emoji_query.clear();
         s.emoji_favorite_mode = false;
-        s.bubble_visible = false;
-        s.bubble_key.clear();
-        s.bubble_options.clear();
-        s.bubble_buttons.clear();
-        while let Some(child) = s.bubble_box.first_child() {
-            s.bubble_box.remove(&child);
-        }
-        s.bubble_box.set_visible(false);
+        s.reset_bubble();
+        s.translate_window.set_visible(false);
         if s.backend == BackendKind::X11Xtest {
             // Iconify instead of un-mapping through GTK: the window manager maps
             // the same window again later and the no-focus WM_HINTS written on the
@@ -247,9 +530,14 @@ pub fn quit(app: &Application) {
 }
 
 pub(crate) fn spawn_tray_poller(state: &Rc<RefCell<KeyboardApp>>, app: &Application) {
+    // Without a registered tray icon no command can arrive: do not wake the
+    // main loop for an empty channel.
+    if !state.borrow().tray_active {
+        return;
+    }
     let st = Rc::clone(state);
     let app = app.clone();
-    glib::timeout_add_local(Duration::from_millis(120), move || {
+    glib::timeout_add_local(Duration::from_millis(200), move || {
         let mut commands = Vec::new();
         {
             let s = st.borrow();
@@ -287,6 +575,9 @@ fn handle_test_command(state: &Rc<RefCell<KeyboardApp>>, app: &Application, line
         "show" => show_window(state),
         "settings" => crate::settings::open(state),
         "settings close" => crate::settings::close(state),
+        "translate" => crate::translator::toggle(state),
+        "translate close" => crate::translator::close(state),
+        "provider check" => crate::translator::check_current_provider(state),
         "toggle" => {
             if is_shown(state) {
                 hide_window(state);
@@ -307,6 +598,15 @@ fn handle_test_command(state: &Rc<RefCell<KeyboardApp>>, app: &Application, line
                 let key = parts.next().unwrap_or("");
                 let value = parts.next().unwrap_or("");
                 let _ = crate::settings::apply_setting(state, key, value);
+            } else if let Some(rest) = other.strip_prefix("provider ") {
+                if let Some(info) = kibo_core::translate::provider_info(rest.trim()) {
+                    crate::translator::select_provider(state, info.id);
+                } else {
+                    println!(
+                        "KIBO translate provider_error=\"unknown provider '{}'\"",
+                        escape(rest.trim())
+                    );
+                }
             } else {
                 println!("KIBO unknown_command=\"{}\"", escape(other));
             }
@@ -338,4 +638,22 @@ pub(crate) fn spawn_stdin_poller(state: &Rc<RefCell<KeyboardApp>>, app: &Applica
         }
         ControlFlow::Continue
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn anchored_y_keeps_the_bottom_edge_and_clamps_to_the_monitor() {
+        // Letter page 260 px at y=416; the emoji page grows to 364 px:
+        // the bottom edge 676 stays, so the window rises to y=312.
+        assert_eq!(anchored_y(416, 260, 364, 0, 700), 312);
+        // Back to the shorter page: the window returns to its old place.
+        assert_eq!(anchored_y(312, 364, 260, 0, 700), 416);
+        // A dragged window near the top never leaves the monitor.
+        assert_eq!(anchored_y(10, 260, 364, 0, 700), 0);
+        // A taller window than the monitor still starts at the top.
+        assert_eq!(anchored_y(20, 100, 800, 0, 700), 0);
+    }
 }

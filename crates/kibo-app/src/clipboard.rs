@@ -1,5 +1,5 @@
-//! Clipboard history panel: polls watcher events, keeps the history and updates
-//! the visible rows and status line.
+//! Clipboard history panel: drains watcher events (woken by the watcher),
+//! keeps the history and updates the visible rows and status line.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -14,10 +14,10 @@ use kibo_core::clipboard_chip::FreshCopy;
 use crate::app::{KeyboardApp, Page, escape};
 use crate::rows;
 
-/// Read clipboard watcher events from the GLib main loop.
-pub(crate) fn spawn_poller(state: &Rc<RefCell<KeyboardApp>>) {
-    let st = Rc::clone(state);
-    glib::timeout_add_local(Duration::from_millis(150), move || {
+/// Drain clipboard watcher events on the GTK main loop. Called through
+/// `ui_events::wake` whenever the watcher queues a text or error event.
+pub(crate) fn drain_events() {
+    crate::ui_events::with_app(|st| {
         let mut events = Vec::new();
         {
             let s = st.borrow();
@@ -26,11 +26,34 @@ pub(crate) fn spawn_poller(state: &Rc<RefCell<KeyboardApp>>) {
             }
         }
         for event in events {
-            handle_event(&st, event);
+            handle_event(st, event);
         }
+        prune_session(st);
+        update_quick_chip(st);
+    });
+}
+
+/// Low-frequency timer for expiry work that has no incoming event: prune
+/// unpinned history once a minute (one-hour window) and keep a safety check
+/// for the quick chip. The quick chip itself hides on a one-shot timer at its
+/// exact deadline, so nothing ticks every second while idle.
+pub(crate) fn spawn_expiry_timer(state: &Rc<RefCell<KeyboardApp>>) {
+    let st = Rc::clone(state);
+    glib::timeout_add_seconds_local(60, move || {
         prune_session(&st);
         update_quick_chip(&st);
         ControlFlow::Continue
+    });
+}
+
+/// Schedule one refresh of the quick-paste chip at its 20-second deadline.
+/// Repeated copies schedule extra checks; an early callback for a refreshed
+/// chip sees it still valid and does nothing.
+fn schedule_quick_chip_expiry() {
+    let delay =
+        Duration::from_secs(kibo_core::clipboard_chip::QUICK_CHIP_SECS) + Duration::from_millis(50);
+    glib::timeout_add_local_once(delay, || {
+        crate::ui_events::with_app(update_quick_chip);
     });
 }
 
@@ -208,6 +231,7 @@ fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
             }
             if let Some(fresh) = fresh {
                 update_quick_chip(state);
+                schedule_quick_chip_expiry();
                 println!(
                     "KIBO clipboard quick_chip shown otp={} chars={}",
                     u8::from(fresh.otp),

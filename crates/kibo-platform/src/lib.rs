@@ -1,18 +1,30 @@
 //! Kibo platform integration (Linux desktop: Wayland wlroots, X11).
 
+pub mod active_window;
 pub mod clipboard;
 mod clipboard_wayland;
 mod clipboard_x11;
 mod doctor;
+pub mod gamepad;
+pub mod gif;
+pub mod haptics;
 pub mod inject;
 pub mod input_source;
 pub mod keymap_text;
 pub mod probe;
 pub mod protocol;
 pub mod translate;
+mod translate_apertium;
+mod translate_deepl;
+mod translate_google;
 mod translate_http;
 mod translate_libretranslate;
+mod translate_lingva;
+mod translate_microsoft;
+mod translate_mozhi;
 mod translate_mymemory;
 pub mod tray;
 mod vkbd;
+pub mod voice;
+pub mod voice_capture;
 mod xtest;

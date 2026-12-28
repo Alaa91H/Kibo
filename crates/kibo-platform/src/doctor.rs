@@ -84,24 +84,27 @@ impl Capabilities {
         lines.push((
             "emoji panel",
             "supported",
-            "built-in emoji picker (32 emoji, static list)".into(),
+            "built-in emoji browser (full Unicode emoji data set)".into(),
         ));
         lines.push((
             "translation",
             "partial",
-            "online services only: LibreTranslate (custom server) or MyMemory; in-window panel + CLI; network providers need consent; no local engine by design"
+            "online services only: 12 free/keyless providers (MyMemory, Google, Microsoft, DeepL, Yandex, Apertium, Lingva, Mozhi, DuckDuckGo, Reverso, Libre, LibreTranslate with a custom URL); in-window panel + CLI; availability checks with a fixed hello probe; network providers need consent for user text; no local engine by design"
                 .into(),
         ));
         lines.push((
             "writing aid",
             "partial",
-            "local word suggestions from data word lists (English + Arabic) plus an optional personal dictionary, a small profanity filter, optional learned usage counts, optional autocorrect (off by default); no grammar checking"
+            "local word suggestions from data word lists (English + Arabic) plus an optional personal dictionary, a small profanity filter, optional learned usage counts, optional autocorrect (off by default), curated grammar and tashkeel hints (not a full grammar checker)"
                 .into(),
         ));
+        let (voice_status, voice_detail) =
+            crate::voice::voice_capability(kibo_core::voice::DEFAULT_MODEL);
+        lines.push(("voice input", voice_status, voice_detail));
         lines.push((
-            "voice input",
-            "unsupported",
-            "not implemented in this build".into(),
+            "gif search",
+            "partial",
+            "KLIPY client present; off by default; needs gifs.enabled, gifs.network_consent and an API key".into(),
         ));
 
         if self.sway_ipc {
@@ -206,8 +209,14 @@ mod tests {
             .iter()
             .find(|(name, _, _)| *name == "voice input")
             .expect("voice input line present");
-        assert_eq!(voice.1, "unsupported");
-        assert!(voice.2.contains("not implemented"), "{}", voice.2);
+        assert_ne!(voice.1, "supported");
+        assert!(voice.2.contains("whisper"), "{}", voice.2);
+        let gif = lines
+            .iter()
+            .find(|(name, _, _)| *name == "gif search")
+            .expect("gif search line present");
+        assert_eq!(gif.1, "partial");
+        assert!(gif.2.contains("off by default"), "{}", gif.2);
         let writing = lines
             .iter()
             .find(|(name, _, _)| *name == "writing aid")
@@ -217,6 +226,7 @@ mod tests {
         assert!(writing.2.contains("autocorrect"), "{}", writing.2);
         assert!(writing.2.contains("off by default"), "{}", writing.2);
         assert!(writing.2.contains("profanity filter"), "{}", writing.2);
+        assert!(writing.2.contains("grammar"), "{}", writing.2);
         assert!(!c.feature_supported("writing aid"));
         let translation = lines
             .iter()

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.alaa91h.Kibo</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>Kibo</name>
+  <summary>Virtual keyboard, writing assistant and translator for Linux desktops</summary>
+  <summary xml:lang="ar">لوحة مفاتيح افتراضية ومساعد كتابة ومترجم لسطح مكتب لينكس</summary>
+  <description>
+    <p>
+      Kibo is a virtual keyboard that types into the focused application without
+      taking keyboard focus away. It runs on wlroots Wayland compositors and X11.
+    </p>
+    <ul>
+      <li>Keyboard built from the active XKB layout with 76 writing layouts and a custom layout editor</li>
+      <li>English and Arabic suggestions, autocorrect, Hunspell dictionaries, shortcuts and typing aids</li>
+      <li>Emoji and kaomoji browsers, clipboard history with encrypted local storage and a text-editing panel</li>
+      <li>Online translation with 12 keyless providers, 75 languages and explicit consent</li>
+      <li>Offline voice transcription through external whisper-cli, optional haptics, gamepad input and GIF search</li>
+      <li>75 interface languages, light/dark/system themes and focusable settings windows</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.alaa91h.Kibo.desktop</launchable>
+  <url type="homepage">https://github.com/Alaa91H/Kibo</url>
+  <url type="bugtracker">https://github.com/Alaa91H/Kibo/issues</url>
+  <url type="vcs-browser">https://github.com/Alaa91H/Kibo</url>
+  <developer id="io.github.alaa91h">
+    <name>Alaa Hussein</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <categories>
+    <category>Utility</category>
+    <category>Accessibility</category>
+  </categories>
+  <keywords>
+    <keyword>keyboard</keyword>
+    <keyword>virtual keyboard</keyword>
+    <keyword>on-screen keyboard</keyword>
+    <keyword>accessibility</keyword>
+    <keyword>arabic</keyword>
+    <keyword>translate</keyword>
+    <keyword>emoji</keyword>
+    <keyword>clipboard</keyword>
+  </keywords>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+</component>
