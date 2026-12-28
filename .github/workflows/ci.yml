@@ -313,34 +313,22 @@ jobs:
           retention-days: 14
 
   macos:
-    name: macOS ${{ matrix.arch }}
+    name: macOS arm64 and x86_64
     needs: check
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-26-intel
-            arch: x86_64
-          - runner: macos-26
-            arch: arm64
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-26
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
 
       - name: Cache Cargo build artefacts
         uses: Swatinem/rust-cache@v2.9.3
         with:
-          key: macos-${{ matrix.arch }}
-
-      - name: Install GTK4 and bundling tools
-        shell: bash
-        run: |
-          set -euo pipefail
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install gtk4 dylibbundler
+          key: macos-universal
 
       - name: Derive version from tag
         id: version
@@ -355,7 +343,13 @@ jobs:
           echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Build macOS application bundle
+      - name: Install arm64 GTK4 and build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install gtk4 pkgconf
+
+      - name: Build arm64 macOS bundle
         shell: bash
         run: |
           set -euo pipefail
@@ -363,14 +357,55 @@ jobs:
           bash scripts/build-macos.sh
           test -d build/macos/Kibo.app
           file build/macos/Kibo.app/Contents/MacOS/kibo-bin
+          file build/macos/Kibo.app/Contents/MacOS/kibo-bin | grep -F "arm64"
           codesign --verify --deep --strict build/macos/Kibo.app
           build/macos/Kibo.app/Contents/MacOS/kibo-launcher --version | grep -F "$KIBO_VERSION"
-          ls -lh dist/*macos*
 
-      - name: Upload macOS package
+      - name: Install Rosetta and x86_64 GTK4 from conda-forge
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            softwareupdate --install-rosetta --agree-to-license
+          fi
+          mkdir -p "$RUNNER_TEMP/micromamba"
+          curl -Ls https://micro.mamba.pm/api/micromamba/osx-arm64/latest \
+            | tar -xj -C "$RUNNER_TEMP/micromamba" bin/micromamba
+          GTK_PREFIX="$RUNNER_TEMP/gtk-x86_64"
+          CONDA_OVERRIDE_OSX=15.0 "$RUNNER_TEMP/micromamba/bin/micromamba" create --yes \
+            --root-prefix "$RUNNER_TEMP/micromamba" --prefix "$GTK_PREFIX" \
+            --platform osx-64 --channel conda-forge --override-channels \
+            gtk4 librsvg
+          echo "GTK_PREFIX=$GTK_PREFIX" >> "$GITHUB_ENV"
+
+      - name: Build x86_64 macOS bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KIBO_VERSION="${{ steps.version.outputs.version }}"
+          KIBO_TARGET=x86_64-apple-darwin KIBO_GTK_PREFIX="$GTK_PREFIX" bash scripts/build-macos.sh
+          test -d build/macos/Kibo.app
+          file build/macos/Kibo.app/Contents/MacOS/kibo-bin
+          file build/macos/Kibo.app/Contents/MacOS/kibo-bin | grep -F "x86_64"
+          lipo -archs build/macos/Kibo.app/Contents/MacOS/kibo-bin | grep -qx x86_64
+          if find build/macos/Kibo.app/Contents/MacOS build/macos/Kibo.app/Contents/Frameworks \
+              -type f -exec otool -L {} + | grep -F "$GTK_PREFIX"; then
+            echo "bundle still references $GTK_PREFIX" >&2
+            exit 1
+          fi
+          codesign --verify --deep --strict build/macos/Kibo.app
+          mv "$GTK_PREFIX" "$GTK_PREFIX.hidden"
+          build/macos/Kibo.app/Contents/MacOS/kibo-launcher --version | grep -F "$KIBO_VERSION"
+          mv "$GTK_PREFIX.hidden" "$GTK_PREFIX"
+
+      - name: List macOS packages
+        shell: bash
+        run: ls -lh dist/*macos*
+
+      - name: Upload macOS packages
         uses: actions/upload-artifact@v7
         with:
-          name: kibo-macos-${{ matrix.arch }}
+          name: kibo-macos
           path: dist/*macos*
           if-no-files-found: error
           retention-days: 14

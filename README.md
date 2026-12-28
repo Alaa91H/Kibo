@@ -96,9 +96,14 @@ Build the Windows, macOS and Android packages:
 # Packages: mingw-w64-ucrt-x86_64-{gtk4,rust,pkgconf,gcc} zip
 bash scripts/build-windows.sh
 
-# macOS: needs Homebrew gtk4 and dylibbundler
-brew install gtk4 dylibbundler
+# macOS arm64: needs Homebrew gtk4 and pkgconf
+brew install gtk4 pkgconf
 bash scripts/build-macos.sh
+
+# macOS x86_64 on an Apple Silicon Mac: cross-compile with an x86_64 GTK4 prefix
+# (for example conda-forge gtk4 and librsvg; Rosetta 2 is needed for post-link scripts)
+rustup target add x86_64-apple-darwin
+KIBO_TARGET=x86_64-apple-darwin KIBO_GTK_PREFIX=/path/to/gtk-x86_64 bash scripts/build-macos.sh
 
 # Android: needs Android SDK platform 35+, build-tools, JDK 17 and zip
 ANDROID_HOME="$HOME/Android/Sdk" bash scripts/build-android.sh
