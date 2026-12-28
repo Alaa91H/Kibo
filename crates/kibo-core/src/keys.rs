@@ -1,5 +1,6 @@
 //! Physical key rows and keysym -> text resolution.
 
+#[cfg(target_os = "linux")]
 use xkbcommon::xkb::{self, Keysym};
 
 /// Keysym of the Arabic lam-alef ligature U+FEFB (`UFEFB`).
@@ -21,6 +22,7 @@ pub const XKB_EVDEV_OFFSET: u32 = 8;
 /// real letters instead of the Unicode presentation form:
 /// `UFEFB` (and `UFEFC`) -> U+0644 U+0627 (lam + alef).
 /// Other Arabic ligatures map to their letter sequences likewise.
+#[cfg(target_os = "linux")]
 pub fn text_for_keysym(keysym: Keysym) -> Option<String> {
     let ligature = match keysym.raw() {
         0x0100_FEF5 | 0x0100_FEF6 => Some("\u{0644}\u{0622}"), // lam + alef with madda
@@ -60,6 +62,7 @@ pub fn display_label(text: &str) -> String {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn lam_alef_ligature_resolves_to_two_letters() {
         let sym = xkb::keysym_from_name("UFEFB", xkb::KEYSYM_NO_FLAGS);
@@ -72,12 +75,14 @@ mod tests {
         assert!(!text.contains('\u{FEFB}'));
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn other_ligatures_decompose() {
         let sym = xkb::keysym_from_name("UFEF5", xkb::KEYSYM_NO_FLAGS);
         assert_eq!(text_for_keysym(sym).as_deref(), Some("\u{0644}\u{0622}"));
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn plain_letters_and_emoji_keep_text() {
         let a = xkb::keysym_from_name("a", xkb::KEYSYM_NO_FLAGS);

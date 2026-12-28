@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk4::prelude::*;
+#[cfg(target_os = "linux")]
 use gtk4_layer_shell::LayerShell;
 use kibo_core::config::{
     CORNER_RADIUS_MAX, DIGIT_STYLE_ARABIC, DIGIT_STYLE_LATIN, FONT_SIZE_MAX, FONT_SIZE_MIN,
@@ -19,7 +20,9 @@ use kibo_platform::inject::BackendKind;
 
 use crate::app::{KeyboardApp, escape};
 use crate::i18n::{Lang, strings};
-use crate::{assist, rows, ui, x11};
+#[cfg(target_os = "linux")]
+use crate::x11;
+use crate::{assist, rows, ui};
 
 /// Apply the visual part of the keyboard config (theme, font size, opacity).
 /// The theme applies to the keyboard and to every app window: secondary
@@ -458,29 +461,41 @@ pub(crate) fn apply_setting(
     let wayland_free = {
         let mut st = state.borrow_mut();
         apply_visual(&st);
-        let backend = st.backend;
-        let margins = (
-            st.config.keyboard.side_margin,
-            st.config.keyboard.bottom_margin,
-        );
-        let free = st.config.keyboard.position_mode == POSITION_FREE;
-        if backend == BackendKind::WaylandVkbd && free {
-            st.window
-                .set_margin(gtk4_layer_shell::Edge::Left, margins.0);
-            st.window
-                .set_margin(gtk4_layer_shell::Edge::Bottom, margins.1);
-            st.wayland_side = margins.0;
-            st.wayland_bottom = margins.1;
-        }
-        if backend == BackendKind::X11Xtest
-            && let Some(xid) = st.xid
-            && key == "always_on_top"
-        {
-            let after = st.config.keyboard.always_on_top;
-            if let Err(err) = x11::apply_x11_hints(xid, after, false) {
-                eprintln!("kibo: X11 hints update failed: {err:#}");
+        #[cfg(target_os = "linux")]
+        let free = {
+            let backend = st.backend;
+            let margins = (
+                st.config.keyboard.side_margin,
+                st.config.keyboard.bottom_margin,
+            );
+            let free = st.config.keyboard.position_mode == POSITION_FREE;
+            if backend == BackendKind::WaylandVkbd && free {
+                st.window
+                    .set_margin(gtk4_layer_shell::Edge::Left, margins.0);
+                st.window
+                    .set_margin(gtk4_layer_shell::Edge::Bottom, margins.1);
+                st.wayland_side = margins.0;
+                st.wayland_bottom = margins.1;
             }
-        }
+            if backend == BackendKind::X11Xtest
+                && let Some(xid) = st.xid
+                && key == "always_on_top"
+            {
+                let after = st.config.keyboard.always_on_top;
+                if let Err(err) = x11::apply_x11_hints(xid, after, false) {
+                    eprintln!("kibo: X11 hints update failed: {err:#}");
+                }
+            }
+            free
+        };
+        #[cfg(not(target_os = "linux"))]
+        let free = {
+            let _ = &st.backend;
+            if key == "always_on_top" {
+                crate::desktop::set_always_on_top(&st.window, st.config.keyboard.always_on_top);
+            }
+            true
+        };
         crate::translator::sync_bar(&mut st);
         st.emit(&format!(
             "KIBO settings changed key=\"{}\" value=\"{}\"",
@@ -489,7 +504,10 @@ pub(crate) fn apply_setting(
         ));
         free
     };
+    #[cfg(target_os = "linux")]
     let reposition = position_key || !wayland_free;
+    #[cfg(not(target_os = "linux"))]
+    let reposition = position_key || !wayland_free || key == "always_on_top";
     if reposition {
         crate::window::apply_position(state, position_key);
     }
@@ -683,19 +701,29 @@ fn apply_live_window(st: &mut KeyboardApp) {
         st.config.keyboard.side_margin,
         st.config.keyboard.bottom_margin,
     );
-    if st.backend == BackendKind::WaylandVkbd && st.config.keyboard.position_mode == POSITION_FREE {
-        st.window
-            .set_margin(gtk4_layer_shell::Edge::Left, margins.0);
-        st.window
-            .set_margin(gtk4_layer_shell::Edge::Bottom, margins.1);
-        st.wayland_side = margins.0;
-        st.wayland_bottom = margins.1;
-    }
-    if st.backend == BackendKind::X11Xtest
-        && let Some(xid) = st.xid
-        && let Err(err) = x11::apply_x11_hints(xid, st.config.keyboard.always_on_top, false)
+    #[cfg(target_os = "linux")]
     {
-        eprintln!("kibo: X11 hints update failed: {err:#}");
+        if st.backend == BackendKind::WaylandVkbd
+            && st.config.keyboard.position_mode == POSITION_FREE
+        {
+            st.window
+                .set_margin(gtk4_layer_shell::Edge::Left, margins.0);
+            st.window
+                .set_margin(gtk4_layer_shell::Edge::Bottom, margins.1);
+            st.wayland_side = margins.0;
+            st.wayland_bottom = margins.1;
+        }
+        if st.backend == BackendKind::X11Xtest
+            && let Some(xid) = st.xid
+            && let Err(err) = x11::apply_x11_hints(xid, st.config.keyboard.always_on_top, false)
+        {
+            eprintln!("kibo: X11 hints update failed: {err:#}");
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = margins;
+        crate::desktop::set_always_on_top(&st.window, st.config.keyboard.always_on_top);
     }
     crate::window::apply_position_live(st, true);
     crate::translator::sync_bar(st);

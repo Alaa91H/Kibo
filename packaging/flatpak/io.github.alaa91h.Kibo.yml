@@ -2,9 +2,9 @@
 # Build with scripts/build-flatpak.sh; cargo-sources.json is generated from
 # Cargo.lock with flatpak-cargo-generator.
 app-id: io.github.alaa91h.Kibo
-runtime: org.freedesktop.Platform
-runtime-version: "26.08"
-sdk: org.freedesktop.Sdk
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
 command: kibo

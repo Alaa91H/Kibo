@@ -336,11 +336,7 @@ pub fn config_path() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME")
-                .filter(|v| !v.is_empty())
-                .map(|home| PathBuf::from(home).join(".config"))
-        })?;
+        .or_else(|| crate::paths::home_dir().map(|home| PathBuf::from(home).join(".config")))?;
     Some(base.join("kibo").join("config.json"))
 }
 

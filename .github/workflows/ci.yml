@@ -164,7 +164,7 @@ jobs:
             -e GITHUB_REF_TYPE -e GITHUB_REF_NAME \
             -e VERSION="$KIBO_VERSION" \
             -e ARCH="${{ matrix.arch }}" \
-            -e UID_HOST -e GID_HOST \
+            -e UID_HOST="$UID_HOST" -e GID_HOST="$GID_HOST" \
             alpine:3.25 \
             sh -c 'apk add --no-cache bash git tar gzip ca-certificates >/dev/null && exec bash -s' <<'EOS'
           set -euxo pipefail
@@ -206,7 +206,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.local/share/flatpak
-          key: flatpak-26.08-${{ matrix.arch }}
+          key: flatpak-gnome-51-${{ matrix.arch }}
 
       - name: Install Flatpak tooling and runtimes
         shell: bash
@@ -216,8 +216,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends flatpak flatpak-builder python3 ca-certificates
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub \
-            org.freedesktop.Platform//26.08 \
-            org.freedesktop.Sdk//26.08 \
+            org.gnome.Platform//51 \
+            org.gnome.Sdk//51 \
             org.freedesktop.Sdk.Extension.rust-stable//26.08
 
       - name: Derive version from tag
@@ -248,10 +248,197 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  windows:
+    name: Windows ${{ matrix.arch }}
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            msystem: UCRT64
+            arch: x86_64
+            packages: >-
+              mingw-w64-ucrt-x86_64-gtk4 mingw-w64-ucrt-x86_64-rust
+              mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-gcc zip
+          - runner: windows-11-arm
+            msystem: CLANGARM64
+            arch: arm64
+            packages: >-
+              mingw-w64-clang-aarch64-gtk4 mingw-w64-clang-aarch64-rust
+              mingw-w64-clang-aarch64-pkgconf mingw-w64-clang-aarch64-clang
+              mingw-w64-clang-aarch64-lld zip
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Derive version from tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == v* ]]; then
+            version="$(bash scripts/set-version.sh "$GITHUB_REF_NAME")"
+          else
+            version="0.0.0"
+          fi
+          echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.msystem }}
+          update: true
+          install: >-
+            git
+            ${{ matrix.packages }}
+
+      - name: Build portable Windows package
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          export KIBO_VERSION="${{ steps.version.outputs.version }}"
+          bash scripts/build-windows.sh
+          ./target/release/kibo.exe --version | grep -F "$KIBO_VERSION"
+          unzip -l dist/*-windows-${{ matrix.arch }}-*.zip | grep -F "kibo.exe"
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v7
+        with:
+          name: kibo-windows-${{ matrix.arch }}
+          path: dist/*windows*
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x86_64
+          - runner: macos-26
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo build artefacts
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: macos-${{ matrix.arch }}
+
+      - name: Install GTK4 and bundling tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install gtk4 dylibbundler
+
+      - name: Derive version from tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == v* ]]; then
+            version="$(bash scripts/set-version.sh "$GITHUB_REF_NAME")"
+          else
+            version="0.0.0"
+          fi
+          echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build macOS application bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KIBO_VERSION="${{ steps.version.outputs.version }}"
+          bash scripts/build-macos.sh
+          test -d build/macos/Kibo.app
+          file build/macos/Kibo.app/Contents/MacOS/kibo-bin
+          codesign --verify --deep --strict build/macos/Kibo.app
+          build/macos/Kibo.app/Contents/MacOS/kibo-launcher --version | grep -F "$KIBO_VERSION"
+          ls -lh dist/*macos*
+
+      - name: Upload macOS package
+        uses: actions/upload-artifact@v7
+        with:
+          name: kibo-macos-${{ matrix.arch }}
+          path: dist/*macos*
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Android universal APK
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Ensure Android SDK platform and build-tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          if ! ls "$SDK"/platforms/android-3[5-9]/android.jar >/dev/null 2>&1; then
+            SDKMGR=$(find "$SDK" -path '*/bin/sdkmanager' | head -n 1)
+            test -n "$SDKMGR"
+            yes | "$SDKMGR" --licenses >/dev/null || true
+            "$SDKMGR" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+          fi
+          ls "$SDK/platforms" "$SDK/build-tools"
+
+      - name: Derive version from tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == v* ]]; then
+            version="$(bash scripts/set-version.sh "$GITHUB_REF_NAME")"
+          else
+            version="0.0.0"
+          fi
+          echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build Android IME APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KIBO_VERSION="${{ steps.version.outputs.version }}"
+          bash scripts/build-android.sh
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/aapt2"
+          "$AAPT2" dump badging dist/kibo-android-universal-*.apk | grep -E "package: name='io.github.alaa91h.kibo'|sdkVersion:'21'|targetSdkVersion:'35'"
+          unzip -l dist/kibo-android-universal-*.apk | grep -F "classes.dex"
+          ls -lh dist/*.apk
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: kibo-android
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     name: Publish tagged release
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
-    needs: [check, package, alpine, flatpak]
+    needs: [check, package, alpine, flatpak, windows, macos, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write

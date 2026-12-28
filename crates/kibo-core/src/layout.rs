@@ -1,15 +1,9 @@
-//! Keyboard rows built from the system XKB layout (KB-01, KB-02, S3).
+//! Keyboard rows for each layout.
+//!
+//! On Linux the rows are compiled from the installed XKB data with xkbcommon.
+//! Windows, macOS and other non-Linux builds use the same rows from the
+//! embedded table generated from that data, so no XKB runtime is needed.
 
-use anyhow::{Result, anyhow};
-use xkbcommon::xkb::{
-    self, Context as XkbContext, Keycode, Keymap, Keysym, LayoutIndex, ModMask, State,
-};
-
-use crate::keys::{ROW_AB, ROW_AC, ROW_AD, XKB_EVDEV_OFFSET, text_for_keysym};
-
-const SHIFT_MASK: ModMask = 1 << 0;
-
-/// An XKB layout from the installed xkeyboard-config data.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LayoutId {
     /// xkeyboard-config layout name, e.g. `us`, `ara`, `in`, `ir`.
@@ -169,80 +163,188 @@ impl LayoutId {
     }
 }
 
-/// A compiled XKB layout plus the physical rows Kibo shows.
-pub struct KeyboardLayout {
-    id: LayoutId,
-    keymap: Keymap,
+#[cfg(target_os = "linux")]
+mod backend {
+    use anyhow::{Result, anyhow};
+    use xkbcommon::xkb::{
+        self, Context as XkbContext, Keycode, Keymap, Keysym, LayoutIndex, ModMask, State,
+    };
+
+    use crate::keys::{ROW_AB, ROW_AC, ROW_AD, XKB_EVDEV_OFFSET, text_for_keysym};
+
+    use super::LayoutId;
+
+    const SHIFT_MASK: ModMask = 1 << 0;
+
+    /// A compiled XKB layout plus the physical rows Kibo shows.
+    pub struct KeyboardLayout {
+        id: LayoutId,
+        keymap: Keymap,
+    }
+
+    impl KeyboardLayout {
+        pub fn load(id: LayoutId) -> Result<Self> {
+            let context = XkbContext::new(xkb::CONTEXT_NO_FLAGS);
+            let keymap = Keymap::new_from_names(
+                &context,
+                "",
+                "pc105",
+                &id.name,
+                &id.variant,
+                None,
+                xkb::KEYMAP_COMPILE_NO_FLAGS,
+            )
+            .ok_or_else(|| {
+                if id.variant.is_empty() {
+                    anyhow!("cannot compile XKB layout '{}'", id.name)
+                } else {
+                    anyhow!("cannot compile XKB layout '{}+{}'", id.name, id.variant)
+                }
+            })?;
+            Ok(Self { id, keymap })
+        }
+
+        pub fn id(&self) -> &LayoutId {
+            &self.id
+        }
+
+        fn state(&self, shift: bool) -> State {
+            let mut state = State::new(&self.keymap);
+            state.update_mask(
+                if shift { SHIFT_MASK } else { 0 },
+                0,
+                0,
+                0,
+                0 as LayoutIndex,
+                0,
+            );
+            state
+        }
+
+        /// Keysym produced by a physical key (evdev code) at the given shift level.
+        pub fn keysym(&self, evdev: u32, shift: bool) -> Keysym {
+            let state = self.state(shift);
+            state.key_get_one_sym(Keycode::new(evdev + XKB_EVDEV_OFFSET))
+        }
+
+        /// Text inserted by a physical key (evdev code) at the given shift level.
+        pub fn key_text(&self, evdev: u32, shift: bool) -> Option<String> {
+            text_for_keysym(self.keysym(evdev, shift))
+        }
+
+        /// Text labels for the three physical letter rows.
+        pub fn row_texts(&self, shift: bool) -> [Vec<String>; 3] {
+            let map_row = |keys: &[u32]| -> Vec<String> {
+                keys.iter()
+                    .map(|evdev| {
+                        self.key_text(*evdev, shift)
+                            .unwrap_or_else(|| "?".to_string())
+                    })
+                    .collect()
+            };
+            [map_row(ROW_AD), map_row(ROW_AC), map_row(ROW_AB)]
+        }
+    }
 }
 
-impl KeyboardLayout {
-    pub fn load(id: LayoutId) -> Result<Self> {
-        let context = XkbContext::new(xkb::CONTEXT_NO_FLAGS);
-        let keymap = Keymap::new_from_names(
-            &context,
-            "",
-            "pc105",
-            &id.name,
-            &id.variant,
-            None,
-            xkb::KEYMAP_COMPILE_NO_FLAGS,
-        )
-        .ok_or_else(|| {
-            if id.variant.is_empty() {
-                anyhow!("cannot compile XKB layout '{}'", id.name)
-            } else {
-                anyhow!("cannot compile XKB layout '{}+{}'", id.name, id.variant)
-            }
-        })?;
-        Ok(Self { id, keymap })
+#[cfg(not(target_os = "linux"))]
+mod backend {
+    use anyhow::{Result, anyhow};
+
+    use crate::input_layouts::INPUT_LAYOUT_SPECS;
+    use crate::layout_table::LAYOUT_TABLE;
+
+    use super::LayoutId;
+
+    /// Embedded rows for a layout, with no XKB dependency.
+    pub struct KeyboardLayout {
+        id: LayoutId,
+        base: [Vec<String>; 3],
+        shift: [Vec<String>; 3],
     }
 
-    pub fn id(&self) -> &LayoutId {
-        &self.id
-    }
-
-    fn state(&self, shift: bool) -> State {
-        let mut state = State::new(&self.keymap);
-        state.update_mask(
-            if shift { SHIFT_MASK } else { 0 },
-            0,
-            0,
-            0,
-            0 as LayoutIndex,
-            0,
-        );
-        state
-    }
-
-    /// Keysym produced by a physical key (evdev code) at the given shift level.
-    pub fn keysym(&self, evdev: u32, shift: bool) -> Keysym {
-        let state = self.state(shift);
-        state.key_get_one_sym(Keycode::new(evdev + XKB_EVDEV_OFFSET))
-    }
-
-    /// Text inserted by a physical key (evdev code) at the given shift level.
-    pub fn key_text(&self, evdev: u32, shift: bool) -> Option<String> {
-        text_for_keysym(self.keysym(evdev, shift))
-    }
-
-    /// Text labels for the three physical letter rows.
-    pub fn row_texts(&self, shift: bool) -> [Vec<String>; 3] {
-        let map_row = |keys: &[u32]| -> Vec<String> {
-            keys.iter()
-                .map(|evdev| {
-                    self.key_text(*evdev, shift)
-                        .unwrap_or_else(|| "?".to_string())
+    impl KeyboardLayout {
+        pub fn load(id: LayoutId) -> Result<Self> {
+            let spec = id
+                .input_code
+                .as_deref()
+                .and_then(|code| INPUT_LAYOUT_SPECS.iter().find(|spec| spec.code == code))
+                .or_else(|| {
+                    INPUT_LAYOUT_SPECS
+                        .iter()
+                        .find(|spec| spec.xkb_layout == id.name && spec.xkb_variant == id.variant)
                 })
-                .collect()
-        };
-        [map_row(ROW_AD), map_row(ROW_AC), map_row(ROW_AB)]
+                .or_else(|| {
+                    INPUT_LAYOUT_SPECS
+                        .iter()
+                        .find(|spec| spec.xkb_layout == id.name)
+                });
+            let code = spec.map(|spec| spec.code).unwrap_or(id.input_code());
+            let rows = LAYOUT_TABLE
+                .iter()
+                .find(|rows| rows.code == code)
+                .ok_or_else(|| {
+                    if id.variant.is_empty() {
+                        anyhow!("layout '{}' is not available in this build", id.name)
+                    } else {
+                        anyhow!(
+                            "layout '{}+{}' is not available in this build",
+                            id.name,
+                            id.variant
+                        )
+                    }
+                })?;
+            let copy = |rows: &[&'static [&'static str]; 3]| -> [Vec<String>; 3] {
+                [
+                    rows[0].iter().map(|text| (*text).to_string()).collect(),
+                    rows[1].iter().map(|text| (*text).to_string()).collect(),
+                    rows[2].iter().map(|text| (*text).to_string()).collect(),
+                ]
+            };
+            Ok(Self {
+                id,
+                base: copy(&rows.base),
+                shift: copy(&rows.shift),
+            })
+        }
+
+        pub fn id(&self) -> &LayoutId {
+            &self.id
+        }
+
+        /// Text inserted by a physical key at the given shift level.
+        pub fn key_text(&self, evdev: u32, shift: bool) -> Option<String> {
+            let keys = if shift { &self.shift } else { &self.base };
+            for (row, codes) in keys.iter().zip([
+                crate::keys::ROW_AD,
+                crate::keys::ROW_AC,
+                crate::keys::ROW_AB,
+            ]) {
+                if let Some(index) = codes.iter().position(|code| *code == evdev) {
+                    return row.get(index).cloned();
+                }
+            }
+            None
+        }
+
+        /// Text labels for the three physical letter rows.
+        pub fn row_texts(&self, shift: bool) -> [Vec<String>; 3] {
+            if shift {
+                self.shift.clone()
+            } else {
+                self.base.clone()
+            }
+        }
     }
 }
+
+pub use backend::KeyboardLayout;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn arabic_rows_match_the_compact_layout() {
         let ara = KeyboardLayout::load(LayoutId::new("ara")).expect("ara layout compiles");
@@ -261,6 +363,7 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn lam_alef_key_is_two_code_points_and_shift_is_lam_alef_madda() {
         let ara = KeyboardLayout::load(LayoutId::new("ara")).expect("ara layout compiles");
@@ -276,6 +379,7 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn arabic_shift_level_carries_diacritics() {
         let ara = KeyboardLayout::load(LayoutId::new("ara")).expect("ara layout compiles");
@@ -292,6 +396,7 @@ mod tests {
         assert!(marks >= 5, "expected harakat on shift level, found {marks}");
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn us_layout_letters_and_shift() {
         let us = KeyboardLayout::load(LayoutId::us()).expect("us layout compiles");
@@ -336,6 +441,7 @@ mod tests {
         assert_eq!(LayoutId::new("us").short_label(), "EN");
         assert_eq!(LayoutId::new("de").short_label(), "DE");
     }
+    #[cfg(target_os = "linux")]
     #[test]
     fn input_codes_map_to_compilable_xkb_layouts() {
         for layout in crate::input_layouts::INPUT_LAYOUT_SPECS {
@@ -409,5 +515,24 @@ mod tests {
             LayoutId::from_system_name("zh-tw").and_then(|id| id.input_code),
             Some("zh-tw".to_string())
         );
+    }
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn embedded_table_covers_every_input_layout() {
+        for spec in crate::input_layouts::INPUT_LAYOUT_SPECS {
+            let id = LayoutId::from_input_code(spec.code).expect("spec");
+            let loaded = KeyboardLayout::load(id.clone())
+                .unwrap_or_else(|err| panic!("layout {} missing: {err}", spec.code));
+            let rows = loaded.row_texts(false);
+            assert_eq!(rows[0].len(), 12, "{}", spec.code);
+            assert_eq!(rows[1].len(), 11, "{}", spec.code);
+            assert_eq!(rows[2].len(), 11, "{}", spec.code);
+            assert_eq!(loaded.id().input_code(), spec.code);
+        }
+        let ara = KeyboardLayout::load(LayoutId::new("ara")).expect("ara layout");
+        assert_eq!(ara.row_texts(false)[0][0], "ض");
+        let us = KeyboardLayout::load(LayoutId::us()).expect("us layout");
+        assert_eq!(us.key_text(16, false).as_deref(), Some("q"));
+        assert_eq!(us.key_text(16, true).as_deref(), Some("Q"));
     }
 }

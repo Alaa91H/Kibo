@@ -8,21 +8,45 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
 
+#[cfg(target_os = "macos")]
+use crate::inject_macos::MacosInjector;
+#[cfg(target_os = "windows")]
+use crate::inject_windows::WindowsInjector;
+#[cfg(target_os = "linux")]
 use crate::vkbd::Vkbd;
+#[cfg(target_os = "linux")]
 use crate::xtest::Xtest;
+#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+use std::marker::PhantomData;
 
 /// Injection backend selected at runtime by capability probe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackendKind {
+    #[cfg(target_os = "linux")]
     WaylandVkbd,
+    #[cfg(target_os = "linux")]
     X11Xtest,
+    #[cfg(target_os = "windows")]
+    WindowsSendInput,
+    #[cfg(target_os = "macos")]
+    MacosQuartz,
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    Unsupported,
 }
 
 impl BackendKind {
     pub fn label(self) -> &'static str {
         match self {
+            #[cfg(target_os = "linux")]
             BackendKind::WaylandVkbd => "wayland-vkbd",
+            #[cfg(target_os = "linux")]
             BackendKind::X11Xtest => "x11-xtest",
+            #[cfg(target_os = "windows")]
+            BackendKind::WindowsSendInput => "win32-sendinput",
+            #[cfg(target_os = "macos")]
+            BackendKind::MacosQuartz => "macos-quartz",
+            #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+            BackendKind::Unsupported => "unsupported",
         }
     }
 }
@@ -196,8 +220,16 @@ impl ControlKey {
 }
 
 enum Inner {
+    #[cfg(target_os = "linux")]
     Wayland(Box<Vkbd>),
+    #[cfg(target_os = "linux")]
     X11(Box<Xtest>),
+    #[cfg(target_os = "windows")]
+    Windows(Box<WindowsInjector>),
+    #[cfg(target_os = "macos")]
+    Macos(Box<MacosInjector>),
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    Unsupported(PhantomData<()>),
 }
 
 pub struct Injector {
@@ -207,8 +239,16 @@ pub struct Injector {
 impl Injector {
     pub fn connect(kind: BackendKind) -> Result<Self> {
         let inner = match kind {
+            #[cfg(target_os = "linux")]
             BackendKind::WaylandVkbd => Inner::Wayland(Box::new(Vkbd::connect()?)),
+            #[cfg(target_os = "linux")]
             BackendKind::X11Xtest => Inner::X11(Box::new(Xtest::connect()?)),
+            #[cfg(target_os = "windows")]
+            BackendKind::WindowsSendInput => Inner::Windows(Box::new(WindowsInjector::connect()?)),
+            #[cfg(target_os = "macos")]
+            BackendKind::MacosQuartz => Inner::Macos(Box::new(MacosInjector::connect()?)),
+            #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+            BackendKind::Unsupported => bail!("key injection is not supported on this platform"),
         };
         Ok(Self { inner })
     }
@@ -217,8 +257,16 @@ impl Injector {
     /// characters; when it returns true the call fails with `cancelled`.
     pub fn type_text<F: Fn() -> bool>(&mut self, text: &str, cancelled: &F) -> Result<()> {
         match &mut self.inner {
+            #[cfg(target_os = "linux")]
             Inner::Wayland(vkbd) => vkbd.type_text(text, Duration::from_millis(1), cancelled),
+            #[cfg(target_os = "linux")]
             Inner::X11(xtest) => xtest.type_text(text, Duration::from_millis(10), cancelled),
+            #[cfg(target_os = "windows")]
+            Inner::Windows(injector) => injector.type_text(text, cancelled),
+            #[cfg(target_os = "macos")]
+            Inner::Macos(injector) => injector.type_text(text, cancelled),
+            #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+            Inner::Unsupported(_) => bail!("key injection is not supported on this platform"),
         }
     }
 
@@ -227,16 +275,32 @@ impl Injector {
     /// application.
     pub fn tap_control(&mut self, key: ControlKey) -> Result<()> {
         match &mut self.inner {
+            #[cfg(target_os = "linux")]
             Inner::Wayland(vkbd) => vkbd.tap_layout_key(key.evdev(), Duration::from_millis(8)),
+            #[cfg(target_os = "linux")]
             Inner::X11(xtest) => xtest.tap_evdev(key.evdev(), Duration::from_millis(8)),
+            #[cfg(target_os = "windows")]
+            Inner::Windows(injector) => injector.tap_control(key),
+            #[cfg(target_os = "macos")]
+            Inner::Macos(injector) => injector.tap_control(key),
+            #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+            Inner::Unsupported(_) => bail!("key injection is not supported on this platform"),
         }
     }
 
     /// Hold the given modifiers around one key tap (Ctrl+C, Shift+Left, ...).
     pub fn tap_chord(&mut self, mods: &[Modifier], key: ControlKey) -> Result<()> {
         match &mut self.inner {
+            #[cfg(target_os = "linux")]
             Inner::Wayland(vkbd) => vkbd.tap_chord(mods, key.evdev()),
+            #[cfg(target_os = "linux")]
             Inner::X11(xtest) => xtest.tap_chord(mods, key.evdev()),
+            #[cfg(target_os = "windows")]
+            Inner::Windows(injector) => injector.tap_chord(mods, key),
+            #[cfg(target_os = "macos")]
+            Inner::Macos(injector) => injector.tap_chord(mods, key),
+            #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+            Inner::Unsupported(_) => bail!("key injection is not supported on this platform"),
         }
     }
 
@@ -402,7 +466,7 @@ impl InjectHandle {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
 

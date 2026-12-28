@@ -2,7 +2,7 @@
 
 Updated: 2026-12-28.
 
-Kibo is a Linux virtual keyboard, writing assistant, clipboard manager and online translator written in Rust with GTK4. Release versions are derived only from git tags; the workspace version is the `0.0.0` placeholder until CI sets it from a tag.
+Kibo is a virtual keyboard, writing assistant, clipboard manager and online translator written in Rust with GTK4 for Linux, Windows and macOS, plus a standalone Java Android IME app. Release versions are derived only from git tags; the workspace version is the `0.0.0` placeholder until CI sets it from a tag.
 
 ## Capabilities
 
@@ -19,7 +19,7 @@ Kibo is a Linux virtual keyboard, writing assistant, clipboard manager and onlin
 | Emoji and kaomoji | Unicode Emoji 18.0 data set (3963 entries), categories, recents, favorites, skin tones, English/Arabic search; 200 built-in kaomoji and user kaomoji CLI; glyph coverage filtering |
 | Voice and GIF | External `whisper-cli` transcription with `pw-record`/`parecord`/`arecord`; consent-gated HTTPS model fetch; optional KLIPY GIF CLI |
 | Configuration | Lenient per-field `config.json`, atomic save, unknown-field preservation, corrupt-file protection, warnings for rejected fields, CLI set/export/import/reset and per-application rules |
-| Packaging | Tarball, `.deb`, `.rpm`, Arch `.pkg.tar.zst`, Alpine `.apk`, AppImage and Flatpak bundle definitions; private bundled `libgtk4-layer-shell.so.0` with runpath; AppStream metadata, desktop entry, icon and man page |
+| Packaging | Linux: tarball, `.deb`, `.rpm`, Arch `.pkg.tar.zst`, Alpine `.apk`, AppImage and Flatpak (`org.gnome.Platform//51`); Windows: portable x86_64/arm64 ZIP with GTK4 DLLs; macOS: arm64/x86_64 `Kibo.app` in DMG and tar.gz; Android: universal APK (minSdk 21, targetSdk 35) built with Android SDK tools without Gradle |
 
 ## Verification
 
@@ -33,12 +33,20 @@ Verified in the Ubuntu 24.04 x86_64 workspace with Rust 1.101.0:
 - Live provider checks reported MyMemory, Google, Microsoft, Yandex, Apertium, Mozhi, DuckDuckGo, Reverso and Libre available; DeepL rate-limited (HTTP 429), Lingva blocked by an HTML challenge, and LibreTranslate unavailable without a server URL.
 - Local package checks on Ubuntu 24.04 x86_64: Debian package build and extraction, tarball install and run, Arch package assembly with `.PKGINFO`, user install script, and AppImage build with `--version` in extract-and-run mode all succeeded; the release binary carries the `$ORIGIN/../lib/kibo` runpath and finds its bundled layer-shell library after extraction or installation.
 
+Platform work added for Windows, macOS and Android:
+
+- `kibo-platform`: non-Linux static key-row table, Win32 `SendInput` injection and clipboard/foreground-window helpers, macOS CoreGraphics `CGEvent` injection and pasteboard polling, honest `doctor` reports for unimplemented tray/input-source features.
+- `kibo-app`: cfg-gated Linux layer-shell/X11 paths, native Windows/macOS window style and placement helpers, config/data fallbacks to `%USERPROFILE%` on Windows.
+- `android/`: pure Java `InputMethodService` with Arabic and English layouts, numbers/symbols, Shift, Backspace, Space and Enter.
+- `scripts/build-windows.sh`, `scripts/build-macos.sh`, `scripts/build-android.sh`; CI jobs for Windows (UCRT64 x86_64, CLANGARM64 arm64), macOS (x86_64, arm64) and Android.
+
 Not verified in this environment:
 
 - Real Wayland desktops with physical touch screens, tray hosts, multi-monitor layouts and every compositor; Sway/X11 end-to-end suites were not re-run after the latest UI and data changes.
 - GNOME/KDE Wayland injection (requires portal/libei), AT-SPI password-field protection, clipboard thumbnails and an in-keyboard GIF picker.
 - Real microphone, `whisper-cli` models, `fbcli`, gamepad hardware, `hyprctl` switching and every provider/language pair under rate limits.
-- RPM, Alpine APK and Flatpak installation on real desktops outside CI; Flatpak sandbox permissions and rendering on a real desktop.
+- RPM, Alpine APK, Flatpak, Windows ZIP, macOS app and Android APK installation on real devices outside CI; Windows/macOS focus behavior, macOS Accessibility permission flow, Windows/macOS layout switching, tray and input-source adapters on non-Linux systems.
+- Android IME on a real device or emulator (the CI build verifies the APK structure, manifest, minSdk/targetSdk and signature only).
 
 ## Known limitations
 

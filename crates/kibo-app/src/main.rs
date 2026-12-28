@@ -1,4 +1,8 @@
-//! Kibo — Linux virtual keyboard (CLI entry point and single-instance wiring).
+//! Kibo — cross-platform virtual keyboard (CLI entry point and single-instance wiring).
+#![cfg_attr(
+    all(target_os = "windows", not(debug_assertions)),
+    windows_subsystem = "windows"
+)]
 
 mod app;
 mod assist;
@@ -7,6 +11,7 @@ mod clipboard_cli;
 mod clipboard_window;
 mod compact_row;
 mod config_cli;
+mod desktop;
 mod dictionary_cli;
 mod edit;
 mod emoji_cli;
@@ -33,6 +38,7 @@ mod voice_cli;
 mod voice_ui;
 mod watch;
 mod window;
+#[cfg(target_os = "linux")]
 mod x11;
 
 use std::cell::RefCell;
@@ -54,7 +60,7 @@ const APP_ID: &str = "io.github.alaa91h.Kibo";
 #[command(
     name = "kibo",
     version,
-    about = "Kibo — لوحة مفاتيح افتراضية ذكية لينكس · Linux virtual keyboard"
+    about = "Kibo — لوحة مفاتيح افتراضية ذكية · Smart virtual keyboard for Linux, Windows and macOS"
 )]
 struct Cli {
     #[command(subcommand)]

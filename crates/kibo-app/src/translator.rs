@@ -18,6 +18,7 @@ use std::time::Duration;
 use gtk4::Button;
 use gtk4::glib;
 use gtk4::prelude::*;
+#[cfg(target_os = "linux")]
 use gtk4_layer_shell::LayerShell as _;
 use kibo_core::config::TranslationConfig;
 use kibo_core::translate::{PROVIDERS, language as find_language, provider_info, swap_direction};
@@ -26,7 +27,9 @@ use kibo_platform::inject::{BackendKind, ControlKey, InjectAction};
 use kibo_platform::translate::{self, Outcome, Request};
 
 use crate::app::{KeyKind, KeyboardApp, Page, escape};
-use crate::{rows, x11};
+use crate::rows;
+#[cfg(target_os = "linux")]
+use crate::x11;
 
 /// Longest text kept in the panel buffer.
 pub(crate) const MAX_INPUT_CHARS: usize = 1000;
@@ -148,6 +151,7 @@ pub(crate) fn sync_bar(st: &mut KeyboardApp) {
     if !st.translator_open {
         return;
     }
+    #[cfg(target_os = "linux")]
     match st.backend {
         BackendKind::WaylandVkbd => {
             let bottom = st.wayland_bottom + st.window.height().max(1) + 6;
@@ -190,10 +194,40 @@ pub(crate) fn sync_bar(st: &mut KeyboardApp) {
             }
         }
     }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = &st.backend;
+        let bar_w = st.translate_window.width().max(1);
+        let bar_h = st.translate_window.height();
+        if bar_h < 2 {
+            return;
+        }
+        let top = crate::app::monitor_geometry()
+            .map(|area| area.y())
+            .unwrap_or(0);
+        let (x, y) = bar_position(
+            st.x11_pos.0,
+            st.x11_pos.1,
+            st.window.width().max(1),
+            bar_w,
+            bar_h,
+            top,
+        );
+        if (x, y) == st.translate_pos && st.translate_placed {
+            return;
+        }
+        crate::desktop::place_window(&st.translate_window, x, y, bar_w, bar_h, true);
+        st.translate_pos = (x, y);
+        st.translate_placed = true;
+        st.emit(&format!(
+            "KIBO translate bar x={x} y={y} size={bar_w}x{bar_h}"
+        ));
+    }
 }
 
 /// X11 map handler for the translation bar: make it a no-focus, above window
 /// and place it above the keyboard.
+#[cfg(target_os = "linux")]
 pub(crate) fn on_bar_map(state: &Rc<RefCell<KeyboardApp>>) {
     let st = Rc::clone(state);
     glib::timeout_add_local_once(Duration::from_millis(120), move || {
@@ -301,7 +335,10 @@ fn set_open(state: &Rc<RefCell<KeyboardApp>>, open: bool) {
     };
     if let Some(bar) = bar {
         bar.set_visible(true);
+        #[cfg(target_os = "linux")]
         bar.present();
+        #[cfg(not(target_os = "linux"))]
+        crate::desktop::show_no_focus(&bar, true);
         sync_bar(&mut state.borrow_mut());
     }
     rows::rebuild_rows(state);

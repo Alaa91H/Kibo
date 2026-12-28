@@ -2,12 +2,11 @@
 //! mode and paste that converts forbidden digits before Ctrl+V.
 
 use std::cell::RefCell;
-use std::io::Write as _;
-use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::time::Duration;
 
 use gtk4::glib;
+use kibo_platform::clipboard::{self, ClipboardBackend};
 use kibo_platform::inject::{BackendKind, ControlKey, InjectAction, Modifier};
 
 use crate::app::KeyboardApp;
@@ -240,30 +239,27 @@ pub(crate) fn paste_long(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
 /// fork into the background once they own the selection, so this returns
 /// quickly.
 pub(crate) fn set_clipboard_text(backend: BackendKind, text: &str) -> Result<(), String> {
-    let (program, args): (&str, &[&str]) = match backend {
-        BackendKind::WaylandVkbd => ("wl-copy", &[]),
-        BackendKind::X11Xtest => ("xclip", &["-selection", "clipboard", "-i"]),
+    #[cfg(target_os = "linux")]
+    let clipboard_backend = match backend {
+        BackendKind::WaylandVkbd => ClipboardBackend::WlrDataControl,
+        BackendKind::X11Xtest => ClipboardBackend::XFixes,
     };
-    // stdout/stderr are not piped: wl-copy and xclip fork into the background
-    // to own the selection, and reading a pipe to EOF would block until that
-    // background process exits.
-    let mut child = Command::new(program)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|err| format!("{program}: {err}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(text.as_bytes())
-            .map_err(|err| format!("{program} stdin: {err}"))?;
-    }
-    let status = child.wait().map_err(|err| format!("{program}: {err}"))?;
-    if !status.success() {
-        return Err(format!("{program} exited with {status}"));
-    }
-    // Give the owner a moment to publish the selection before Ctrl+V runs.
-    std::thread::sleep(Duration::from_millis(120));
+    #[cfg(target_os = "windows")]
+    let clipboard_backend = {
+        let _ = backend;
+        ClipboardBackend::WindowsClipboard
+    };
+    #[cfg(target_os = "macos")]
+    let clipboard_backend = {
+        let _ = backend;
+        ClipboardBackend::MacosPasteboard
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    let clipboard_backend = {
+        let _ = backend;
+        return Err("clipboard write is not supported on this platform".into());
+    };
+    clipboard::write_text(clipboard_backend, text)?;
+    std::thread::sleep(Duration::from_millis(80));
     Ok(())
 }

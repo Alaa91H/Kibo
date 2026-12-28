@@ -3,8 +3,9 @@
 //!
 //! The click is a short project-generated WAV (`data/sounds/click.wav`, CC0).
 //! Playback uses the first available session player (`canberra-gtk-play`,
-//! `paplay`, `pw-play`, `aplay`). When none is installed or the file is not
-//! found, nothing is played; the keyboard never fails because of sound.
+//! `paplay`, `pw-play`, `aplay`, `afplay` on macOS). When none is installed or
+//! the file is not found, nothing is played; the keyboard never fails because
+//! of sound.
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -28,6 +29,8 @@ fn player() -> Option<Player> {
             Some(("pw-play", &[]))
         } else if which("aplay") {
             Some(("aplay", &["-q"]))
+        } else if which("afplay") {
+            Some(("afplay", &[]))
         } else {
             None
         }
@@ -51,7 +54,10 @@ fn resolve_sound_path() -> Option<PathBuf> {
     if let Some(data) = std::env::var_os("XDG_DATA_HOME").filter(|value| !value.is_empty()) {
         candidates.push(PathBuf::from(data).join("kibo/data/sounds/click.wav"));
     }
-    if let Some(home) = std::env::var_os("HOME").filter(|value| !value.is_empty()) {
+    let home = std::env::var_os("HOME").filter(|value| !value.is_empty());
+    #[cfg(target_os = "windows")]
+    let home = home.or_else(|| std::env::var_os("USERPROFILE").filter(|value| !value.is_empty()));
+    if let Some(home) = home {
         candidates.push(PathBuf::from(home).join(".local/share/kibo/data/sounds/click.wav"));
     }
     candidates.push(PathBuf::from("/usr/share/kibo/data/sounds/click.wav"));

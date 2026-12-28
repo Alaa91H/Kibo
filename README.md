@@ -1,21 +1,21 @@
 # Kibo
 
-Kibo is a virtual keyboard, writing assistant and online translator for Linux desktops. It is written in Rust with GTK4, types into the focused application without taking keyboard focus, follows the active system layout (including Arabic), and runs on Wayland (wlroots layer-shell) and X11.
+Kibo is a virtual keyboard, writing assistant and online translator. The desktop app is written in Rust with GTK4 and runs on Linux (Wayland wlroots layer-shell and X11), Windows and macOS; a standalone Android input method (IME) app with Arabic and English keyboards is included. Desktop builds follow the active system layout (including Arabic), type into the focused application, and keep the keyboard window out of the way.
 
 [![CI](https://github.com/Alaa91H/Kibo/actions/workflows/ci.yml/badge.svg)](https://github.com/Alaa91H/Kibo/actions/workflows/ci.yml)
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 
 ## Features
 
-- **Virtual keyboard** — GTK4 window built from the active XKB layout, with a full-width draggable toolbar, Shift latch, Caps Lock, Ctrl/Alt/Super modifiers (latched or locked), Backspace/Enter, repeat for Space, Backspace, Delete and arrows, and single-instance D-Bus commands (`show`, `hide`, `toggle`, `quit`).
-- **No focus stealing** — Wayland layer-shell (`keyboard_mode=none`) on wlroots compositors; on X11, `WM_HINTS.input=False`, above/utility hints and restoration of the previously focused window after first map.
-- **Text injection** — `zwp_virtual_keyboard_v1` on Wayland and XTest on X11 from a background worker, so long text does not block the window. Injection stops when the keyboard hides or quits. Arabic lam-alef presentation forms are decomposed, diacritics are sent with Shift, and complex emoji fall back to clipboard paste with clipboard restoration.
+- **Virtual keyboard** — GTK4 window built from the active layout, with a full-width draggable toolbar, Shift latch, Caps Lock, Ctrl/Alt/Super modifiers (latched or locked), Backspace/Enter, repeat for Space, Backspace, Delete and arrows. Linux also has single-instance D-Bus commands (`show`, `hide`, `toggle`, `quit`).
+- **No focus stealing** — Wayland layer-shell (`keyboard_mode=none`) on wlroots compositors; on X11, `WM_HINTS.input=False`, above/utility hints and restoration of the previously focused window after first map; on Windows, a no-activate tool window (`WS_EX_NOACTIVATE`, optional `HWND_TOPMOST`); on macOS, a floating `NSWindow` that joins all spaces (best-effort, depends on the frontmost app).
+- **Text injection** — `zwp_virtual_keyboard_v1` on Wayland, XTest on X11, Win32 `SendInput` on Windows and CoreGraphics `CGEvent` on macOS, from a background worker so long text does not block the window. Injection stops when the keyboard hides or quits. Arabic lam-alef presentation forms are decomposed, diacritics are sent with Shift, and complex emoji fall back to clipboard paste with clipboard restoration. macOS requires Accessibility permission (System Settings → Privacy & Security → Accessibility).
 - **Pages** — letters, numbers and symbols (`123`), emoji browser, clipboard history, function keys (`Fn`), text-editing panel, phone dial pad, settings and translation bar. Long-press opens one shared popup for alternates, emoji skin tones and clipboard actions; the first alternate has a configurable hint.
-- **Layouts and digits** — 76 writing layouts mapped to XKB layout/variant pairs, system-layout switching through Sway/i3 IPC, Hyprland `hyprctl` or X11 XKB groups, a custom input-language cycle list, and a JSON layout editor with drag-and-drop key swapping, label/text editing, row/key limits (8 rows × 16 keys) and live apply. Western digits are the default; Arabic-Indic digits are an opt-in style shown only on Arabic-script layouts and pure digit keys. Internal text paths always use Latin digits.
+- **Layouts and digits** — 76 writing layouts: XKB layout/variant pairs on Linux, and the same key rows from an embedded table on Windows and macOS. System-layout switching runs through Sway/i3 IPC, Hyprland `hyprctl` or X11 XKB groups on Linux (not implemented on Windows or macOS), with a custom input-language cycle list and a JSON layout editor with drag-and-drop key swapping, label/text editing, row/key limits (8 rows × 16 keys) and live apply. Western digits are the default; Arabic-Indic digits are an opt-in style shown only on Arabic-script layouts and pure digit keys. Internal text paths always use Latin digits.
 - **Keyboard options** — number row, permanent Super/arrow row, new-line key (Shift+Enter), compact language-beside-Space bottom row, split keyboard, RTL interface with left-to-right key rows, free/center/custom position modes, margins, font size, key height/spacing, corner radius, opacity, key text color and key sounds.
 - **Typing aids** — local English/Arabic suggestions from built-in lists, frequency lists, learned words and a personal dictionary; Arabic spelling folds; profanity filter; bundled Hunspell English/Arabic dictionaries; optional autocorrect with Backspace undo; nearby-key and middle-slot correction; opt-in next-word prediction; double-space period; punctuation spacing; text shortcuts; sentence capitalization; curated grammar/tashkeel hints; emoji suggestions. No keystroke log and no reading of the target application.
-- **Swipe, gestures and input devices** — swipe typing over letter keys with a drawn trail; space-bar cursor drag, swipe Backspace to delete words, swipe down to hide and left swipe to delete clipboard entries; optional feedbackd haptics, Linux evdev gamepad navigation and key sounds through `canberra-gtk-play`, `paplay`, `pw-play` or `aplay`.
-- **Clipboard history** — focus-free watching through `wlr-data-control` on Wayland or XFixes on X11, classification (text, link, OTP, email, phone), filters, pinned items, one-hour expiry for unpinned items, pause/persist controls, quick-paste chip, a focusable manager window with paging and multi-select delete, long-text paste with clipboard restoration, and encrypted on-disk storage (ChaCha20-Poly1305, owner-only keys and files). Offers marked as passwords are skipped.
+- **Swipe, gestures and input devices** — swipe typing over letter keys with a drawn trail; space-bar cursor drag, swipe Backspace to delete words, swipe down to hide and left swipe to delete clipboard entries; optional feedbackd haptics, Linux evdev gamepad navigation and key sounds through `canberra-gtk-play`, `paplay`, `pw-play`, `aplay` or macOS `afplay`.
+- **Clipboard history** — focus-free watching through `wlr-data-control` on Wayland, XFixes on X11, Win32 clipboard polling on Windows or the macOS pasteboard through `pbpaste`/`pbcopy`, classification (text, link, OTP, email, phone), filters, pinned items, one-hour expiry for unpinned items, pause/persist controls, quick-paste chip, a focusable manager window with paging and multi-select delete, long-text paste with clipboard restoration, and encrypted on-disk storage (ChaCha20-Poly1305, owner-only keys and files). Offers marked as passwords are skipped on Linux.
 - **Text-editing panel** — word jumps, arrows, Home/End, Select, All, Copy, Cut, Paste, Undo/Redo, Backspace/Delete, up/down and terminal mode (`Ctrl+Shift+C/X/V`).
 - **Online translation** — twelve selectable keyless/free providers: MyMemory (default), Google, Microsoft (Edge Translate), DeepL, Yandex, Apertium, Lingva, Mozhi, DuckDuckGo, Reverso, Libre and LibreTranslate (custom server). The translation bar has source/target pickers over 75 languages with local script detection, swap, consent card, availability check with a fixed `hello` probe, in-memory LRU cache, HTTP 429 backoff, preview when focus changes, and 30-second undo. User text needs explicit consent; responses are sanitised, redirects refused, and no translation history is stored on disk.
 - **Emoji and kaomoji** — Unicode Emoji 18.0 set (3963 fully-qualified entries) with categories, recents, favorites, skin tones and English/Arabic search; 200 built-in kaomoji and user kaomoji managed by CLI.
@@ -26,18 +26,23 @@ Kibo is a virtual keyboard, writing assistant and online translator for Linux de
 
 ## Platform support
 
-| Environment | Injection | No-focus window | Layout switch | Clipboard | Status |
+| Platform | Injection | No-focus window | Layout switch | Clipboard | Status |
 |---|---|---|---|---|---|
-| Sway / wlroots Wayland | `zwp_virtual_keyboard_v1` | layer-shell `top`, `keyboard_mode=none` | Sway IPC | `wlr-data-control` | Supported; tested in headless Sway |
-| X11 | XTest | X11 hints, first-map focus restore | XKB groups | XFixes | Supported; tested in Xvfb + Openbox |
-| Hyprland Wayland | wlroots virtual keyboard | layer-shell | `hyprctl` | `wlr-data-control` | Input switching implemented; full session not verified |
-| GNOME / KDE Wayland | Not supported without portal/libei | — | — | partial | Injection and layer-shell are unavailable |
+| Linux: Sway / wlroots Wayland | `zwp_virtual_keyboard_v1` | layer-shell `top`, `keyboard_mode=none` | Sway IPC | `wlr-data-control` | Supported; tested in headless Sway |
+| Linux: X11 | XTest | X11 hints, first-map focus restore | XKB groups | XFixes | Supported; tested in Xvfb + Openbox |
+| Linux: Hyprland Wayland | wlroots virtual keyboard | layer-shell | `hyprctl` | `wlr-data-control` | Input switching implemented; full session not verified |
+| Linux: GNOME / KDE Wayland | Not supported without portal/libei | — | — | partial | Injection and layer-shell are unavailable |
+| Windows 10/11 x86_64, arm64 | Win32 `SendInput` (Unicode text) | Tool window with `WS_EX_NOACTIVATE`, optional topmost | Not implemented | Win32 clipboard polling | Built and packaged in CI; real-desktop behavior depends on the foreground window |
+| macOS 12+ arm64, x86_64 | CoreGraphics `CGEvent` (needs Accessibility permission) | Floating `NSWindow` (best-effort) | Not implemented | `pbcopy` / `pbpaste` polling | Built and packaged in CI; best-effort focus behavior |
+| Android 5.0+ (API 21+), all architectures | Android InputMethodService | System keyboard (IME) | Arabic / English toggle | Not included | Universal APK; standalone IME with letters, numbers, symbols, Shift, Backspace, Space and Enter |
+
+On Windows and macOS the system tray, Linux keyboard-layout adapters, tray host, haptics, evdev gamepad, feedback and D-Bus single-instance commands are not implemented; `kibo doctor` reports these as `unsupported`. Discovery of the active focused app on macOS is not implemented. These desktop limitations are reported by `doctor` instead of being hidden.
 
 Kibo is a Linux desktop application: no root, udev rules, `uinput` or kernel modules are used. Headless test sessions and simulated input are not a substitute for every real desktop, physical touch screen, microphone, gamepad, tray host or compositor.
 
 ## Install and packages
 
-Release binaries target Linux x86_64 and aarch64. Built binaries require glibc 2.39+ and GTK 4.14+ (Ubuntu 24.04 or equivalent, Debian 13+, Fedora 40+, Arch, openSUSE Tumbleweed). Alpine packages are built natively with musl on Alpine 3.25+.
+Release binaries target Linux x86_64 and aarch64, Windows x86_64 and arm64, macOS x86_64 and arm64, and a universal Android APK (API 21+). Linux binaries require glibc 2.39+ and GTK 4.14+ (Ubuntu 24.04 or equivalent, Debian 13+, Fedora 40+, Arch, openSUSE Tumbleweed). Alpine packages are built natively with musl on Alpine 3.25+.
 
 | Format | Target |
 |---|---|
@@ -47,9 +52,12 @@ Release binaries target Linux x86_64 and aarch64. Built binaries require glibc 2
 | `.pkg.tar.zst` | Arch Linux, Manjaro, EndeavourOS |
 | `.apk` | Alpine Linux, postmarketOS |
 | `.AppImage` | Portable glibc Linux |
-| `.flatpak` | Flatpak hosts using `org.freedesktop.Platform//26.08` |
+| `.flatpak` | Flatpak hosts using `org.gnome.Platform//51` |
+| Windows portable `.zip` | Windows 10/11; `kibo.exe` with GTK4 DLLs, loaders, schemas and data |
+| macOS `.dmg` and `.tar.gz` | `Kibo.app` with bundled dynamic libraries; ad-hoc signed, arm64 and x86_64 builds |
+| Android `.apk` | Universal APK; enable Kibo in Android Settings → System → Languages & input → On-screen keyboard |
 
-Private copies of `libgtk4-layer-shell.so.0` are bundled in native packages and loaded through an `$ORIGIN/../lib/kibo` runpath. Flatpak builds the library from source inside the sandbox. Flatpak bundles support Wayland layer-shell and virtual-keyboard; sandbox permissions limit direct access to some compositor features.
+Private copies of `libgtk4-layer-shell.so.0` are bundled in native Linux packages and loaded through an `$ORIGIN/../lib/kibo` runpath. Flatpak builds the library from source inside the sandbox. Flatpak bundles support Wayland layer-shell and virtual-keyboard; sandbox permissions limit direct access to some compositor features. Windows and macOS bundles include the GTK4 runtime, so a separate GTK installation is not required.
 
 ## Build from source
 
@@ -81,11 +89,26 @@ bash scripts/build-appimage.sh
 bash scripts/build-flatpak.sh    # needs flatpak-builder and cargo-sources.json
 ```
 
+Build the Windows, macOS and Android packages:
+
+```bash
+# Windows: run inside MSYS2 (UCRT64 for x86_64, CLANGARM64 for arm64)
+# Packages: mingw-w64-ucrt-x86_64-{gtk4,rust,pkgconf,gcc} zip
+bash scripts/build-windows.sh
+
+# macOS: needs Homebrew gtk4 and dylibbundler
+brew install gtk4 dylibbundler
+bash scripts/build-macos.sh
+
+# Android: needs Android SDK platform 35+, build-tools, JDK 17 and zip
+ANDROID_HOME="$HOME/Android/Sdk" bash scripts/build-android.sh
+```
+
 ## Commands
 
 | Command | Purpose |
 |---|---|
-| `kibo` / `show` / `hide` / `toggle` / `quit` | Show, hide, toggle or quit the running instance over D-Bus |
+| `kibo` / `show` / `hide` / `toggle` / `quit` | Show, hide, toggle or quit the running instance (D-Bus on Linux, GApplication on Windows/macOS) |
 | `kibo doctor [--json]` | Report platform capabilities as `supported`, `partial` or `unsupported` with reasons |
 | `kibo settings [--close]` / `--undo` / `--page NAME` / `--search QUERY` | Open, close or navigate the settings window, or undo the last change |
 | `kibo set <key> <value>` | Validate, apply and save one setting |

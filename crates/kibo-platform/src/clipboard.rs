@@ -7,6 +7,8 @@
 //! [`ClipboardEvent`]. The watcher has no size limit: text of any length is
 //! delivered whole (X11 large selections use `INCR` transfers, ADR-0016).
 
+use std::io::Write as _;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
@@ -93,6 +95,36 @@ impl ClipboardSink {
             self.send(ClipboardEvent::Text(text));
         }
     }
+}
+
+/// Replace the system clipboard text.
+///
+/// Wayland uses `wl-copy`; X11 uses `xclip`. Both fork into the background to
+/// own the selection, so stdout/stderr are not piped. A short pause lets the
+/// new owner publish the selection before a paste shortcut runs.
+pub fn write_text(backend: ClipboardBackend, text: &str) -> Result<(), String> {
+    let (program, args): (&str, &[&str]) = match backend {
+        ClipboardBackend::WlrDataControl => ("wl-copy", &[]),
+        ClipboardBackend::XFixes => ("xclip", &["-selection", "clipboard", "-i"]),
+    };
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|err| format!("{program}: {err}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(text.as_bytes())
+            .map_err(|err| format!("{program} stdin: {err}"))?;
+    }
+    let status = child.wait().map_err(|err| format!("{program}: {err}"))?;
+    if !status.success() {
+        return Err(format!("{program} exited with {status}"));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(120));
+    Ok(())
 }
 
 /// Start the clipboard watcher thread and call `notify` after every event is

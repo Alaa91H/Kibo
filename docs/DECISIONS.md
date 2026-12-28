@@ -137,3 +137,19 @@ Short records of the decisions that shape Kibo. Each entry states the context, t
 **Decision.** Keep a single workflow file using current action releases, a check job, x86_64/aarch64 packaging, native Alpine packaging, Flatpak verification and a tag-gated release job that uploads checksummed artifacts.
 
 **Consequences.** Branch and pull-request runs verify build and packaging health; only tag pushes publish releases.
+
+## 18. Windows and macOS ports without layer-shell
+
+**Context.** Windows and macOS have no wlr-layer-shell or X11, and MSYS2/Homebrew do not provide `libxkbcommon`.
+
+**Decision.** Keep GTK4 and the shared UI, embed generated key rows for non-Linux builds, and add cfg-gated platform modules: Win32 `SendInput`, clipboard polling and foreground-window lookup on Windows; CoreGraphics `CGEvent` and `pbpaste`/`pbcopy` on macOS. Native window helpers set a no-activate tool window on Windows and a floating `NSWindow` on macOS. Unimplemented Linux-only integrations (tray, layout switching, haptics, evdev gamepad) are reported as `unsupported` by `kibo doctor`.
+
+**Consequences.** The desktop app compiles and packages for Windows and macOS without Linux libraries. Injection and clipboard work on real desktops, while focus behavior is best-effort, macOS needs Accessibility permission, and layout switching on Windows/macOS remains unimplemented.
+
+## 19. Standalone Android IME without Gradle or AndroidX
+
+**Context.** Android packaging must stay reproducible with the existing release tooling and include all architectures in one artifact.
+
+**Decision.** Implement the Android keyboard as a pure Java `InputMethodService` with a custom Canvas-drawn view, and build it with `aapt2`, `javac`, `d8`, `zipalign` and `apksigner` into one universal APK (minSdk 21, targetSdk 35). CI signs with an ephemeral key unless a release keystore is provided through environment variables.
+
+**Consequences.** No Gradle daemon, AndroidX dependency or per-ABI split is needed. The Android app provides the core on-screen keyboard (Arabic/English, numbers, symbols, Shift, Backspace, Space, Enter) and does not include the desktop translation, clipboard-history, writing-aid, tray or voice features.

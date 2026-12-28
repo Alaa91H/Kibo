@@ -41,7 +41,10 @@ pub mod input_layouts;
 pub mod keys;
 pub mod layout;
 pub mod layout_json;
+#[cfg(not(target_os = "linux"))]
+mod layout_table;
 pub mod pages;
+mod paths;
 pub mod placement;
 pub mod profanity;
 pub mod settings_history;

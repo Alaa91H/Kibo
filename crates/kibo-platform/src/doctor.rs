@@ -1,6 +1,8 @@
 //! Doctor-style capability report (`kibo doctor`): what THIS build supports.
 
+#[cfg(target_os = "linux")]
 use crate::clipboard::{self, ClipboardBackend};
+#[cfg(target_os = "linux")]
 use crate::inject::BackendKind;
 use crate::probe::Capabilities;
 
@@ -14,27 +16,47 @@ impl Capabilities {
         let backend = self.backend();
         let mut lines = vec![("key injection", backend.status, backend.detail.clone())];
 
-        if self.session == "wayland" {
-            if self.wayland.as_ref().is_some_and(|w| w.layer_shell) {
-                lines.push(("no focus steal", "supported", "wlr-layer-shell-v1".into()));
-            } else {
+        #[cfg(target_os = "linux")]
+        {
+            if self.session == "wayland" {
+                if self.wayland.as_ref().is_some_and(|w| w.layer_shell) {
+                    lines.push(("no focus steal", "supported", "wlr-layer-shell-v1".into()));
+                } else {
+                    lines.push((
+                        "no focus steal",
+                        "unsupported",
+                        "no zwlr_layer_shell_v1; no verified no-focus overlay path".into(),
+                    ));
+                }
+            } else if self.session == "x11" {
                 lines.push((
                     "no focus steal",
-                    "unsupported",
-                    "no zwlr_layer_shell_v1; no verified no-focus overlay path".into(),
+                    "partial",
+                    "X11 WM hints (WM_HINTS.input=False, no WM_TAKE_FOCUS); the first map takes focus once and Kibo restores the previous window; depends on the window manager"
+                        .into(),
                 ));
+            } else {
+                lines.push(("no focus steal", "unsupported", "no session".into()));
             }
-        } else if self.session == "x11" {
-            lines.push((
-                "no focus steal",
-                "partial",
-                "X11 WM hints (WM_HINTS.input=False, no WM_TAKE_FOCUS); the first map takes focus once and Kibo restores the previous window; depends on the window manager"
-                    .into(),
-            ));
-        } else {
-            lines.push(("no focus steal", "unsupported", "no session".into()));
         }
+        #[cfg(target_os = "windows")]
+        lines.push((
+            "no focus steal",
+            "partial",
+            "Win32 tool window with WS_EX_NOACTIVATE and HWND_TOPMOST; typing goes to the foreground window and depends on it"
+                .into(),
+        ));
+        #[cfg(target_os = "macos")]
+        lines.push((
+            "no focus steal",
+            "partial",
+            "AppKit floating window with NSWindowCollectionBehavior; best-effort only, depends on the frontmost app and Accessibility permission"
+                .into(),
+        ));
+        #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+        lines.push(("no focus steal", "unsupported", "no session".into()));
 
+        #[cfg(target_os = "linux")]
         let clipboard: (&'static str, &'static str, String) = match self.session.as_str() {
             "wayland" => {
                 if clipboard::choose(BackendKind::WaylandVkbd, self.wayland.as_ref(), None)
@@ -79,6 +101,21 @@ impl Capabilities {
             }
             _ => ("clipboard watch", "unsupported", "no session".into()),
         };
+        #[cfg(target_os = "windows")]
+        let clipboard: (&'static str, &'static str, String) = (
+            "clipboard watch",
+            "supported",
+            "Win32 clipboard polling (history panel)".into(),
+        );
+        #[cfg(target_os = "macos")]
+        let clipboard: (&'static str, &'static str, String) = (
+            "clipboard watch",
+            "supported",
+            "macOS pasteboard polling via pbpaste (history panel)".into(),
+        );
+        #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+        let clipboard: (&'static str, &'static str, String) =
+            ("clipboard watch", "unsupported", "no session".into());
         lines.push(clipboard);
 
         lines.push((
@@ -107,39 +144,57 @@ impl Capabilities {
             "KLIPY client present; off by default; needs gifs.enabled, gifs.network_consent and an API key".into(),
         ));
 
-        if self.sway_ipc {
-            lines.push(("input source", "supported", "sway IPC".into()));
-        } else if self.hyprland_ipc {
-            lines.push((
-                "input source",
-                "partial",
-                "Hyprland IPC present; adapter not implemented yet".into(),
-            ));
-        } else if self.session == "x11" && self.x11.as_ref().is_some_and(|x| x.xkb) {
-            lines.push(("input source", "supported", "X11 XKB groups".into()));
-        } else {
-            lines.push((
-                "input source",
-                "unsupported",
-                "no verified layout adapter for this session".into(),
-            ));
+        #[cfg(target_os = "linux")]
+        {
+            if self.sway_ipc {
+                lines.push(("input source", "supported", "sway IPC".into()));
+            } else if self.hyprland_ipc {
+                lines.push((
+                    "input source",
+                    "partial",
+                    "Hyprland IPC present; adapter not implemented yet".into(),
+                ));
+            } else if self.session == "x11" && self.x11.as_ref().is_some_and(|x| x.xkb) {
+                lines.push(("input source", "supported", "X11 XKB groups".into()));
+            } else {
+                lines.push((
+                    "input source",
+                    "unsupported",
+                    "no verified layout adapter for this session".into(),
+                ));
+            }
         }
+        #[cfg(not(target_os = "linux"))]
+        lines.push((
+            "input source",
+            "unsupported",
+            "keyboard layout reading and switching are not implemented in this build".into(),
+        ));
 
-        let tray = match self.tray.as_str() {
-            "supported" => (
-                "tray",
-                "supported",
-                "StatusNotifierWatcher + host".to_string(),
-            ),
-            "no-host" => (
-                "tray",
-                "unsupported",
-                "StatusNotifierWatcher present but no host".into(),
-            ),
-            "no-watcher" => ("tray", "unsupported", "no StatusNotifierWatcher".into()),
-            _ => ("tray", "unsupported", "no session D-Bus".into()),
-        };
-        lines.push(tray);
+        #[cfg(target_os = "linux")]
+        {
+            let tray = match self.tray.as_str() {
+                "supported" => (
+                    "tray",
+                    "supported",
+                    "StatusNotifierWatcher + host".to_string(),
+                ),
+                "no-host" => (
+                    "tray",
+                    "unsupported",
+                    "StatusNotifierWatcher present but no host".into(),
+                ),
+                "no-watcher" => ("tray", "unsupported", "no StatusNotifierWatcher".into()),
+                _ => ("tray", "unsupported", "no session D-Bus".into()),
+            };
+            lines.push(tray);
+        }
+        #[cfg(not(target_os = "linux"))]
+        lines.push((
+            "tray",
+            "unsupported",
+            "system tray integration is not implemented in this build".into(),
+        ));
         lines
     }
 
@@ -172,7 +227,7 @@ impl Capabilities {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
     use crate::probe::{WaylandCaps, X11Caps};

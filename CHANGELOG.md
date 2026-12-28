@@ -20,7 +20,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Offline voice input through external `whisper-cli` with microphone capture, consent-gated HTTPS model fetch and Fn-page voice key; optional KLIPY GIF search CLI; text-editing panel with terminal mode; phone dial pad.
 - Focusable settings window with Appearance, Typing, Keyboard and Layout pages, search, modified marker, Undo, Reset, per-application rules and JSON config export/import/reset.
 - Packaging for tarball, Debian/Ubuntu `.deb`, Fedora/openSUSE `.rpm`, Arch `.pkg.tar.zst`, Alpine `.apk`, AppImage and Flatpak, including AppStream metadata, manual page, desktop entry, icon and bundled `libgtk4-layer-shell.so.0`.
-- Single CI workflow using current action versions, a check job, x86_64 and aarch64 package builds, native Alpine packaging, Flatpak verification and a tag-gated release job with SHA-256 checksums.
+- Single CI workflow using current action versions, a check job, x86_64 and aarch64 Linux package builds, native Alpine packaging, Flatpak verification, Windows packages (UCRT64 x86_64, CLANGARM64 arm64), macOS bundles (x86_64, arm64), the Android universal APK and a tag-gated release job with SHA-256 checksums.
+- Windows and macOS desktop builds: embedded static key-row table for all 76 layouts (no xkbcommon outside Linux), Win32 `SendInput` injection with clipboard polling and foreground-window lookup, CoreGraphics `CGEvent` injection with `pbpaste`/`pbcopy` clipboard polling and Accessibility-permission reporting, native no-focus window helpers, and portable Windows ZIP / macOS `Kibo.app` DMG and tar.gz packaging.
+- Android input method app (`android/`) with Arabic and English layouts, numbers/symbols, Shift, Backspace, Space and Enter; universal APK built with Android SDK tools (minSdk 21, targetSdk 35).
+- Flatpak runtime switched to `org.gnome.Platform//51` / `org.gnome.Sdk//51` so GTK4 is available; Alpine container builds now receive host UID/GID values correctly.
 
 ### Changed
 

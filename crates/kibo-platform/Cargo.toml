@@ -11,6 +11,9 @@ anyhow.workspace = true
 kibo-core = { path = "../kibo-core" }
 serde.workspace = true
 serde_json.workspace = true
+ureq.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
 xkbcommon.workspace = true
 x11rb.workspace = true
 wayland-client.workspace = true
@@ -22,4 +25,13 @@ swayipc.workspace = true
 zbus.workspace = true
 futures-executor.workspace = true
 ksni.workspace = true
-ureq.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }

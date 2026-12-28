@@ -11,6 +11,7 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use gtk4 as gtk;
 use gtk4::prelude::*;
 use gtk4::{Application, ApplicationWindow, Button, Label};
+#[cfg(target_os = "linux")]
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use kibo_core::clipboard_chip::QuickChip;
 use kibo_core::config::Config;
@@ -27,7 +28,9 @@ use crate::i18n::{Lang, Strings, strings};
 pub use crate::specs::Page;
 use crate::translator::{self, ProviderProbeEvent, TranslatorEvent};
 pub use crate::window::{hide_window, is_shown, show_window};
-use crate::{assist, rows, ui, window, x11};
+#[cfg(target_os = "linux")]
+use crate::x11;
+use crate::{assist, rows, ui, window};
 
 /// How a key behaves when clicked.
 #[derive(Debug, Clone)]
@@ -632,6 +635,7 @@ impl KeyboardApp {
         let kind = choice
             .kind
             .ok_or_else(|| anyhow!("key injection is {}: {}", choice.status, choice.detail))?;
+        #[cfg(target_os = "linux")]
         if kind == BackendKind::WaylandVkbd && !caps.wayland.as_ref().is_some_and(|w| w.layer_shell)
         {
             bail!(
@@ -677,12 +681,22 @@ impl KeyboardApp {
         // On X11, remember which window had focus so it can be re-activated
         // after the keyboard maps with its no-focus hints (openbox focusNew
         // gives the new window focus once before the hints are applied).
+        #[cfg(target_os = "linux")]
         let previous_active = if kind == BackendKind::X11Xtest {
             x11::active_window()
         } else {
             None
         };
+        #[cfg(not(target_os = "linux"))]
+        let previous_active = None;
         let margins = (config.keyboard.side_margin, config.keyboard.bottom_margin);
+        #[cfg(not(target_os = "linux"))]
+        {
+            let above = config.keyboard.always_on_top;
+            crate::desktop::prepare_keyboard_window(&shell.window, above);
+            crate::desktop::prepare_translate_window(&shell.translate_window);
+        }
+        #[cfg(target_os = "linux")]
         if kind == BackendKind::WaylandVkbd {
             let window = &shell.window;
             window.init_layer_shell();
@@ -982,6 +996,7 @@ impl KeyboardApp {
         refresh_runtime(&mut state.borrow_mut());
         warm_for_layout(&state.borrow());
 
+        #[cfg(target_os = "linux")]
         if kind == BackendKind::X11Xtest {
             let st_realize = Rc::clone(&state);
             state
@@ -1056,7 +1071,17 @@ impl KeyboardApp {
         // signal fires synchronously inside present(), and the handler borrows
         // the state, so no borrow may be held here.
         let window = state.borrow().window.clone();
+        #[cfg(target_os = "linux")]
         window.present();
+        #[cfg(not(target_os = "linux"))]
+        {
+            let above = state.borrow().config.keyboard.always_on_top;
+            crate::desktop::show_no_focus(&window, above);
+            let delayed = Rc::clone(&state);
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || {
+                window::apply_position(&delayed, false);
+            });
+        }
         Ok(state)
     }
 

@@ -17,3 +17,6 @@ phase0-report/
 .DS_Store
 
 __pycache__/
+
+# Packaging staging
+build/

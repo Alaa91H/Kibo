@@ -5,16 +5,20 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use anyhow::{Result, anyhow};
+use anyhow::Result;
+#[cfg(target_os = "linux")]
+use anyhow::anyhow;
 use gtk4 as gtk;
 use gtk4::Application;
 use gtk4::glib::{self, ControlFlow};
 use gtk4::prelude::*;
+#[cfg(target_os = "linux")]
 use gtk4_layer_shell::{Edge, LayerShell};
 use kibo_platform::inject::BackendKind;
 use kibo_platform::tray::TrayCommand;
 
 use crate::app::{KeyboardApp, escape};
+#[cfg(target_os = "linux")]
 use crate::x11;
 use kibo_core::config::POSITION_FREE;
 use kibo_core::placement::{self, MonitorRect};
@@ -66,6 +70,7 @@ pub(crate) fn apply_position(state: &Rc<RefCell<KeyboardApp>>, force: bool) {
 pub(crate) fn apply_position_live(s: &mut KeyboardApp, force: bool) {
     let mode = s.config.keyboard.position_mode.clone();
     let (width, height) = (s.window.width().max(1), s.window.height().max(1));
+    #[cfg(target_os = "linux")]
     match s.backend {
         BackendKind::X11Xtest => {
             if !s.x11_placed {
@@ -111,6 +116,25 @@ pub(crate) fn apply_position_live(s: &mut KeyboardApp, force: bool) {
             );
         }
     }
+    #[cfg(not(target_os = "linux"))]
+    {
+        if mode == POSITION_FREE && !force && s.x11_placed {
+            return;
+        }
+        let (x, y) = desired_position(&s.config.keyboard, width, height);
+        if !force && s.x11_placed && (x, y) == s.x11_pos {
+            return;
+        }
+        let above = s.config.keyboard.always_on_top;
+        crate::desktop::place_window(&s.window, x, y, width, height, above);
+        s.x11_pos = (x, y);
+        s.x11_placed = true;
+        crate::translator::sync_bar(s);
+        println!(
+            "KIBO position mode={mode} x={x} y={y} pinned={}",
+            u8::from(mode != POSITION_FREE)
+        );
+    }
 }
 
 /// Convert the live window position to custom-mode percentages (0–100), or
@@ -124,12 +148,18 @@ pub(crate) fn pin_current_position(state: &Rc<RefCell<KeyboardApp>>) -> Option<(
         width: area.width(),
         height: area.height(),
     };
+    #[cfg(target_os = "linux")]
     let (x, y) = match s.backend {
         BackendKind::X11Xtest => s.x11_pos,
         _ => (
             monitor.x + s.wayland_side,
             monitor.y + monitor.height - s.wayland_bottom - s.window.height().max(1),
         ),
+    };
+    #[cfg(not(target_os = "linux"))]
+    let (x, y) = {
+        let _ = s.backend;
+        s.x11_pos
     };
     Some(placement::pin_fractions(
         x,
@@ -140,6 +170,7 @@ pub(crate) fn pin_current_position(state: &Rc<RefCell<KeyboardApp>>) -> Option<(
     ))
 }
 
+#[cfg(target_os = "linux")]
 pub(crate) fn on_x11_map(state: &Rc<RefCell<KeyboardApp>>) {
     let (xid, above) = {
         let s = state.borrow();
@@ -235,9 +266,15 @@ pub(crate) fn attach_drag(state: &Rc<RefCell<KeyboardApp>>) {
         drag.connect_drag_begin(move |_gesture, _x, _y| {
             let (start, locked, mode, message) = {
                 let s = st.borrow();
+                #[cfg(target_os = "linux")]
                 let start = match s.backend {
                     BackendKind::X11Xtest => (s.x11_pos.0, s.x11_pos.1),
                     _ => (s.wayland_side, s.wayland_bottom),
+                };
+                #[cfg(not(target_os = "linux"))]
+                let start = {
+                    let _ = s.backend;
+                    (s.x11_pos.0, s.x11_pos.1)
                 };
                 (
                     start,
@@ -270,6 +307,7 @@ pub(crate) fn attach_drag(state: &Rc<RefCell<KeyboardApp>>) {
             }
             let (dx, dy) = {
                 let s = st.borrow();
+                #[cfg(target_os = "linux")]
                 match s.backend {
                     BackendKind::X11Xtest => {
                         ((start_a + ox) - s.x11_pos.0, (start_b + oy) - s.x11_pos.1)
@@ -278,6 +316,11 @@ pub(crate) fn attach_drag(state: &Rc<RefCell<KeyboardApp>>) {
                         (start_a + ox) - s.wayland_side,
                         (start_b - oy) - s.wayland_bottom,
                     ),
+                }
+                #[cfg(not(target_os = "linux"))]
+                {
+                    let _ = s.backend;
+                    ((start_a + ox) - s.x11_pos.0, (start_b + oy) - s.x11_pos.1)
                 }
             };
             if dx == 0 && dy == 0 {
@@ -293,6 +336,7 @@ pub(crate) fn attach_drag(state: &Rc<RefCell<KeyboardApp>>) {
 
 fn move_by(state: &Rc<RefCell<KeyboardApp>>, dx: i32, dy: i32) -> Result<()> {
     let mut s = state.borrow_mut();
+    #[cfg(target_os = "linux")]
     match s.backend {
         BackendKind::WaylandVkbd => {
             s.wayland_side = (s.wayland_side + dx).max(0);
@@ -311,6 +355,23 @@ fn move_by(state: &Rc<RefCell<KeyboardApp>>, dx: i32, dy: i32) -> Result<()> {
             s.x11_pos = (nx, ny);
             println!("KIBO moved mode=x11 x={nx} y={ny}");
         }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = &s.backend;
+        let (nx, ny) = (s.x11_pos.0 + dx, s.x11_pos.1 + dy);
+        let (width, height) = (s.window.width().max(1), s.window.height().max(1));
+        crate::desktop::place_window(
+            &s.window,
+            nx,
+            ny,
+            width,
+            height,
+            s.config.keyboard.always_on_top,
+        );
+        s.x11_pos = (nx, ny);
+        s.x11_placed = true;
+        println!("KIBO moved mode=native x={nx} y={ny}");
     }
     crate::translator::sync_bar(&mut s);
     Ok(())
@@ -385,9 +446,12 @@ pub(crate) fn spawn_height_anchor(state: &Rc<RefCell<KeyboardApp>>) {
         }
         // Only X11 needs the height anchor; Wayland layer-shell grows upward
         // from its bottom anchor, so skip the extra height query there.
+        #[cfg(target_os = "linux")]
         if backend != BackendKind::X11Xtest {
             return ControlFlow::Continue;
         }
+        #[cfg(not(target_os = "linux"))]
+        let _ = (backend, xid);
         let height = st.borrow().window.height();
         if height < 2 {
             return ControlFlow::Continue;
@@ -420,18 +484,35 @@ pub(crate) fn spawn_height_anchor(state: &Rc<RefCell<KeyboardApp>>) {
             last_height.set(height);
             return ControlFlow::Continue;
         }
-        let Some(xid) = xid else {
-            return ControlFlow::Continue;
-        };
-        match x11::place_x11(xid, new_x, new_y) {
-            Ok(()) => {
-                st.borrow_mut().x11_pos = (new_x, new_y);
-                last_height.set(height);
-                if mode != POSITION_FREE {
-                    println!("KIBO position mode={mode} x={new_x} y={new_y} pinned=1");
+        #[cfg(target_os = "linux")]
+        {
+            let Some(xid) = xid else {
+                return ControlFlow::Continue;
+            };
+            match x11::place_x11(xid, new_x, new_y) {
+                Ok(()) => {
+                    st.borrow_mut().x11_pos = (new_x, new_y);
+                    last_height.set(height);
+                    if mode != POSITION_FREE {
+                        println!("KIBO position mode={mode} x={new_x} y={new_y} pinned=1");
+                    }
                 }
+                Err(err) => eprintln!("kibo: X11 height anchor failed: {err:#}"),
             }
-            Err(err) => eprintln!("kibo: X11 height anchor failed: {err:#}"),
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let mut s = st.borrow_mut();
+            let width = s.window.width().max(1);
+            let above = s.config.keyboard.always_on_top;
+            crate::desktop::place_window(&s.window, new_x, new_y, width, height, above);
+            s.x11_pos = (new_x, new_y);
+            s.x11_placed = true;
+            last_height.set(height);
+            crate::translator::sync_bar(&mut s);
+            if mode != POSITION_FREE {
+                println!("KIBO position mode={mode} x={new_x} y={new_y} pinned=1");
+            }
         }
         ControlFlow::Continue
     });
@@ -439,45 +520,69 @@ pub(crate) fn spawn_height_anchor(state: &Rc<RefCell<KeyboardApp>>) {
 
 /// Show the keyboard window.
 pub fn show_window(state: &Rc<RefCell<KeyboardApp>>) {
-    let (window, x11, bar_open): (gtk::ApplicationWindow, Option<u32>, bool) = {
-        let mut s = state.borrow_mut();
-        if s.backend == BackendKind::X11Xtest {
-            s.x11_hidden = false;
-            // Remember the window that has focus now so it can be restored if
-            // the window manager gives the keyboard focus after de-iconify.
-            if let Some(active) = x11::active_window()
-                && Some(active) != s.xid
-            {
-                s.x11_restore_focus = Some(active);
+    #[cfg(target_os = "linux")]
+    {
+        let (window, x11, bar_open): (gtk::ApplicationWindow, Option<u32>, bool) = {
+            let mut s = state.borrow_mut();
+            if s.backend == BackendKind::X11Xtest {
+                s.x11_hidden = false;
+                // Remember the window that has focus now so it can be restored if
+                // the window manager gives the keyboard focus after de-iconify.
+                if let Some(active) = x11::active_window()
+                    && Some(active) != s.xid
+                {
+                    s.x11_restore_focus = Some(active);
+                }
+                let xid = s.xid;
+                (s.window.clone(), xid, s.translator_open)
+            } else {
+                (s.window.clone(), None, s.translator_open)
             }
-            let xid = s.xid;
-            (s.window.clone(), xid, s.translator_open)
+        };
+        if let Some(xid) = x11 {
+            if let Err(err) = x11::deiconify_window(xid) {
+                eprintln!("kibo: X11 show failed: {err:#}");
+            }
         } else {
-            (s.window.clone(), None, s.translator_open)
+            window.present();
+            let st = state.borrow();
+            if st.backend == BackendKind::WaylandVkbd
+                && st.config.keyboard.position_mode != POSITION_FREE
+            {
+                drop(st);
+                let delayed = Rc::clone(state);
+                glib::timeout_add_local_once(Duration::from_millis(120), move || {
+                    apply_position(&delayed, true);
+                });
+            }
         }
-    };
-    if let Some(xid) = x11 {
-        if let Err(err) = x11::deiconify_window(xid) {
-            eprintln!("kibo: X11 show failed: {err:#}");
-        }
-    } else {
-        window.present();
-        let st = state.borrow();
-        if st.backend == BackendKind::WaylandVkbd
-            && st.config.keyboard.position_mode != POSITION_FREE
-        {
-            drop(st);
-            let delayed = Rc::clone(state);
-            glib::timeout_add_local_once(Duration::from_millis(120), move || {
-                apply_position(&delayed, true);
-            });
+        if bar_open {
+            let bar = state.borrow().translate_window.clone();
+            bar.set_visible(true);
+            bar.present();
+            crate::translator::sync_bar(&mut state.borrow_mut());
         }
     }
-    if bar_open {
-        let bar = state.borrow().translate_window.clone();
-        bar.set_visible(true);
-        bar.present();
-        crate::translator::sync_bar(&mut state.borrow_mut());
+    #[cfg(not(target_os = "linux"))]
+    {
+        let (window, bar_open, bar, above) = {
+            let s = state.borrow_mut();
+            (
+                s.window.clone(),
+                s.translator_open,
+                s.translate_window.clone(),
+                s.config.keyboard.always_on_top,
+            )
+        };
+        crate::desktop::show_no_focus(&window, above);
+        let delayed = Rc::clone(state);
+        glib::timeout_add_local_once(Duration::from_millis(80), move || {
+            apply_position(&delayed, false);
+        });
+        if bar_open {
+            crate::desktop::show_no_focus(&bar, true);
+            crate::translator::sync_bar(&mut state.borrow_mut());
+        }
     }
 }
 
@@ -497,6 +602,7 @@ pub fn hide_window(state: &Rc<RefCell<KeyboardApp>>) {
         s.emoji_favorite_mode = false;
         s.reset_bubble();
         s.translate_window.set_visible(false);
+        #[cfg(target_os = "linux")]
         if s.backend == BackendKind::X11Xtest {
             // Iconify instead of un-mapping through GTK: the window manager maps
             // the same window again later and the no-focus WM_HINTS written on the
@@ -510,6 +616,11 @@ pub fn hide_window(state: &Rc<RefCell<KeyboardApp>>) {
         } else {
             s.window.set_visible(false);
         }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = &s.backend;
+            s.window.set_visible(false);
+        }
     }
     crate::rows::request_rebuild(state);
 }
@@ -517,11 +628,11 @@ pub fn hide_window(state: &Rc<RefCell<KeyboardApp>>) {
 /// True when the keyboard window is on screen.
 pub fn is_shown(state: &Rc<RefCell<KeyboardApp>>) -> bool {
     let s = state.borrow();
+    #[cfg(target_os = "linux")]
     if s.backend == BackendKind::X11Xtest {
-        !s.x11_hidden
-    } else {
-        s.window.is_visible()
+        return !s.x11_hidden;
     }
+    s.window.is_visible()
 }
 
 /// Quit the application.

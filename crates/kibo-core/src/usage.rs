@@ -31,9 +31,7 @@ pub fn usage_path() -> Option<PathBuf> {
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .or_else(|| {
-            std::env::var_os("HOME")
-                .filter(|value| !value.is_empty())
-                .map(|home| PathBuf::from(home).join(".local").join("share"))
+            crate::paths::home_dir().map(|home| PathBuf::from(home).join(".local").join("share"))
         })?;
     Some(base.join("kibo").join("usage.txt"))
 }
