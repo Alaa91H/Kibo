@@ -260,14 +260,14 @@ jobs:
             arch: x86_64
             packages: >-
               mingw-w64-ucrt-x86_64-gtk4 mingw-w64-ucrt-x86_64-rust
-              mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-gcc zip
+              mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-gcc zip unzip
           - runner: windows-11-arm
             msystem: CLANGARM64
             arch: arm64
             packages: >-
               mingw-w64-clang-aarch64-gtk4 mingw-w64-clang-aarch64-rust
               mingw-w64-clang-aarch64-pkgconf mingw-w64-clang-aarch64-clang
-              mingw-w64-clang-aarch64-lld zip
+              mingw-w64-clang-aarch64-lld zip unzip
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Check out repository

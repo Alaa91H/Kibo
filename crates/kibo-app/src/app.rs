@@ -215,12 +215,17 @@ pub struct KeyboardApp {
     pub x11_pos: (i32, i32),
     pub x11_placed: bool,
     /// X11 window id and last placed position of the translation bar.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub translate_xid: Option<u32>,
     pub translate_pos: (i32, i32),
     pub translate_placed: bool,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub x11_hidden: bool,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub x11_restore_focus: Option<u32>,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub wayland_side: i32,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub wayland_bottom: i32,
     pub tray_active: bool,
     pub clip_store: kibo_core::clipboard_store::ClipboardStore,
