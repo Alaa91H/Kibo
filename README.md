@@ -54,7 +54,7 @@ Release binaries target Linux x86_64 and aarch64, Windows x86_64 and arm64, macO
 | `.apk` | Alpine Linux, postmarketOS |
 | `.AppImage` | Portable glibc Linux |
 | `.flatpak` | Flatpak hosts using `org.gnome.Platform//51` |
-| Windows setup `.exe` | Windows 10/11 x86_64 or arm64; per-user Inno Setup installer (no UAC), Start Menu shortcut, optional desktop shortcut, startup-at-sign-in task, uninstaller that stops a running tray instance before removing files |
+| Windows setup `.exe` | Windows 10/11 x86_64 or arm64; per-user Inno Setup installer (no UAC), Start Menu shortcut, optional desktop shortcut, startup-at-sign-in task, uninstaller that stops a running tray instance and its single-instance helper before removing files |
 | Windows portable `.zip` | Windows 10/11; `kibo.exe` with GTK4 DLLs, `gdbus.exe`, loaders, schemas, icon, manifest and data |
 | macOS `.dmg` and `.tar.gz` | `Kibo.app` with bundled dynamic libraries; ad-hoc signed, arm64 and x86_64 builds |
 | Android `.apk` | Universal APK; enable Kibo in Android Settings → System → Languages & input → On-screen keyboard |

@@ -96,9 +96,10 @@ begin
     Sleep(100);
     Tries := Tries + 1;
   end;
-  { The autolaunched gdbus.exe session bus exits three seconds after its
-    last client disconnects; let it release the bundled DLLs before the
-    installer or uninstaller deletes files. }
+  { Kibo's kill-on-close job terminates its autolaunched gdbus.exe session
+    bus when the app exits; without the job, GLib's bus exits three seconds
+    after its last client. Wait for Windows to release the bundled DLLs before
+    the installer or uninstaller deletes files. }
   if KiboWindow() = 0 then
     Sleep(3500);
 end;

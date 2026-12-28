@@ -249,9 +249,52 @@ fn configure_windows_runtime() {
     }
 }
 
+/// Tie child processes to Kibo's lifetime on Windows.
+///
+/// GLib autolaunches `gdbus.exe` as the session bus for GApplication's
+/// single-instance logic. If that helper outlives Kibo (the idle timer does
+/// not fire under some hosts, or no client ever connects), it keeps the
+/// bundled GLib DLLs locked and blocks an update or uninstall. A kill-on-close
+/// job object makes every child exit when Kibo exits.
+#[cfg(target_os = "windows")]
+fn contain_child_processes() {
+    use std::ffi::c_void;
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+        SetInformationJobObject,
+    };
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return;
+        }
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let configured = SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            std::ptr::addr_of!(info).cast::<c_void>(),
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        );
+        if configured == 0 || AssignProcessToJobObject(job, GetCurrentProcess()) == 0 {
+            CloseHandle(job);
+            return;
+        }
+        // Keep `job` open for the life of the process. Windows closes the
+        // handle at exit and terminates any remaining child with it.
+    }
+}
+
 fn main() -> ExitCode {
     #[cfg(target_os = "windows")]
-    configure_windows_runtime();
+    {
+        configure_windows_runtime();
+        contain_child_processes();
+    }
     let cli = Cli::parse();
     match cli.command {
         Some(Command::Doctor { json }) => doctor(json),

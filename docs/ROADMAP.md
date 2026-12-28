@@ -45,7 +45,7 @@ All native packages install the binary to `/usr/bin/kibo`, private libraries to 
 
 ## CI and release process
 
-`.github/workflows/ci.yml` is the only workflow. On pushes and pull requests it runs formatting, Clippy, unit tests, debug build, x86_64/aarch64 Linux packages, native Alpine packaging, Flatpak verification, Windows portable ZIPs and setup installers (x86_64 and arm64, with a silent install/tray/background/uninstall smoke test on the Windows runners), macOS bundles (x86_64 and arm64) and the Android APK. On a `v*` tag it publishes a GitHub release containing:
+`.github/workflows/ci.yml` is the only workflow. On pushes and pull requests it runs formatting, Clippy, unit tests, debug build, x86_64/aarch64 Linux packages, native Alpine packaging, Flatpak verification, Windows portable ZIPs and setup installers (x86_64 and arm64, with a silent install/tray/background/uninstall smoke test on the Windows runners), macOS bundles (x86_64 and arm64) and the Android APK. The x86_64 Windows build, tray messages and installer were also exercised under Wine 12 on Linux; real Windows and arm64 remain covered by the Windows CI jobs. On a `v*` tag it publishes a GitHub release containing:
 
 1. Linux artifacts (tarball, `.deb`, `.rpm`, Arch package, Alpine `.apk`, AppImage, Flatpak), Windows portable ZIPs and setup installers, macOS DMG/tar.gz bundles and the Android APK.
 2. A `SHA256SUMS` file covering every uploaded artifact.

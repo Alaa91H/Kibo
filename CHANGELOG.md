@@ -39,6 +39,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- Windows GNU builds no longer link clap's default color stack (`anstream`/`anstyle-wincon` → `windows-sys 0.101`), which produced a duplicate `__IMPORT_DESCRIPTOR_kernel32` and crashed the real `kibo.exe` on `CloseHandle`; help, version and all commands work without color.
+- Kibo now places itself in a kill-on-close Windows job object so the autolaunched `gdbus.exe` single-instance helper exits with the app; updating or uninstalling while Kibo runs removes the whole install directory without locked GLib DLLs left behind.
 - Arabic lam-alef presentation forms are decomposed to logical characters; diacritics are injected with Shift and Backspace removes only a diacritic.
 - Suggestion state resets after layout, page, translation, control-key or focus changes; accepting a suggestion follows typed case and Arabic spelling differences.
 - Translation panel cancels in-flight work on edits, target changes, swaps and close; late replies never overwrite new text.
