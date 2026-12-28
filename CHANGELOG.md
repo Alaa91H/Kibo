@@ -8,8 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- Native Windows installer built with Inno Setup for x86_64 and arm64: per-user install without UAC, Start Menu and optional desktop shortcuts, optional startup-at-sign-in task running `kibo.exe --minimized`, application icon and manifest, and install/uninstall code that stops a running tray instance and waits for the tray window and bundled D-Bus helper to exit before replacing or removing files.
-- Windows notification-area icon (`Shell_NotifyIconW`) with left-click show/hide, localized right-click menu, `TaskbarCreated` restore, sign-in retry while Explorer loads and removal on exit; closing the keyboard window keeps Kibo running in the background while the tray is active on Windows; `--minimized` starts hidden in the tray on Windows with fallback to a visible window; runtime environment bootstrap and bundled `gdbus.exe` for single-instance `show`/`hide`/`toggle`/`quit` commands.
+- Native Windows installer built with Inno Setup for x86_64 and arm64: per-user install without UAC, Start Menu and optional desktop shortcuts, optional startup-at-sign-in task running `kibo.exe --minimized`, application icon and manifest, and install/uninstall code that stops a running tray instance and waits for its process and tray window to exit before replacing or removing files.
+- Windows notification-area icon (`Shell_NotifyIconW`) with left-click show/hide, localized right-click menu, `TaskbarCreated` restore, sign-in retry while Explorer loads and removal on exit; closing the keyboard window keeps Kibo running in the background while the tray is active on Windows; `--minimized` starts hidden in the tray on Windows with fallback to a visible window; runtime environment bootstrap and native named-mutex/named-pipe single-instance forwarding for `show`/`hide`/`toggle`/`quit`, settings and clipboard-window commands.
 - Twelve selectable keyless/free translation providers (MyMemory, Google, Microsoft, DeepL, Yandex, Apertium, Lingva, Mozhi, DuckDuckGo, Reverso, Libre and LibreTranslate), with a provider picker, per-provider language mapping, availability probes using the fixed word `hello`, provider-scoped cache and HTTP 429 backoff.
 - 75 interface locales with native names, RTL support and embedded catalogs, plus 76 writing layouts mapped to XKB layout/variant specifications and validated with xkbcommon.
 - Translation language support and local script detection for 75 languages, a four-page language picker, favorites, local script hints for Latin, Arabic and Cyrillic variants, and swap/source/target persistence.
@@ -29,7 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
-- Windows packaging now includes `kibo.ico`, `kibo.exe.manifest`, `THIRD_PARTY_NOTICES.md`, `gdbus.exe` and a gdk-pixbuf loader cache with paths relative to the application root; the Windows CI job builds and smoke-tests the installer (install, tray show/hide, close-to-background, commands, uninstall while running and full install-directory removal).
+- Windows packaging now includes `kibo.ico`, `kibo.exe.manifest`, `THIRD_PARTY_NOTICES.md` and a gdk-pixbuf loader cache with paths relative to the application root; the Windows CI job builds and smoke-tests the installer (install, tray show/hide, close-to-background, commands, no surviving helper process, uninstall while running and full install-directory removal).
 - Release version is derived only from `v*` git tags; CI updates `Cargo.toml` and `Cargo.lock` together and untagged builds use `0.0.0`.
 - Interface language and theme default to the system, follow the desktop portal when available and localize keyboard, translation bar, clipboard manager, settings, layout editor and tray labels.
 - Suggestions rank personal words first, then accepted usage, corpus frequency, length and alphabetical order, with Arabic spelling folding.
@@ -40,7 +40,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Fixed
 
 - Windows GNU builds no longer link clap's default color stack (`anstream`/`anstyle-wincon` → `windows-sys 0.101`), which produced a duplicate `__IMPORT_DESCRIPTOR_kernel32` and crashed the real `kibo.exe` on `CloseHandle`; help, version and all commands work without color.
-- Kibo now places itself in a kill-on-close Windows job object so the autolaunched `gdbus.exe` single-instance helper exits with the app; updating or uninstalling while Kibo runs removes the whole install directory without locked GLib DLLs left behind.
+- Windows single-instance commands now use a session-scoped named mutex and local named pipe instead of GApplication's shared D-Bus session bus, so Kibo does not bundle or spawn `gdbus.exe` and closing or uninstalling Kibo cannot disrupt other GLib applications; `clipboard-window --close` and `settings --close`/`--undo` accept both local `--flag` and forwarded `flag` forms.
+- The Windows installer and uninstaller wait deterministically for the running tray process to exit before replacing or deleting files instead of waiting on a fixed D-Bus helper delay.
 - Arabic lam-alef presentation forms are decomposed to logical characters; diacritics are injected with Shift and Backspace removes only a diacritic.
 - Suggestion state resets after layout, page, translation, control-key or focus changes; accepting a suggestion follows typed case and Arabic spelling differences.
 - Translation panel cancels in-flight work on edits, target changes, swaps and close; late replies never overwrite new text.

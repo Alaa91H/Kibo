@@ -73,6 +73,15 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function GetWindowThreadProcessId(hWnd: HWND; var lpdwProcessId: Longword): Longword;
+  external 'GetWindowThreadProcessId@user32.dll stdcall';
+function OpenProcess(dwDesiredAccess: Longword; bInheritHandle: Bool; dwProcessId: Longword): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(hHandle: THandle; dwMilliseconds: Longword): Longword;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(hObject: THandle): Bool;
+  external 'CloseHandle@kernel32.dll stdcall';
+
 function KiboWindow(): HWND;
 begin
   Result := FindWindowByClassName('Kibo.TrayWindow');
@@ -80,28 +89,38 @@ end;
 
 procedure QuitKibo();
 var
+  Window: HWND;
+  ProcessId: Longword;
+  Process: THandle;
   ResultCode: Integer;
   Tries: Integer;
 begin
   if not FileExists(ExpandConstant('{app}\kibo.exe')) then
     Exit;
   { Nothing to stop when no tray instance is running; launching kibo.exe
-    anyway would start and disconnect the D-Bus helper and lock its files. }
-  if KiboWindow() = 0 then
+    anyway would start a second instance and briefly lock its files. }
+  Window := KiboWindow();
+  if Window = 0 then
     Exit;
+  ProcessId := 0;
+  GetWindowThreadProcessId(Window, ProcessId);
+  { SYNCHRONIZE access lets us wait until the tray process has exited and
+    Windows has released every file handle before files are replaced. }
+  Process := OpenProcess($00100000, False, ProcessId);
   Exec(ExpandConstant('{app}\kibo.exe'), 'quit', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if Process <> 0 then
+  begin
+    WaitForSingleObject(Process, 10000);
+    CloseHandle(Process);
+  end;
   Tries := 0;
-  while (KiboWindow() <> 0) and (Tries < 60) do
+  while (KiboWindow() <> 0) and (Tries < 100) do
   begin
     Sleep(100);
     Tries := Tries + 1;
   end;
-  { Kibo's kill-on-close job terminates its autolaunched gdbus.exe session
-    bus when the app exits; without the job, GLib's bus exits three seconds
-    after its last client. Wait for Windows to release the bundled DLLs before
-    the installer or uninstaller deletes files. }
-  if KiboWindow() = 0 then
-    Sleep(3500);
+  { Give Windows a moment to release the exited process's file mappings. }
+  Sleep(250);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

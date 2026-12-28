@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the Kibo portable Windows package inside an MSYS2 environment
 # (UCRT64 for x86_64, CLANGARM64 for arm64). The ZIP contains kibo.exe, the
-# GTK4 runtime DLLs, gdbus.exe, gdk-pixbuf loaders, GIO modules, schemas,
+# GTK4 runtime DLLs, gdk-pixbuf loaders, GIO modules, schemas,
 # icons, data and the application manifest.
 #
 # Usage (MSYS2 bash): scripts/build-windows.sh
@@ -55,13 +55,6 @@ shopt -u nullglob
 if [ "${#binaries[@]}" -gt 0 ]; then
   cp "${binaries[@]}" "$STAGE/"
 fi
-# GApplication single-instance activation uses D-Bus autolaunch through gdbus.
-if [ ! -f "$PREFIX/bin/gdbus.exe" ]; then
-  echo "build-windows: $PREFIX/bin/gdbus.exe not found (needed for single instance)" >&2
-  exit 1
-fi
-cp "$PREFIX/bin/gdbus.exe" "$STAGE/"
-
 # gdk-pixbuf loaders and their cache.
 echo "packaging gdk-pixbuf loaders"
 

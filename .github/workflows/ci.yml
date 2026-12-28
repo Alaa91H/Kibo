@@ -331,7 +331,7 @@ jobs:
           try {
             $p = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/TASKS=startup' -PassThru -Wait
             if ($p.ExitCode -ne 0) { throw "installer failed: $($p.ExitCode)" }
-            foreach ($file in @($exe, "$exe.manifest", (Join-Path $installDir 'share\icons\kibo.ico'), (Join-Path $installDir 'gdbus.exe'), (Join-Path $installDir 'share\glib-2.0\schemas\gschemas.compiled'), $startMenu, $uninstaller)) {
+            foreach ($file in @($exe, "$exe.manifest", (Join-Path $installDir 'share\icons\kibo.ico'), (Join-Path $installDir 'share\glib-2.0\schemas\gschemas.compiled'), $startMenu, $uninstaller)) {
               if (-not (Test-Path $file)) { throw "missing installed file: $file" }
             }
             if (-not (Get-ChildItem (Join-Path $installDir 'lib\gdk-pixbuf-2.0') -Recurse -Filter 'loaders.cache' | Select-Object -First 1)) {
@@ -437,6 +437,9 @@ jobs:
             $code = Invoke-Timeout $exe @('quit') 15
             if ($code -ne 0) { throw "quit command failed: $code" }
             if (-not $app.WaitForExit(10000)) { throw 'Kibo did not exit after quit' }
+            if (Get-Process -Name 'gdbus' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($installDir, [System.StringComparison]::OrdinalIgnoreCase) }) {
+              throw 'gdbus helper process remains after quit'
+            }
 
             # Start again and uninstall while the tray instance is running.
             $app = Start-Minimized 'kibo-uninstall'
