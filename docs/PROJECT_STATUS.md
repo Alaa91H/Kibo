@@ -8,7 +8,7 @@ Kibo is a virtual keyboard, writing assistant, clipboard manager and online tran
 
 | Area | Current behavior |
 |---|---|
-| Window and focus | GTK4 keyboard on Wayland layer-shell (`top`, `keyboard_mode=none`, wlroots) and X11 hints with first-map focus restoration; single instance over D-Bus; focusable settings, clipboard manager and layout editor windows |
+| Window and focus | GTK4 keyboard on Wayland layer-shell (`top`, `keyboard_mode=none`, wlroots), X11 hints with first-map focus restoration, Windows no-activate tool window and macOS floating window; single instance over D-Bus or GApplication; Windows close hides to tray while the tray is active; focusable settings, clipboard manager and layout editor windows |
 | Injection | Persistent Wayland `zwp_virtual_keyboard_v1` or X11 XTest worker; direct layout key codes plus temporary remap fallback; logical Arabic lam-alef decomposition; complex emoji paste fallback; cancellation on hide/quit |
 | Layouts | 76 writing layouts mapped to XKB specs; Sway/i3 IPC, Hyprland `hyprctl` and X11 XKB group switching; optional fixed input-language cycle; custom JSON layouts (8×16 keys) with drag-and-drop editor and live reload |
 | Keyboard | Letters, symbols, phone, emoji, clipboard, function and edit pages; Shift/Caps Ctrl/Alt/Super latched or locked; key repeat; long-press alternates; configurable hints, number row, extra keys, new-line key, language-beside-Space row, split keyboard, position modes, key sounds, RTL UI and 75 interface locales |
@@ -19,14 +19,15 @@ Kibo is a virtual keyboard, writing assistant, clipboard manager and online tran
 | Emoji and kaomoji | Unicode Emoji 18.0 data set (3963 entries), categories, recents, favorites, skin tones, English/Arabic search; 200 built-in kaomoji and user kaomoji CLI; glyph coverage filtering |
 | Voice and GIF | External `whisper-cli` transcription with `pw-record`/`parecord`/`arecord`; consent-gated HTTPS model fetch; optional KLIPY GIF CLI |
 | Configuration | Lenient per-field `config.json`, atomic save, unknown-field preservation, corrupt-file protection, warnings for rejected fields, CLI set/export/import/reset and per-application rules |
-| Packaging | Linux: tarball, `.deb`, `.rpm`, Arch `.pkg.tar.zst`, Alpine `.apk`, AppImage and Flatpak (`org.gnome.Platform//51`); Windows: portable x86_64/arm64 ZIP with GTK4 DLLs; macOS: arm64/x86_64 `Kibo.app` in DMG and tar.gz; Android: universal APK (minSdk 21, targetSdk 35) built with Android SDK tools without Gradle |
+| Windows desktop | Native notification-area icon (`Shell_NotifyIconW`) with left-click show/hide, localized right-click menu, `TaskbarCreated` restore and startup retry while Explorer is still loading; closing the keyboard window hides it while the tray is active (Windows only); `--minimized` starts hidden in the tray on Windows; runtime env bootstrap for bundled GTK, schemas, fonts, loaders and data; GApplication single-instance through bundled `gdbus.exe` |
+| Packaging | Linux: tarball, `.deb`, `.rpm`, Arch `.pkg.tar.zst`, Alpine `.apk`, AppImage and Flatpak (`org.gnome.Platform//51`); Windows: native Inno Setup `.exe` installer (x86_64/arm64, per-user, shortcuts, startup task, uninstaller) and portable ZIP with GTK4 DLLs; macOS: arm64/x86_64 `Kibo.app` in DMG and tar.gz; Android: universal APK (minSdk 21, targetSdk 35) built with Android SDK tools without Gradle |
 
 ## Verification
 
 Verified in the Ubuntu 24.04 x86_64 workspace with Rust 1.101.0:
 
 - `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
-- `cargo test --workspace --locked`: **403 unit tests** pass (kibo-core 242, kibo-platform 87, kibo-app 74).
+- `cargo test --workspace --locked`: **404 unit tests** pass (kibo-core 242, kibo-platform 87, kibo-app 75).
 - Debug and release builds pass; release profile uses thin LTO, one codegen unit, aborting panic and stripped symbols.
 - `scripts/test-translate.sh`: 33 checks pass against a local mock server, covering the provider list, provider normalization and availability probes.
 - Live X11/Xvfb preview checks during development covered layout switching, Arabic-Indic digits, new-line key, position modes, layout editor save/apply, settings pages, translation bar, provider picker and probe results, emoji skin popover, clipboard quick-paste chip, swipe trail and paste handling.
@@ -38,14 +39,18 @@ Platform work added for Windows, macOS and Android:
 - `kibo-platform`: non-Linux static key-row table, Win32 `SendInput` injection and clipboard/foreground-window helpers, macOS CoreGraphics `CGEvent` injection and pasteboard polling, honest `doctor` reports for unimplemented tray/input-source features.
 - `kibo-app`: cfg-gated Linux layer-shell/X11 paths, native Windows/macOS window style and placement helpers, config/data fallbacks to `%USERPROFILE%` on Windows.
 - `android/`: pure Java `InputMethodService` with Arabic and English layouts, numbers/symbols, Shift, Backspace, Space and Enter.
-- `scripts/build-windows.sh`, `scripts/build-macos.sh`, `scripts/bundle-macos-dylibs.sh`, `scripts/build-android.sh`; CI jobs for Windows (UCRT64 x86_64, CLANGARM64 arm64), macOS (x86_64 and cross-compiled arm64 from conda-forge GTK4 prefixes on one Intel runner) and Android.
+- Windows native tray, `--minimized` startup, close-to-background, runtime environment bootstrap, single-instance `gdbus.exe`, application manifest and generated multi-size `.ico`; `scripts/build-windows-installer.sh` and `packaging/windows/kibo.iss` build the per-user Inno Setup installer with startup task (`HKCU\...\Run` with `--minimized`), Start Menu/desktop shortcuts and uninstall that stops a running tray instance and waits for the tray window and autolaunched D-Bus helper to exit before deleting files.
+- `scripts/build-windows.sh`, `scripts/build-windows-installer.sh`, `scripts/build-macos.sh`, `scripts/bundle-macos-dylibs.sh`, `scripts/build-android.sh`; CI jobs for Windows (UCRT64 x86_64, CLANGARM64 arm64), macOS (x86_64 and cross-compiled arm64 from conda-forge GTK4 prefixes on one Intel runner) and Android.
+
+Windows work in this workspace was checked by compiling `kibo-platform` and `kibo-app` with `cargo check --target x86_64-pc-windows-gnu` (Zig cross C compiler, stub pkg-config files for GTK headers), validating `packaging/windows/kibo.exe.manifest` and `kibo.ico`, compiling `packaging/windows/kibo.iss` with Inno Setup 6.7.4 under Wine, and running silent install/uninstall there with a dummy executable and architecture lines removed for the win32 Wine prefix. The installer installed files, Start Menu/desktop shortcuts and the Run entry, and uninstall removed files, shortcuts and the Run entry. Real Windows execution of the GTK app, tray icon, autostart at sign-in, close-to-background, uninstall while running and the arm64 installer was not run in this Linux workspace; the CI Windows job builds the installer and smoke-tests install, tray show/hide, close-to-background, `show`/`quit` commands, uninstaller cleanup and uninstall while the tray instance is running (including full removal of the install directory) on Windows runners.
 
 Not verified in this environment:
 
 - Real Wayland desktops with physical touch screens, tray hosts, multi-monitor layouts and every compositor; Sway/X11 end-to-end suites were not re-run after the latest UI and data changes.
 - GNOME/KDE Wayland injection (requires portal/libei), AT-SPI password-field protection, clipboard thumbnails and an in-keyboard GIF picker.
 - Real microphone, `whisper-cli` models, `fbcli`, gamepad hardware, `hyprctl` switching and every provider/language pair under rate limits.
-- RPM, Alpine APK, Flatpak, Windows ZIP, macOS app and Android APK installation on real devices outside CI; Windows/macOS focus behavior, macOS Accessibility permission flow, Windows/macOS layout switching, tray and input-source adapters on non-Linux systems.
+- Real Windows desktop execution of the tray icon, autostart at sign-in, close-to-background and the arm64 installer; the Windows cross-check and Wine installer test do not exercise GTK windowing or `Shell_NotifyIconW`.
+- RPM, Alpine APK, Flatpak, Windows ZIP/setup, macOS app and Android APK installation on real devices outside CI; Windows/macOS focus behavior, macOS Accessibility permission flow, Windows/macOS layout switching and macOS tray/input-source adapters.
 - Android IME on a real device or emulator (the CI build verifies the APK structure, manifest, minSdk/targetSdk and signature only).
 
 ## Known limitations

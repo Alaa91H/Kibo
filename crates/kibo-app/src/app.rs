@@ -635,8 +635,13 @@ pub(crate) fn monitor_geometry() -> Option<gtk::gdk::Rectangle> {
 }
 
 impl KeyboardApp {
-    /// Build the window, connect the injection backend and present the keyboard.
-    pub fn create(application: &Application, test_io: bool) -> Result<Rc<RefCell<Self>>> {
+    /// Build the window, connect the injection backend and present the keyboard
+    /// unless `start_hidden` is set and a tray icon is available.
+    pub fn create(
+        application: &Application,
+        test_io: bool,
+        start_hidden: bool,
+    ) -> Result<Rc<RefCell<Self>>> {
         let caps = Capabilities::detect();
         let choice = caps.backend();
         let kind = choice
@@ -672,6 +677,9 @@ impl KeyboardApp {
             quit: strings.tray_quit,
         };
         let tray_active = spawn_tray(tray_tx, layout.id().short_label(), tray_labels);
+        // Windows starts hidden in the tray; without a tray icon a hidden
+        // window would have no way to come back.
+        let start_hidden = cfg!(target_os = "windows") && start_hidden && tray_active;
         let clipboard_backend = clipboard::choose(kind, caps.wayland.as_ref(), caps.x11.as_ref());
         let clipboard_label = clipboard_backend
             .map(ClipboardBackend::label)
@@ -1074,20 +1082,41 @@ impl KeyboardApp {
             ));
         }
 
+        // Closing the keyboard window keeps Kibo in the notification area
+        // when the tray is active; the tray menu and Quit really exit.
+        {
+            let st_close = Rc::clone(&state);
+            state.borrow().window.connect_close_request(move |_| {
+                if cfg!(target_os = "windows") && st_close.borrow().tray_active {
+                    window::hide_window(&st_close);
+                    gtk::glib::Propagation::Stop
+                } else {
+                    gtk::glib::Propagation::Proceed
+                }
+            });
+        }
+
         // Present only after the map handler is connected: on X11 the map
         // signal fires synchronously inside present(), and the handler borrows
         // the state, so no borrow may be held here.
         let window = state.borrow().window.clone();
-        #[cfg(target_os = "linux")]
-        window.present();
-        #[cfg(not(target_os = "linux"))]
-        {
-            let above = state.borrow().config.keyboard.always_on_top;
-            crate::desktop::show_no_focus(&window, above);
-            let delayed = Rc::clone(&state);
-            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || {
-                window::apply_position(&delayed, false);
-            });
+        if start_hidden {
+            println!("KIBO minimized tray=registered");
+        } else {
+            #[cfg(target_os = "linux")]
+            window.present();
+            #[cfg(not(target_os = "linux"))]
+            {
+                let above = state.borrow().config.keyboard.always_on_top;
+                crate::desktop::show_no_focus(&window, above);
+                let delayed = Rc::clone(&state);
+                gtk::glib::timeout_add_local_once(
+                    std::time::Duration::from_millis(150),
+                    move || {
+                        window::apply_position(&delayed, false);
+                    },
+                );
+            }
         }
         Ok(state)
     }

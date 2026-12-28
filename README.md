@@ -7,7 +7,8 @@ Kibo is a virtual keyboard, writing assistant and online translator. The desktop
 
 ## Features
 
-- **Virtual keyboard** — GTK4 window built from the active layout, with a full-width draggable toolbar, Shift latch, Caps Lock, Ctrl/Alt/Super modifiers (latched or locked), Backspace/Enter, repeat for Space, Backspace, Delete and arrows. Linux also has single-instance D-Bus commands (`show`, `hide`, `toggle`, `quit`).
+- **Virtual keyboard** — GTK4 window built from the active layout, with a full-width draggable toolbar, Shift latch, Caps Lock, Ctrl/Alt/Super modifiers (latched or locked), Backspace/Enter, repeat for Space, Backspace, Delete and arrows. Single-instance commands (`show`, `hide`, `toggle`, `quit`) use D-Bus on Linux and GApplication on Windows and macOS; Windows also supports `--minimized` startup in the notification area.
+- **Windows desktop integration** — native notification-area icon (`Shell_NotifyIconW`): left click shows or hides the keyboard, right click opens a localized menu, and the icon is restored after Explorer restarts. Closing the keyboard window keeps Kibo running in the background while the tray is active; `kibo.exe quit` or the tray menu exits.
 - **No focus stealing** — Wayland layer-shell (`keyboard_mode=none`) on wlroots compositors; on X11, `WM_HINTS.input=False`, above/utility hints and restoration of the previously focused window after first map; on Windows, a no-activate tool window (`WS_EX_NOACTIVATE`, optional `HWND_TOPMOST`); on macOS, a floating `NSWindow` that joins all spaces (best-effort, depends on the frontmost app).
 - **Text injection** — `zwp_virtual_keyboard_v1` on Wayland, XTest on X11, Win32 `SendInput` on Windows and CoreGraphics `CGEvent` on macOS, from a background worker so long text does not block the window. Injection stops when the keyboard hides or quits. Arabic lam-alef presentation forms are decomposed, diacritics are sent with Shift, and complex emoji fall back to clipboard paste with clipboard restoration. macOS requires Accessibility permission (System Settings → Privacy & Security → Accessibility).
 - **Pages** — letters, numbers and symbols (`123`), emoji browser, clipboard history, function keys (`Fn`), text-editing panel, phone dial pad, settings and translation bar. Long-press opens one shared popup for alternates, emoji skin tones and clipboard actions; the first alternate has a configurable hint.
@@ -32,11 +33,11 @@ Kibo is a virtual keyboard, writing assistant and online translator. The desktop
 | Linux: X11 | XTest | X11 hints, first-map focus restore | XKB groups | XFixes | Supported; tested in Xvfb + Openbox |
 | Linux: Hyprland Wayland | wlroots virtual keyboard | layer-shell | `hyprctl` | `wlr-data-control` | Input switching implemented; full session not verified |
 | Linux: GNOME / KDE Wayland | Not supported without portal/libei | — | — | partial | Injection and layer-shell are unavailable |
-| Windows 10/11 x86_64, arm64 | Win32 `SendInput` (Unicode text) | Tool window with `WS_EX_NOACTIVATE`, optional topmost | Not implemented | Win32 clipboard polling | Built and packaged in CI; real-desktop behavior depends on the foreground window |
+| Windows 10/11 x86_64, arm64 | Win32 `SendInput` (Unicode text) | Tool window with `WS_EX_NOACTIVATE`, optional topmost | Not implemented | Win32 clipboard polling | Native installer and portable ZIP; tray icon, close-to-background and `--minimized` startup; real-desktop behavior depends on the foreground window |
 | macOS 12+ arm64, x86_64 | CoreGraphics `CGEvent` (needs Accessibility permission) | Floating `NSWindow` (best-effort) | Not implemented | `pbcopy` / `pbpaste` polling | Built and packaged in CI; best-effort focus behavior |
 | Android 5.0+ (API 21+), all architectures | Android InputMethodService | System keyboard (IME) | Arabic / English toggle | Not included | Universal APK; standalone IME with letters, numbers, symbols, Shift, Backspace, Space and Enter |
 
-On Windows and macOS the system tray, Linux keyboard-layout adapters, tray host, haptics, evdev gamepad, feedback and D-Bus single-instance commands are not implemented; `kibo doctor` reports these as `unsupported`. Discovery of the active focused app on macOS is not implemented. These desktop limitations are reported by `doctor` instead of being hidden.
+On macOS the system tray, Linux keyboard-layout adapters, haptics, evdev gamepad, feedback and D-Bus single-instance commands are not implemented; `kibo doctor` reports these as `unsupported`. Discovery of the active focused app on macOS is not implemented. On Windows the native tray icon, close-to-background, `--minimized` startup and GApplication single-instance commands are implemented; Linux layout adapters, haptics, evdev gamepad, feedback and D-Bus are not. These desktop limitations are reported by `doctor` instead of being hidden.
 
 Kibo is a Linux desktop application: no root, udev rules, `uinput` or kernel modules are used. Headless test sessions and simulated input are not a substitute for every real desktop, physical touch screen, microphone, gamepad, tray host or compositor.
 
@@ -53,7 +54,8 @@ Release binaries target Linux x86_64 and aarch64, Windows x86_64 and arm64, macO
 | `.apk` | Alpine Linux, postmarketOS |
 | `.AppImage` | Portable glibc Linux |
 | `.flatpak` | Flatpak hosts using `org.gnome.Platform//51` |
-| Windows portable `.zip` | Windows 10/11; `kibo.exe` with GTK4 DLLs, loaders, schemas and data |
+| Windows setup `.exe` | Windows 10/11 x86_64 or arm64; per-user Inno Setup installer (no UAC), Start Menu shortcut, optional desktop shortcut, startup-at-sign-in task, uninstaller that stops a running tray instance before removing files |
+| Windows portable `.zip` | Windows 10/11; `kibo.exe` with GTK4 DLLs, `gdbus.exe`, loaders, schemas, icon, manifest and data |
 | macOS `.dmg` and `.tar.gz` | `Kibo.app` with bundled dynamic libraries; ad-hoc signed, arm64 and x86_64 builds |
 | Android `.apk` | Universal APK; enable Kibo in Android Settings → System → Languages & input → On-screen keyboard |
 
@@ -95,6 +97,8 @@ Build the Windows, macOS and Android packages:
 # Windows: run inside MSYS2 (UCRT64 for x86_64, CLANGARM64 for arm64)
 # Packages: mingw-w64-ucrt-x86_64-{gtk4,rust,pkgconf,gcc} zip
 bash scripts/build-windows.sh
+# Native installer (needs Inno Setup 6 or 7; set ISCC to ISCC.exe if not in the default path)
+bash scripts/build-windows-installer.sh
 
 # macOS arm64: needs Homebrew gtk4 and pkgconf
 brew install gtk4 pkgconf
@@ -114,6 +118,7 @@ ANDROID_HOME="$HOME/Android/Sdk" bash scripts/build-android.sh
 | Command | Purpose |
 |---|---|
 | `kibo` / `show` / `hide` / `toggle` / `quit` | Show, hide, toggle or quit the running instance (D-Bus on Linux, GApplication on Windows/macOS) |
+| `kibo --minimized` | Windows: start with the keyboard hidden in the notification area (falls back to a visible window if the tray cannot register) |
 | `kibo doctor [--json]` | Report platform capabilities as `supported`, `partial` or `unsupported` with reasons |
 | `kibo settings [--close]` / `--undo` / `--page NAME` / `--search QUERY` | Open, close or navigate the settings window, or undo the last change |
 | `kibo set <key> <value>` | Validate, apply and save one setting |

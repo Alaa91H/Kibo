@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build the Kibo portable Windows package inside an MSYS2 environment
 # (UCRT64 for x86_64, CLANGARM64 for arm64). The ZIP contains kibo.exe, the
-# GTK4 runtime DLLs, gdk-pixbuf loaders, GIO modules, schemas, icons and data.
+# GTK4 runtime DLLs, gdbus.exe, gdk-pixbuf loaders, GIO modules, schemas,
+# icons, data and the application manifest.
 #
 # Usage (MSYS2 bash): scripts/build-windows.sh
 set -euo pipefail
@@ -39,7 +40,10 @@ mkdir -p "$STAGE/lib/gdk-pixbuf-2.0" "$STAGE/lib/gio/modules" "$STAGE/share/glib
 
 cp "$EXE" "$STAGE/kibo.exe"
 cp -R data/. "$STAGE/data/"
+cp "$ROOT/packaging/windows/kibo.ico" "$STAGE/share/icons/kibo.ico"
+cp "$ROOT/packaging/windows/kibo.exe.manifest" "$STAGE/kibo.exe.manifest"
 [ -f LICENSE ] && cp LICENSE "$STAGE/LICENSE"
+[ -f THIRD_PARTY_NOTICES.md ] && cp THIRD_PARTY_NOTICES.md "$STAGE/"
 
 # Copy the GTK4 runtime DLLs and GLib spawn helpers. Copying every DLL from
 # the MSYS2 prefix avoids spawning ldd once per library, which is very slow
@@ -51,6 +55,12 @@ shopt -u nullglob
 if [ "${#binaries[@]}" -gt 0 ]; then
   cp "${binaries[@]}" "$STAGE/"
 fi
+# GApplication single-instance activation uses D-Bus autolaunch through gdbus.
+if [ ! -f "$PREFIX/bin/gdbus.exe" ]; then
+  echo "build-windows: $PREFIX/bin/gdbus.exe not found (needed for single instance)" >&2
+  exit 1
+fi
+cp "$PREFIX/bin/gdbus.exe" "$STAGE/"
 
 # gdk-pixbuf loaders and their cache.
 echo "packaging gdk-pixbuf loaders"
@@ -61,9 +71,12 @@ if compgen -G "$PREFIX/lib/gdk-pixbuf-2.0/*/loaders" >/dev/null; then
     mkdir -p "$STAGE/$rel"
     cp -n "$dir"/*.dll "$STAGE/$rel/" 2>/dev/null || true
     cache="$STAGE/${rel%/loaders}/loaders.cache"
-    if [ -x "$PREFIX/bin/gdk-pixbuf-query-loaders.exe" ]; then
-      if (cd "$STAGE" && PATH="$STAGE:$PATH" "$PREFIX/bin/gdk-pixbuf-query-loaders.exe" \
-          $(cd "$STAGE" && ls "$rel"/*.dll 2>/dev/null | sed 's|/|\\\\|g')) > "$cache" 2>/dev/null; then
+    if [ -x "$PREFIX/bin/gdk-pixbuf-query-loaders.exe" ] && compgen -G "$PREFIX/$rel/*.dll" >/dev/null; then
+      # Query the prefix loaders from the prefix so the cache stores paths
+      # relative to the prefix. gdk-pixbuf resolves them against kibo.exe's
+      # directory, so the package works from any install path and cwd.
+      if (cd "$PREFIX" && PATH="$STAGE:$PREFIX/bin:$PATH" \
+          "$PREFIX/bin/gdk-pixbuf-query-loaders.exe" "$rel"/*.dll) > "$cache" 2>/dev/null && [ -s "$cache" ]; then
         :
       else
         rm -f "$cache"
@@ -100,8 +113,13 @@ fi
 echo "creating ZIP"
 
 cat > "$STAGE/README.txt" <<TXT
-Kibo $VERSION for Windows ($ARCH, portable)
-Run kibo.exe to start the virtual keyboard.
+Kibo $VERSION for Windows ($ARCH)
+Run kibo.exe to start the virtual keyboard. Closing the keyboard window keeps
+Kibo running in the notification area.
+- Left-click the tray icon to show or hide the keyboard.
+- Right-click the tray icon for the show/hide and quit menu.
+- Run "kibo.exe --minimized" to start directly in the notification area, for
+  example from a shortcut in the Startup folder.
 Keyboard data is in data/ next to kibo.exe.
 TXT
 

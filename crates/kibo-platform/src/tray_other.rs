@@ -23,3 +23,6 @@ pub fn spawn(_tx: mpsc::Sender<TrayCommand>, _code: String, _labels: TrayLabels)
 }
 
 pub fn set_labels(_labels: TrayLabels) {}
+
+/// Remove any tray icon before the process exits.
+pub fn shutdown() {}

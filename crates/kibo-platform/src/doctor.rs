@@ -189,7 +189,13 @@ impl Capabilities {
             };
             lines.push(tray);
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(target_os = "windows")]
+        lines.push((
+            "tray",
+            "supported",
+            "Windows notification area icon (Shell_NotifyIconW)".into(),
+        ));
+        #[cfg(not(any(target_os = "linux", target_os = "windows")))]
         lines.push((
             "tray",
             "unsupported",

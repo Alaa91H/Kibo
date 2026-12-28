@@ -58,7 +58,10 @@ mod translate_mymemory;
 
 #[cfg(target_os = "linux")]
 pub mod tray;
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
+#[path = "tray_windows.rs"]
+pub mod tray;
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 #[path = "tray_other.rs"]
 pub mod tray;
 

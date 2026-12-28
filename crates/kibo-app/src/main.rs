@@ -68,6 +68,9 @@ struct Cli {
     /// Test harness mode: print key geometry and read control commands on stdin.
     #[arg(long, hide = true)]
     test_io: bool,
+    /// Start in the notification area without showing the keyboard
+    #[arg(long, global = true)]
+    minimized: bool,
 }
 
 #[derive(Subcommand, Debug)]
@@ -183,7 +186,72 @@ enum Command {
 
 type Runtime = Rc<RefCell<Option<Rc<RefCell<KeyboardApp>>>>>;
 
+/// Point GTK, GSettings, fontconfig and Kibo data at the portable Windows
+/// bundle before GTK or GLib starts, so the app works from any install path
+/// and working directory.
+#[cfg(target_os = "windows")]
+fn configure_windows_runtime() {
+    use std::path::PathBuf;
+
+    let Some(root) = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(PathBuf::from))
+    else {
+        return;
+    };
+    let set = |key: &str, value: PathBuf| {
+        if std::env::var_os(key).is_none() && value.exists() {
+            // Called once at process start before threads exist.
+            unsafe {
+                std::env::set_var(key, value);
+            }
+        }
+    };
+    let share = root.join("share");
+    if share.is_dir() {
+        set("GTK_DATA_PREFIX", root.clone());
+        let mut dirs = vec![share.clone()];
+        if let Some(existing) = std::env::var_os("XDG_DATA_DIRS") {
+            for part in existing.to_string_lossy().split(';') {
+                if !part.is_empty() {
+                    dirs.push(PathBuf::from(part));
+                }
+            }
+        }
+        unsafe {
+            std::env::set_var(
+                "XDG_DATA_DIRS",
+                dirs.iter()
+                    .map(|path| path.to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join(";"),
+            );
+        }
+        set(
+            "GSETTINGS_SCHEMA_DIR",
+            share.join("glib-2.0").join("schemas"),
+        );
+    }
+    set("KIBO_DATA_DIR", root.join("data"));
+    set(
+        "FONTCONFIG_FILE",
+        root.join("etc").join("fonts").join("fonts.conf"),
+    );
+    let pixbuf = root.join("lib").join("gdk-pixbuf-2.0");
+    if let Ok(entries) = std::fs::read_dir(&pixbuf) {
+        for entry in entries.flatten() {
+            let cache = entry.path().join("loaders.cache");
+            if cache.is_file() {
+                set("GDK_PIXBUF_MODULE_FILE", cache);
+                break;
+            }
+        }
+    }
+}
+
 fn main() -> ExitCode {
+    #[cfg(target_os = "windows")]
+    configure_windows_runtime();
     let cli = Cli::parse();
     match cli.command {
         Some(Command::Doctor { json }) => doctor(json),
@@ -220,9 +288,9 @@ fn main() -> ExitCode {
         Some(Command::Gif { action }) => gif_cli::run(action),
         Some(Command::ClipboardWindow { close }) => {
             if close {
-                launch_extra("clipboard-window", &["close"], cli.test_io)
+                launch_extra("clipboard-window", &["close"], cli.test_io, cli.minimized)
             } else {
-                launch_extra("clipboard-window", &[], cli.test_io)
+                launch_extra("clipboard-window", &[], cli.test_io, cli.minimized)
             }
         }
         Some(Command::Settings {
@@ -232,9 +300,9 @@ fn main() -> ExitCode {
             search,
         }) => {
             if close {
-                launch_extra("settings", &["close"], cli.test_io)
+                launch_extra("settings", &["close"], cli.test_io, cli.minimized)
             } else if undo {
-                launch_extra("settings", &["undo"], cli.test_io)
+                launch_extra("settings", &["undo"], cli.test_io, cli.minimized)
             } else {
                 let mut extra: Vec<&str> = Vec::new();
                 if let Some(page) = &page {
@@ -245,16 +313,19 @@ fn main() -> ExitCode {
                     extra.push("--search");
                     extra.push(search.as_str());
                 }
-                launch_extra("settings", &extra, cli.test_io)
+                launch_extra("settings", &extra, cli.test_io, cli.minimized)
             }
         }
-        Some(Command::Set { key, value }) => {
-            launch_extra("set", &[key.as_str(), value.as_str()], cli.test_io)
-        }
-        Some(Command::Show) | None => launch("show", cli.test_io),
-        Some(Command::Hide) => launch("hide", cli.test_io),
-        Some(Command::Toggle) => launch("toggle", cli.test_io),
-        Some(Command::Quit) => launch("quit", cli.test_io),
+        Some(Command::Set { key, value }) => launch_extra(
+            "set",
+            &[key.as_str(), value.as_str()],
+            cli.test_io,
+            cli.minimized,
+        ),
+        Some(Command::Show) | None => launch_extra("show", &[], cli.test_io, cli.minimized),
+        Some(Command::Hide) => launch_extra("hide", &[], cli.test_io, cli.minimized),
+        Some(Command::Toggle) => launch_extra("toggle", &[], cli.test_io, cli.minimized),
+        Some(Command::Quit) => launch_extra("quit", &[], cli.test_io, cli.minimized),
     }
 }
 
@@ -280,11 +351,7 @@ fn action_arg(action: &str) -> &'static str {
     }
 }
 
-fn launch(action: &str, test_io: bool) -> ExitCode {
-    launch_extra(action, &[], test_io)
-}
-
-fn launch_extra(action: &str, extra: &[&str], test_io: bool) -> ExitCode {
+fn launch_extra(action: &str, extra: &[&str], test_io: bool, minimized: bool) -> ExitCode {
     let app = Application::builder()
         .application_id(APP_ID)
         .flags(ApplicationFlags::HANDLES_COMMAND_LINE)
@@ -299,7 +366,9 @@ fn launch_extra(action: &str, extra: &[&str], test_io: bool) -> ExitCode {
         let app_weak = app.downgrade();
         simple.connect_activate(move |_, _| {
             if let Some(app) = app_weak.upgrade() {
-                let _ = apply_action(&app, &rt, name, &mut |rt, app| ensure_app(app, rt, test_io));
+                let _ = apply_action(&app, &rt, name, false, &mut |rt, app| {
+                    ensure_app(app, rt, test_io, false)
+                });
             }
         });
         app.add_action(&simple);
@@ -313,10 +382,11 @@ fn launch_extra(action: &str, extra: &[&str], test_io: bool) -> ExitCode {
                 .iter()
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect();
+            let minimized = words.iter().any(|w| w == "--minimized");
             if let Some(pos) = words.iter().position(|w| w == "set") {
                 let key = words.get(pos + 1).cloned().unwrap_or_default();
                 let value = words.get(pos + 2).cloned().unwrap_or_default();
-                let code = match ensure_app(app, &rt, test_io) {
+                let code = match ensure_app(app, &rt, test_io, minimized) {
                     Ok(state) => match crate::settings::apply_setting(&state, &key, &value) {
                         Ok(()) => 0,
                         Err(message) => {
@@ -340,7 +410,7 @@ fn launch_extra(action: &str, extra: &[&str], test_io: bool) -> ExitCode {
                     println!("KIBO clipboard window close skipped=none");
                     return GlibExitCode::from(0);
                 }
-                let code = match ensure_app(app, &rt, test_io) {
+                let code = match ensure_app(app, &rt, test_io, minimized) {
                     Ok(state) => {
                         if close {
                             crate::clipboard_window::close(&state);
@@ -385,7 +455,7 @@ fn launch_extra(action: &str, extra: &[&str], test_io: bool) -> ExitCode {
                     println!("KIBO settings page_error=\"{message}\"");
                     return GlibExitCode::from(1);
                 }
-                let code = match ensure_app(app, &rt, test_io) {
+                let code = match ensure_app(app, &rt, test_io, minimized) {
                     Ok(state) => {
                         if close {
                             crate::settings::close(&state);
@@ -419,14 +489,17 @@ fn launch_extra(action: &str, extra: &[&str], test_io: bool) -> ExitCode {
                     _ => None,
                 })
                 .unwrap_or("show");
-            let code = apply_action(app, &rt, action, &mut |rt, app| {
-                ensure_app(app, rt, test_io)
+            let code = apply_action(app, &rt, action, minimized, &mut |rt, app| {
+                ensure_app(app, rt, test_io, minimized)
             });
             GlibExitCode::from(u8::try_from(code).unwrap_or(1))
         });
     }
 
     let mut run_args: Vec<&str> = vec!["kibo", action_arg(action)];
+    if minimized {
+        run_args.push("--minimized");
+    }
     run_args.extend(extra.iter().copied());
     let status = app.run_with_args(&run_args);
     ExitCode::from(u8::from(status))
@@ -436,12 +509,14 @@ fn ensure_app(
     app: &Application,
     runtime: &Runtime,
     test_io: bool,
+    start_hidden: bool,
 ) -> Result<Rc<RefCell<KeyboardApp>>, String> {
     if let Some(existing) = runtime.borrow().as_ref() {
         return Ok(Rc::clone(existing));
     }
     app.activate();
-    let created = KeyboardApp::create(app, test_io).map_err(|err| format!("{err:#}"))?;
+    let created =
+        KeyboardApp::create(app, test_io, start_hidden).map_err(|err| format!("{err:#}"))?;
     *runtime.borrow_mut() = Some(Rc::clone(&created));
     Ok(created)
 }
@@ -450,13 +525,20 @@ type EnsureFn<'a> =
     &'a mut dyn FnMut(&Runtime, &Application) -> Result<Rc<RefCell<KeyboardApp>>, String>;
 
 /// Apply one keyboard action. `ensure` creates the window lazily on demand.
-fn apply_action(app: &Application, runtime: &Runtime, action: &str, ensure: EnsureFn<'_>) -> i32 {
+fn apply_action(
+    app: &Application,
+    runtime: &Runtime,
+    action: &str,
+    start_hidden: bool,
+    ensure: EnsureFn<'_>,
+) -> i32 {
     match action {
         "quit" => {
             let existing = runtime.borrow().as_ref().map(Rc::clone);
             if let Some(state) = existing {
                 state.borrow_mut().cancel_injection();
             }
+            kibo_platform::tray::shutdown();
             app.quit();
             0
         }
@@ -477,7 +559,7 @@ fn apply_action(app: &Application, runtime: &Runtime, action: &str, ensure: Ensu
                         } else {
                             app::show_window(&state);
                         }
-                    } else if action == "show" {
+                    } else if action == "show" && (was_running || !start_hidden) {
                         app::show_window(&state);
                     }
                     0
@@ -508,5 +590,17 @@ mod tests {
         assert_eq!(action_arg("settings"), "settings");
         assert_eq!(action_arg("set"), "set");
         assert_eq!(action_arg("other"), "show");
+    }
+
+    #[test]
+    fn minimized_flag_is_global_and_defaults_off() {
+        let plain = Cli::try_parse_from(["kibo"]).expect("plain invocation parses");
+        assert!(!plain.minimized);
+        let startup =
+            Cli::try_parse_from(["kibo", "--minimized"]).expect("startup invocation parses");
+        assert!(startup.minimized);
+        let subcommand =
+            Cli::try_parse_from(["kibo", "show", "--minimized"]).expect("global flag parses");
+        assert!(subcommand.minimized);
     }
 }

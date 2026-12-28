@@ -636,8 +636,9 @@ pub fn is_shown(state: &Rc<RefCell<KeyboardApp>>) -> bool {
     s.window.is_visible()
 }
 
-/// Quit the application.
+/// Quit the application and remove any tray icon.
 pub fn quit(app: &Application) {
+    kibo_platform::tray::shutdown();
     app.quit();
 }
 
@@ -649,7 +650,7 @@ pub(crate) fn spawn_tray_poller(state: &Rc<RefCell<KeyboardApp>>, app: &Applicat
     }
     let st = Rc::clone(state);
     let app = app.clone();
-    glib::timeout_add_local(Duration::from_millis(200), move || {
+    glib::timeout_add_local(Duration::from_millis(50), move || {
         let mut commands = Vec::new();
         {
             let s = st.borrow();

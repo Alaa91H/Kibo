@@ -57,6 +57,10 @@ impl Capabilities {
         let (session, desktop) = ("macos".to_string(), Some("macOS".to_string()));
         #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         let (session, desktop) = ("unknown".to_string(), None);
+        #[cfg(target_os = "windows")]
+        let tray = "windows".into();
+        #[cfg(not(target_os = "windows"))]
+        let tray = "platform".into();
         Self {
             session,
             session_type_env: None,
@@ -69,7 +73,7 @@ impl Capabilities {
             wayland_error: None,
             x11: None,
             x11_error: None,
-            tray: "platform".into(),
+            tray,
             remote_desktop_portal: None,
         }
     }

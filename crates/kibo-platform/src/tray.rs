@@ -214,6 +214,9 @@ pub fn render_code_icon(code: &str) -> Icon {
     }
 }
 
+/// No extra cleanup is needed for the StatusNotifierItem host.
+pub fn shutdown() {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
