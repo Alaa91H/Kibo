@@ -41,33 +41,20 @@ cp "$EXE" "$STAGE/kibo.exe"
 cp -R data/. "$STAGE/data/"
 [ -f LICENSE ] && cp LICENSE "$STAGE/LICENSE"
 
-# Copy the DLL closure of the executable and of dynamically loaded modules.
-declare -A seen=()
-queue=("$EXE")
+# Copy the GTK4 runtime DLLs and GLib spawn helpers. Copying every DLL from
+# the MSYS2 prefix avoids spawning ldd once per library, which is very slow
+# under x64 emulation on the Windows ARM64 runner.
+echo "copying GTK runtime DLLs"
 shopt -s nullglob
-for loader in "$PREFIX"/lib/gdk-pixbuf-2.0/*/loaders/*.dll; do queue+=("$loader"); done
-for module in "$PREFIX"/lib/gio/modules/*.dll; do queue+=("$module"); done
+binaries=("$PREFIX"/bin/*.dll "$PREFIX"/bin/gspawn-*-helper*.exe)
 shopt -u nullglob
-
-while [ "${#queue[@]}" -gt 0 ]; do
-  binary="${queue[0]}"
-  queue=("${queue[@]:1}")
-  while IFS= read -r dll; do
-    [ -n "$dll" ] || continue
-    case "$dll" in
-      "$PREFIX"/*) ;;
-      *) continue ;;
-    esac
-    base=$(basename "$dll")
-    if [ -z "${seen[$base]:-}" ]; then
-      seen[$base]=1
-      cp -n "$dll" "$STAGE/$base"
-      queue+=("$dll")
-    fi
-  done < <(ldd "$binary" 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i ~ /^\// || $i ~ /^[A-Za-z]:[\\\/]/) print $i}')
-done
+if [ "${#binaries[@]}" -gt 0 ]; then
+  cp "${binaries[@]}" "$STAGE/"
+fi
 
 # gdk-pixbuf loaders and their cache.
+echo "packaging gdk-pixbuf loaders"
+
 if compgen -G "$PREFIX/lib/gdk-pixbuf-2.0/*/loaders" >/dev/null; then
   for dir in "$PREFIX"/lib/gdk-pixbuf-2.0/*/loaders; do
     rel="${dir#"$PREFIX"/}"
@@ -106,6 +93,11 @@ done
 if [ -d "$PREFIX/etc/gtk-4.0" ]; then
   cp -R "$PREFIX/etc/gtk-4.0/." "$STAGE/etc/gtk-4.0/" 2>/dev/null || true
 fi
+if [ -d "$PREFIX/etc/fonts" ]; then
+  mkdir -p "$STAGE/etc/fonts"
+  cp -R "$PREFIX/etc/fonts/." "$STAGE/etc/fonts/" 2>/dev/null || true
+fi
+echo "creating ZIP"
 
 cat > "$STAGE/README.txt" <<TXT
 Kibo $VERSION for Windows ($ARCH, portable)
