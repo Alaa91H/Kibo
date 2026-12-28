@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use gtk4::Button;
+#[cfg(target_os = "linux")]
 use gtk4::glib;
 use gtk4::prelude::*;
 #[cfg(target_os = "linux")]
@@ -23,7 +24,9 @@ use gtk4_layer_shell::LayerShell as _;
 use kibo_core::config::TranslationConfig;
 use kibo_core::translate::{PROVIDERS, language as find_language, provider_info, swap_direction};
 use kibo_core::translate_ext::{now_secs, parse_retry_after};
-use kibo_platform::inject::{BackendKind, ControlKey, InjectAction};
+#[cfg(target_os = "linux")]
+use kibo_platform::inject::BackendKind;
+use kibo_platform::inject::{ControlKey, InjectAction};
 use kibo_platform::translate::{self, Outcome, Request};
 
 use crate::app::{KeyKind, KeyboardApp, Page, escape};

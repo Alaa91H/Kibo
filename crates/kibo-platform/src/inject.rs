@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
+#[cfg(target_os = "linux")]
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};

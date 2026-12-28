@@ -3,7 +3,9 @@
 
 pub struct StaticRows {
     pub code: &'static str,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub xkb_layout: &'static str,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub xkb_variant: &'static str,
     pub base: [&'static [&'static str]; 3],
     pub shift: [&'static [&'static str]; 3],

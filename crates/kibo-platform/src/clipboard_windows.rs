@@ -82,7 +82,7 @@ pub fn read_text() -> Option<String> {
 }
 
 /// Replace the clipboard text.
-pub fn write_text(text: &str) -> Result<(), String> {
+pub fn write_text(_backend: ClipboardBackend, text: &str) -> Result<(), String> {
     let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
     let bytes = wide.len() * std::mem::size_of::<u16>();
     unsafe {

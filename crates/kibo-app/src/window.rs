@@ -14,6 +14,7 @@ use gtk4::glib::{self, ControlFlow};
 use gtk4::prelude::*;
 #[cfg(target_os = "linux")]
 use gtk4_layer_shell::{Edge, LayerShell};
+#[cfg(target_os = "linux")]
 use kibo_platform::inject::BackendKind;
 use kibo_platform::tray::TrayCommand;
 

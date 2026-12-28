@@ -7,7 +7,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 
-use anyhow::{Context as _, Result, anyhow, bail};
+#[cfg(target_os = "linux")]
+use anyhow::bail;
+use anyhow::{Context as _, Result, anyhow};
 use gtk4 as gtk;
 use gtk4::prelude::*;
 use gtk4::{Application, ApplicationWindow, Button, Label};

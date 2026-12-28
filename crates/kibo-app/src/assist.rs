@@ -13,6 +13,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::rc::Rc;
@@ -117,7 +118,24 @@ fn file_stamp(path: Option<&Path>) -> Option<(u64, i64, i64, u64)> {
     if !meta.is_file() {
         return None;
     }
-    Some((meta.len(), meta.ctime(), meta.ctime_nsec(), meta.ino()))
+    #[cfg(unix)]
+    {
+        Some((meta.len(), meta.ctime(), meta.ctime_nsec(), meta.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        let modified = meta
+            .modified()
+            .ok()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?;
+        Some((
+            meta.len(),
+            modified.as_secs() as i64,
+            i64::from(modified.subsec_nanos()),
+            0,
+        ))
+    }
 }
 
 /// Refresh the personal dictionary and usage caches only when their files

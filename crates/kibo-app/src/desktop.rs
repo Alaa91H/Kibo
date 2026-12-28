@@ -213,15 +213,16 @@ mod mac {
     }
 
     fn selector(name: &'static str) -> Sel {
-        static CACHE: OnceLock<std::sync::Mutex<Vec<(&'static str, Sel)>>> = OnceLock::new();
+        // Cache raw addresses as `usize` so the static stays `Sync`.
+        static CACHE: OnceLock<std::sync::Mutex<Vec<(&'static str, usize)>>> = OnceLock::new();
         let cache = CACHE.get_or_init(|| std::sync::Mutex::new(Vec::new()));
         let mut guard = cache.lock().unwrap_or_else(|err| err.into_inner());
         if let Some((_, sel)) = guard.iter().find(|(key, _)| *key == name) {
-            return *sel;
+            return *sel as Sel;
         }
         let c_name = std::ffi::CString::new(name).expect("selector has no NUL");
         let sel = unsafe { sel_registerName(c_name.as_ptr()) };
-        guard.push((name, sel));
+        guard.push((name, sel as usize));
         sel
     }
 

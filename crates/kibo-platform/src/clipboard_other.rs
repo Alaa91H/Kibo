@@ -48,7 +48,7 @@ fn read_text() -> Option<String> {
 }
 
 /// Replace the clipboard text through `pbcopy`.
-pub fn write_text(text: &str) -> Result<(), String> {
+pub fn write_text(_backend: ClipboardBackend, text: &str) -> Result<(), String> {
     let mut child = Command::new("/usr/bin/pbcopy")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())

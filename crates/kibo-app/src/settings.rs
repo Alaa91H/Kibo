@@ -16,6 +16,7 @@ use kibo_core::config::{
     KEY_SPACING_MIN, LONG_PRESS_DELAY_MAX_MS, LONG_PRESS_DELAY_MIN_MS, OPACITY_MIN,
     POSITION_CENTER, POSITION_CUSTOM, POSITION_FREE,
 };
+#[cfg(target_os = "linux")]
 use kibo_platform::inject::BackendKind;
 
 use crate::app::{KeyboardApp, escape};
