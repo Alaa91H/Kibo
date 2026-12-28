@@ -423,7 +423,7 @@ jobs:
           export KIBO_VERSION="${{ steps.version.outputs.version }}"
           bash scripts/build-android.sh
           AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/aapt2"
-          "$AAPT2" dump badging dist/kibo-android-universal-*.apk | grep -E "package: name='io.github.alaa91h.kibo'|sdkVersion:'21'|targetSdkVersion:'35'"
+          "$AAPT2" dump badging dist/kibo-android-universal-*.apk | grep -E "package: name='io.github.alaa91h.kibo'|minSdkVersion:'21'|targetSdkVersion:'35'"
           unzip -l dist/kibo-android-universal-*.apk | grep -F "classes.dex"
           ls -lh dist/*.apk
 

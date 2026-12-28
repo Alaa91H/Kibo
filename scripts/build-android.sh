@@ -76,7 +76,7 @@ mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex" "$ROOT/dist"
   -o "$OUT/unsigned.apk" \
   -I "$PLATFORM_JAR" \
   --manifest android/AndroidManifest.xml \
-  -R "$OUT/res.zip" \
+  "$OUT/res.zip" \
   --java "$OUT/gen" \
   --min-sdk-version 21 \
   --target-sdk-version 35 \
@@ -102,6 +102,7 @@ fi
 
 APK="$ROOT/dist/kibo-android-universal-$VERSION.apk"
 "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$ALIAS" \
-  --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" --out "$APK" "$OUT/aligned.apk"
+  --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" --v4-signing-enabled false \
+  --out "$APK" "$OUT/aligned.apk"
 "$BUILD_TOOLS/apksigner" verify --verbose "$APK" >/dev/null
 echo "built $APK"

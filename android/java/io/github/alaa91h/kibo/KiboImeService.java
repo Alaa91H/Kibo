@@ -36,11 +36,6 @@ public final class KiboImeService extends InputMethodService implements KiboKeyb
     }
 
     @Override
-    public void onEvaluateInputViewShown() {
-        super.onEvaluateInputViewShown();
-    }
-
-    @Override
     public void onKey(KiboKeyboardView.Key key) {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) {

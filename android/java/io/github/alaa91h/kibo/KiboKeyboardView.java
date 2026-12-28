@@ -48,25 +48,25 @@ public final class KiboKeyboardView extends View {
     private static final Key[][] ROWS_LATIN_LOWER = {
         rowChars("qwertyuiop"),
         rowChars("asdfghjkl"),
-        rowWithShift("zxcvbnm", false, false),
+        rowWithShift("zxcvbnm"),
         bottomRow(false),
     };
     private static final Key[][] ROWS_LATIN_UPPER = {
         rowChars("QWERTYUIOP"),
         rowChars("ASDFGHJKL"),
-        rowWithShift("ZXCVBNM", false, false),
+        rowWithShift("ZXCVBNM"),
         bottomRow(false),
     };
     private static final Key[][] ROWS_ARABIC_LOWER = {
         rowChars("ضصثقفغعهخحج"),
         rowChars("شسيبلاتنمك"),
-        rowWithShift("ئءؤرلاىةوزظ", true, false),
+        rowWithShift("ئءؤرلاىةوزظ"),
         bottomRow(false),
     };
     private static final Key[][] ROWS_ARABIC_UPPER = {
         rowChars("ضصثقفغعهخحج"),
         rowChars("شسيبلاتنمك"),
-        rowWithShift("إأآةىؤئءوزظ", true, false),
+        rowWithShift("إأآةىؤئءوزظ"),
         bottomRow(false),
     };
     private static final Key[][] ROWS_NUMBERS = {
@@ -89,7 +89,6 @@ public final class KiboKeyboardView extends View {
     private final Paint keyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint accentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF scratch = new RectF();
     private Listener listener;
     private boolean shifted;
     private boolean arabic;
@@ -131,6 +130,15 @@ public final class KiboKeyboardView extends View {
         return shifted;
     }
 
+    public void setSymbols(boolean symbols) {
+        this.symbols = symbols;
+        invalidate();
+    }
+
+    public boolean isSymbols() {
+        return symbols;
+    }
+
     private static Key charKey(String text) {
         return new Key(text, text, KIND_CHAR, 1f, false);
     }
@@ -143,7 +151,7 @@ public final class KiboKeyboardView extends View {
         return keys.toArray(new Key[0]);
     }
 
-    private static Key[] rowWithShift(String letters, boolean rtl, boolean unused) {
+    private static Key[] rowWithShift(String letters) {
         List<Key> keys = new ArrayList<>();
         keys.add(new Key("⇧", "", KIND_SHIFT, 1.5f, true));
         for (int i = 0; i < letters.length(); i++) {
