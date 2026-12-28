@@ -206,6 +206,7 @@ mod mac {
     pub type Id = *mut c_void;
     type Sel = *const c_void;
 
+    #[link(name = "objc")]
     unsafe extern "C" {
         fn objc_msgSend();
         fn sel_registerName(name: *const c_char) -> Sel;
