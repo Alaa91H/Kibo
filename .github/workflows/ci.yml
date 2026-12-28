@@ -356,11 +356,11 @@ jobs:
           CONDA_OVERRIDE_OSX=15.0 "$MM" create --yes \
             --root-prefix "$RUNNER_TEMP/micromamba" --prefix "$GTK_X86" \
             --platform osx-64 --channel conda-forge --override-channels \
-            gtk4 librsvg pkgconf
+            gtk4 librsvg pkgconf zlib expat
           CONDA_OVERRIDE_OSX=15.0 "$MM" create --yes \
             --root-prefix "$RUNNER_TEMP/micromamba" --prefix "$GTK_ARM" \
             --platform osx-arm64 --channel conda-forge --override-channels \
-            gtk4 librsvg
+            gtk4 librsvg zlib expat
           PKG_CONFIG_BIN="$(find "$GTK_X86/bin" -maxdepth 1 \( -name pkg-config -o -name pkgconf \) | head -n 1)"
           test -n "$PKG_CONFIG_BIN"
           echo "GTK_X86=$GTK_X86" >> "$GITHUB_ENV"
