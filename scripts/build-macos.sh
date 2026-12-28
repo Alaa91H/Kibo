@@ -127,7 +127,6 @@ chmod +x "$APP/Contents/MacOS/kibo-launcher"
 # executable and launcher, then the app seal.
 find "$APP/Contents/Frameworks" -type f -exec codesign --force --sign - {} +
 codesign --force --sign - "$APP/Contents/MacOS/kibo-bin"
-codesign --force --sign - "$APP/Contents/MacOS/kibo-launcher"
 codesign --force --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 

@@ -84,7 +84,7 @@ has_loader_rpath() {
 bundle_refs() {
   local bin="$1" origin="$2" ref base src dest
   local refs
-  refs="$(otool -L "$bin" | awk 'NR > 1 { print $1 }')"
+  refs="$(otool -L "$bin" | awk 'NR > 1 && !seen[$1]++ { print $1 }')"
   while IFS= read -r ref; do
     [ -n "$ref" ] || continue
     if is_system_ref "$ref"; then

@@ -379,13 +379,13 @@ jobs:
           ls -l "$GTK_X86/lib"/libgtk-4* "$GTK_X86/lib"/libintl*
           x86_libs="$(PKG_CONFIG_LIBDIR="$GTK_X86/lib/pkgconfig:$GTK_X86/share/pkgconfig" PKG_CONFIG_PATH= \
             "$PKG_CONFIG" --libs gtk4)"
-          cc "$RUNNER_TEMP/gtk-link.c" -o "$RUNNER_TEMP/gtk-link-x86_64" $x86_libs
+          cc "$RUNNER_TEMP/gtk-link.c" -o "$RUNNER_TEMP/gtk-link-x86_64" -L"$GTK_X86/lib" $x86_libs
           PKG_CONFIG_LIBDIR="$GTK_ARM/lib/pkgconfig:$GTK_ARM/share/pkgconfig" PKG_CONFIG_PATH= \
             "$PKG_CONFIG" --libs gtk4
           ls -l "$GTK_ARM/lib"/libgtk-4* "$GTK_ARM/lib"/libintl*
           arm_libs="$(PKG_CONFIG_LIBDIR="$GTK_ARM/lib/pkgconfig:$GTK_ARM/share/pkgconfig" PKG_CONFIG_PATH= \
             "$PKG_CONFIG" --libs gtk4)"
-          cc -arch arm64 "$RUNNER_TEMP/gtk-link.c" -o "$RUNNER_TEMP/gtk-link-arm64" $arm_libs
+          cc -arch arm64 "$RUNNER_TEMP/gtk-link.c" -o "$RUNNER_TEMP/gtk-link-arm64" -L"$GTK_ARM/lib" $arm_libs
 
       - name: Build x86_64 macOS bundle
         shell: bash
