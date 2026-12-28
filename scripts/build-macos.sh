@@ -55,6 +55,13 @@ if [ -z "${PKG_CONFIG:-}" ]; then
 fi
 "$PKG_CONFIG" --exists gtk4 || { echo "build-macos: GTK4 development files not found in $GTK_PREFIX" >&2; exit 1; }
 echo "GTK4 $("$PKG_CONFIG" --modversion gtk4) · $ARCH${TARGET:+ (cross $TARGET)}"
+echo "build-macos: link flags: $("$PKG_CONFIG" --libs gtk4)"
+
+# Keep the bundled GTK prefix as the linker search path and reserve Mach-O
+# header space for install_name_tool rewrites of longer @rpath names.
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
+export LIBRARY_PATH="$GTK_PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+export RUSTFLAGS="${RUSTFLAGS:-} -Lnative=$GTK_PREFIX/lib -C link-arg=-Wl,-headerpad_max_install_names"
 
 if [ -n "$TARGET" ]; then
   cargo build --release --locked --target "$TARGET" -p kibo-app

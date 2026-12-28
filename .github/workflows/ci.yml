@@ -329,6 +329,7 @@ jobs:
         uses: Swatinem/rust-cache@v2.9.3
         with:
           key: macos-universal
+          cache-on-failure: true
 
       - name: Derive version from tag
         id: version
@@ -356,17 +357,35 @@ jobs:
           CONDA_OVERRIDE_OSX=15.0 "$MM" create --yes \
             --root-prefix "$RUNNER_TEMP/micromamba" --prefix "$GTK_X86" \
             --platform osx-64 --channel conda-forge --override-channels \
-            gtk4 librsvg pkgconf zlib expat
+            gtk4 librsvg pkgconf zlib expat freetype libintl-devel
           CONDA_OVERRIDE_OSX=15.0 "$MM" create --yes \
             --root-prefix "$RUNNER_TEMP/micromamba" --prefix "$GTK_ARM" \
             --platform osx-arm64 --channel conda-forge --override-channels \
-            gtk4 librsvg zlib expat
+            gtk4 librsvg zlib expat freetype libintl-devel
           PKG_CONFIG_BIN="$(find "$GTK_X86/bin" -maxdepth 1 \( -name pkg-config -o -name pkgconf \) | head -n 1)"
           test -n "$PKG_CONFIG_BIN"
           echo "GTK_X86=$GTK_X86" >> "$GITHUB_ENV"
           echo "GTK_ARM=$GTK_ARM" >> "$GITHUB_ENV"
           echo "PKG_CONFIG=$PKG_CONFIG_BIN" >> "$GITHUB_ENV"
           echo "GLIB_COMPILE_SCHEMAS=$GTK_X86/bin/glib-compile-schemas" >> "$GITHUB_ENV"
+
+      - name: Verify GTK4 link flags
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'int main(void) { return 0; }\n' > "$RUNNER_TEMP/gtk-link.c"
+          PKG_CONFIG_LIBDIR="$GTK_X86/lib/pkgconfig:$GTK_X86/share/pkgconfig" PKG_CONFIG_PATH= \
+            "$PKG_CONFIG" --libs gtk4
+          ls -l "$GTK_X86/lib"/libgtk-4* "$GTK_X86/lib"/libintl*
+          x86_libs="$(PKG_CONFIG_LIBDIR="$GTK_X86/lib/pkgconfig:$GTK_X86/share/pkgconfig" PKG_CONFIG_PATH= \
+            "$PKG_CONFIG" --libs gtk4)"
+          cc "$RUNNER_TEMP/gtk-link.c" -o "$RUNNER_TEMP/gtk-link-x86_64" $x86_libs
+          PKG_CONFIG_LIBDIR="$GTK_ARM/lib/pkgconfig:$GTK_ARM/share/pkgconfig" PKG_CONFIG_PATH= \
+            "$PKG_CONFIG" --libs gtk4
+          ls -l "$GTK_ARM/lib"/libgtk-4* "$GTK_ARM/lib"/libintl*
+          arm_libs="$(PKG_CONFIG_LIBDIR="$GTK_ARM/lib/pkgconfig:$GTK_ARM/share/pkgconfig" PKG_CONFIG_PATH= \
+            "$PKG_CONFIG" --libs gtk4)"
+          cc -arch arm64 "$RUNNER_TEMP/gtk-link.c" -o "$RUNNER_TEMP/gtk-link-arm64" $arm_libs
 
       - name: Build x86_64 macOS bundle
         shell: bash

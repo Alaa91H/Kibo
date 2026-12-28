@@ -101,7 +101,7 @@ brew install gtk4 pkgconf
 bash scripts/build-macos.sh
 
 # macOS x86_64 on an Apple Silicon Mac: cross-compile with an x86_64 GTK4 prefix
-# (for example conda-forge gtk4, librsvg, zlib and expat; Rosetta 2 is needed for post-link scripts)
+# (for example conda-forge gtk4, librsvg, zlib, expat, freetype and libintl-devel; Rosetta 2 is needed for post-link scripts)
 rustup target add x86_64-apple-darwin
 KIBO_TARGET=x86_64-apple-darwin KIBO_GTK_PREFIX=/path/to/gtk-x86_64 bash scripts/build-macos.sh
 
