@@ -125,7 +125,9 @@ fi
 if [ -d "$PREFIX/share/glib-2.0/schemas" ]; then
   rm -rf "$RES/share/glib-2.0/schemas"
   cp -RL "$PREFIX/share/glib-2.0/schemas" "$RES/share/glib-2.0/schemas"
-  if command -v glib-compile-schemas >/dev/null 2>&1; then
+  if [ -n "${GLIB_COMPILE_SCHEMAS:-}" ] && [ -x "$GLIB_COMPILE_SCHEMAS" ]; then
+    "$GLIB_COMPILE_SCHEMAS" "$RES/share/glib-2.0/schemas" || true
+  elif command -v glib-compile-schemas >/dev/null 2>&1; then
     glib-compile-schemas "$RES/share/glib-2.0/schemas" || true
   elif [ -x "$PREFIX/bin/glib-compile-schemas" ]; then
     "$PREFIX/bin/glib-compile-schemas" "$RES/share/glib-2.0/schemas" || true

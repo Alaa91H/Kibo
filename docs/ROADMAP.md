@@ -37,7 +37,7 @@ On Linux, Kibo requires X11 or a wlroots-compatible Wayland compositor for full 
 | AppImage | `scripts/build-appimage.sh` | `Kibo-<version>-<arch>.AppImage` |
 | Flatpak bundle | `scripts/build-flatpak.sh` | `Kibo-<version>-<arch>.flatpak` |
 | Windows portable ZIP | `scripts/build-windows.sh` | `kibo-windows-<arch>-<version>-portable.zip` |
-| macOS DMG and tar.gz | `scripts/build-macos.sh` (arm64 native, x86_64 cross build with an x86_64 GTK4 prefix) | `kibo-macos-<arch>-<version>.dmg`, `.tar.gz` |
+| macOS DMG and tar.gz | `scripts/build-macos.sh` (arm64 native, or cross builds against conda-forge GTK4 prefixes) | `kibo-macos-<arch>-<version>.dmg`, `.tar.gz` |
 | Android universal APK | `scripts/build-android.sh` | `kibo-android-universal-<version>.apk` |
 
 All native packages install the binary to `/usr/bin/kibo`, private libraries to `/usr/lib/kibo`, data to `/usr/share/kibo/data`, desktop files to `/usr/share/applications`, icons to `/usr/share/icons/hicolor/scalable/apps`, AppStream metadata to `/usr/share/metainfo`, the manual page to `/usr/share/man/man1` and documentation to `/usr/share/doc/kibo`.

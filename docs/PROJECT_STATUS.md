@@ -38,7 +38,7 @@ Platform work added for Windows, macOS and Android:
 - `kibo-platform`: non-Linux static key-row table, Win32 `SendInput` injection and clipboard/foreground-window helpers, macOS CoreGraphics `CGEvent` injection and pasteboard polling, honest `doctor` reports for unimplemented tray/input-source features.
 - `kibo-app`: cfg-gated Linux layer-shell/X11 paths, native Windows/macOS window style and placement helpers, config/data fallbacks to `%USERPROFILE%` on Windows.
 - `android/`: pure Java `InputMethodService` with Arabic and English layouts, numbers/symbols, Shift, Backspace, Space and Enter.
-- `scripts/build-windows.sh`, `scripts/build-macos.sh`, `scripts/bundle-macos-dylibs.sh`, `scripts/build-android.sh`; CI jobs for Windows (UCRT64 x86_64, CLANGARM64 arm64), macOS (arm64 native and x86_64 cross build on one Apple Silicon runner) and Android.
+- `scripts/build-windows.sh`, `scripts/build-macos.sh`, `scripts/bundle-macos-dylibs.sh`, `scripts/build-android.sh`; CI jobs for Windows (UCRT64 x86_64, CLANGARM64 arm64), macOS (x86_64 and cross-compiled arm64 from conda-forge GTK4 prefixes on one Intel runner) and Android.
 
 Not verified in this environment:
 

@@ -315,7 +315,7 @@ jobs:
   macos:
     name: macOS arm64 and x86_64
     needs: check
-    runs-on: macos-15
+    runs-on: macos-26-intel
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -343,60 +343,71 @@ jobs:
           echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Install arm64 GTK4 and build tools
+      - name: Install x86_64 and arm64 GTK4 from conda-forge
         shell: bash
         run: |
           set -euo pipefail
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install gtk4 pkgconf
-
-      - name: Build arm64 macOS bundle
-        shell: bash
-        run: |
-          set -euo pipefail
-          export KIBO_VERSION="${{ steps.version.outputs.version }}"
-          bash scripts/build-macos.sh
-          test -d build/macos/Kibo.app
-          file build/macos/Kibo.app/Contents/MacOS/kibo-bin
-          file build/macos/Kibo.app/Contents/MacOS/kibo-bin | grep -F "arm64"
-          codesign --verify --deep --strict build/macos/Kibo.app
-          build/macos/Kibo.app/Contents/MacOS/kibo-launcher --version | grep -F "$KIBO_VERSION"
-
-      - name: Install Rosetta and x86_64 GTK4 from conda-forge
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
-            softwareupdate --install-rosetta --agree-to-license
-          fi
           mkdir -p "$RUNNER_TEMP/micromamba"
-          curl -Ls https://micro.mamba.pm/api/micromamba/osx-arm64/latest \
+          curl -Ls https://micro.mamba.pm/api/micromamba/osx-64/latest \
             | tar -xj -C "$RUNNER_TEMP/micromamba" bin/micromamba
-          GTK_PREFIX="$RUNNER_TEMP/gtk-x86_64"
-          CONDA_OVERRIDE_OSX=15.0 "$RUNNER_TEMP/micromamba/bin/micromamba" create --yes \
-            --root-prefix "$RUNNER_TEMP/micromamba" --prefix "$GTK_PREFIX" \
+          MM="$RUNNER_TEMP/micromamba/bin/micromamba"
+          GTK_X86="$RUNNER_TEMP/gtk-x86_64"
+          GTK_ARM="$RUNNER_TEMP/gtk-arm64"
+          CONDA_OVERRIDE_OSX=15.0 "$MM" create --yes \
+            --root-prefix "$RUNNER_TEMP/micromamba" --prefix "$GTK_X86" \
             --platform osx-64 --channel conda-forge --override-channels \
+            gtk4 librsvg pkgconf
+          CONDA_OVERRIDE_OSX=15.0 "$MM" create --yes \
+            --root-prefix "$RUNNER_TEMP/micromamba" --prefix "$GTK_ARM" \
+            --platform osx-arm64 --channel conda-forge --override-channels \
             gtk4 librsvg
-          echo "GTK_PREFIX=$GTK_PREFIX" >> "$GITHUB_ENV"
+          PKG_CONFIG_BIN="$(find "$GTK_X86/bin" -maxdepth 1 \( -name pkg-config -o -name pkgconf \) | head -n 1)"
+          test -n "$PKG_CONFIG_BIN"
+          echo "GTK_X86=$GTK_X86" >> "$GITHUB_ENV"
+          echo "GTK_ARM=$GTK_ARM" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG=$PKG_CONFIG_BIN" >> "$GITHUB_ENV"
+          echo "GLIB_COMPILE_SCHEMAS=$GTK_X86/bin/glib-compile-schemas" >> "$GITHUB_ENV"
 
       - name: Build x86_64 macOS bundle
         shell: bash
         run: |
           set -euo pipefail
           export KIBO_VERSION="${{ steps.version.outputs.version }}"
-          KIBO_TARGET=x86_64-apple-darwin KIBO_GTK_PREFIX="$GTK_PREFIX" bash scripts/build-macos.sh
+          KIBO_TARGET=x86_64-apple-darwin KIBO_GTK_PREFIX="$GTK_X86" bash scripts/build-macos.sh
           test -d build/macos/Kibo.app
           file build/macos/Kibo.app/Contents/MacOS/kibo-bin
-          file build/macos/Kibo.app/Contents/MacOS/kibo-bin | grep -F "x86_64"
           lipo -archs build/macos/Kibo.app/Contents/MacOS/kibo-bin | grep -qx x86_64
           if find build/macos/Kibo.app/Contents/MacOS build/macos/Kibo.app/Contents/Frameworks \
-              -type f -exec otool -L {} + | grep -F "$GTK_PREFIX"; then
-            echo "bundle still references $GTK_PREFIX" >&2
+              -type f -exec otool -L {} + | grep -F "$GTK_X86"; then
+            echo "bundle still references $GTK_X86" >&2
             exit 1
           fi
           codesign --verify --deep --strict build/macos/Kibo.app
-          mv "$GTK_PREFIX" "$GTK_PREFIX.hidden"
+          mv "$GTK_X86" "$GTK_X86.hidden"
           build/macos/Kibo.app/Contents/MacOS/kibo-launcher --version | grep -F "$KIBO_VERSION"
-          mv "$GTK_PREFIX.hidden" "$GTK_PREFIX"
+          mv "$GTK_X86.hidden" "$GTK_X86"
+
+      - name: Build arm64 macOS bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KIBO_VERSION="${{ steps.version.outputs.version }}"
+          KIBO_TARGET=aarch64-apple-darwin KIBO_GTK_PREFIX="$GTK_ARM" bash scripts/build-macos.sh
+          test -d build/macos/Kibo.app
+          file build/macos/Kibo.app/Contents/MacOS/kibo-bin
+          lipo -archs build/macos/Kibo.app/Contents/MacOS/kibo-bin | grep -qx arm64
+          if find build/macos/Kibo.app/Contents/MacOS build/macos/Kibo.app/Contents/Frameworks \
+              -type f -exec otool -L {} + | grep -F "$GTK_ARM"; then
+            echo "bundle still references $GTK_ARM" >&2
+            exit 1
+          fi
+          if find build/macos/Kibo.app/Contents/MacOS build/macos/Kibo.app/Contents/Frameworks \
+              -type f -exec otool -L {} + | awk 'NR > 1 { print $1 }' \
+              | grep -vE '^(@rpath/|/usr/lib/|/System/Library/|/Library/Apple/)' | grep -F .; then
+            echo "arm64 bundle has non-system absolute references" >&2
+            exit 1
+          fi
+          codesign --verify --deep --strict build/macos/Kibo.app
 
       - name: List macOS packages
         shell: bash
