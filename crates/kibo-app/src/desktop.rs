@@ -121,12 +121,12 @@ fn apply_style(window: &gtk::ApplicationWindow, above: bool) {
         };
         unsafe {
             let mut style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            style |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
-            style &= !WS_EX_APPWINDOW;
+            style |= (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize;
+            style &= !(WS_EX_APPWINDOW as isize);
             if above {
-                style |= WS_EX_TOPMOST;
+                style |= WS_EX_TOPMOST as isize;
             } else {
-                style &= !WS_EX_TOPMOST;
+                style &= !(WS_EX_TOPMOST as isize);
             }
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style);
             SetWindowPos(

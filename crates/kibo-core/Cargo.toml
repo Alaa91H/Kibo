@@ -10,8 +10,8 @@ description = "Kibo domain logic: XKB layout key mapping, key text resolution, t
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# AEAD encryption for the local clipboard store (already in Cargo.lock via ureq/rustls).
+ring = "0.17"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 xkbcommon.workspace = true
-# AEAD encryption for the local clipboard store (already in Cargo.lock via ureq/rustls).
-ring = "0.17"
