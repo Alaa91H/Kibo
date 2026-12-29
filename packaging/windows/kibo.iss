@@ -1,4 +1,4 @@
-; Inno Setup 6 script for the native Kibo Windows installer.
+; Inno Setup 7 script for the native Kibo Windows installer.
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif

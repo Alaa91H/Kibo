@@ -6,7 +6,7 @@ Kibo is released from `main` only. This document describes versioning, supported
 
 - Versions come only from git tags named `vMAJOR.MINOR.PATCH` (pre-release suffixes are allowed).
 - `Cargo.toml` keeps `0.0.0` as a placeholder. `scripts/set-version.sh` derives the version from the tag and updates `[workspace.package].version` and all four workspace crate entries in `Cargo.lock`.
-- Untagged builds package as `0.0.0`. CI derives the version from the tag, verifies `kibo --version`, and publishes only for `v*` tags.
+- Untagged builds package as `0.0.0`; CI derives and verifies the version from a `v*` tag and publishes only for tags.
 - `CHANGELOG.md` entries stay under `Unreleased` until a tag is created.
 
 ## Supported targets
@@ -19,11 +19,11 @@ Kibo is released from `main` only. This document describes versioning, supported
 | Alpine Linux | x86_64, aarch64 | Alpine 3.25+, GTK 4.14+, X11 or wlroots Wayland session |
 | Flatpak | x86_64, aarch64 | `org.gnome.Platform//51`, wlroots Wayland or X11 fallback |
 | Generic Linux | x86_64, aarch64 | glibc 2.39+, GTK 4.14+ |
-| Windows 10/11 | x86_64, arm64 | Portable ZIP or per-user Inno Setup installer; GTK4 bundled; Win32 `SendInput`; tray, startup at sign-in, close-to-background and `--minimized` |
+| Windows 10/11 | x86_64, arm64 | Portable ZIP or per-user Inno Setup 7 installer; GTK4 bundled; Win32 `SendInput`; tray, startup at sign-in, close-to-background and `--minimized` |
 | macOS 12+ | x86_64, arm64 | `Kibo.app` with bundled GTK4 libraries; Accessibility permission for key injection |
-| Android 5.0+ (API 21+) | Universal APK (all ABIs) | Standalone Arabic/English IME |
+| Android 5.0+ (API 21+) | Universal APK (all ABIs) | Standalone Arabic/English IME with unified Gboard-style layout, six-icon toolbar, symbol pages, emoji page, 8×2 popup and clipboard/cursor/translate/settings actions |
 
-Linux desktop injection and focus-free windows require X11, Sway/wlroots or Hyprland; GNOME and KDE Wayland have no supported virtual-keyboard path and are reported as unsupported by `kibo doctor`. Windows and macOS provide native injection, clipboard integration, config/data fallbacks and single-instance commands; Linux-only adapters and devices are reported as unsupported. The Android app is an on-screen keyboard (IME) and does not include the desktop translation, clipboard-history, writing-aid, tray or voice features.
+Linux desktop injection and focus-free windows require X11, Sway/wlroots or Hyprland; GNOME and KDE Wayland have no supported virtual-keyboard path and are reported as unsupported by `kibo doctor`. Windows and macOS provide native injection, clipboard integration, config/data fallbacks and single-instance commands; Linux-only adapters and devices are reported as unsupported. The Android app is an on-screen keyboard (IME) and does not include the desktop translation bar, clipboard history, writing aids, tray or voice features.
 
 ## Package formats
 
@@ -53,12 +53,12 @@ All native Linux packages install the binary to `/usr/bin/kibo`, private librari
 - `linux-packages`: Ubuntu 24.04 x86_64 and aarch64 builds of the tarball, Debian package, RPM, Arch package and AppImage, with version verification and artifact upload.
 - `alpine`: native Alpine 3.25 x86_64 and aarch64 builds of the Alpine package with simulated install check.
 - `flatpak`: x86_64 and aarch64 Flatpak bundles using `org.gnome.Platform//51` and the Rust SDK extension.
-- `windows`: x86_64 UCRT64 and arm64 CLANGARM64 portable ZIP and Inno Setup installer builds, with a silent install/tray/background/command/uninstall smoke test on Windows runners.
+- `windows`: x86_64 UCRT64 and arm64 CLANGARM64 portable ZIP and Inno Setup 7 installer builds, with a silent install/tray/background/command/uninstall smoke test on Windows runners.
 - `macos`: x86_64 and arm64 bundles built against conda-forge GTK4, with dependency and signature verification.
 - `android`: universal APK build with manifest, SDK level and `classes.dex` checks.
 - `release`: tag-gated job that downloads all artifacts, generates a single `SHA256SUMS` file, skips `.sha256` sidecars and publishes the GitHub release for a `v*` tag.
 
-The workflow uses current action releases (`actions/checkout@v7`, `actions/cache@v6`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`, `actions/setup-java@v6`, `EmbarkStudios/cargo-deny-action@v2.1.5`, `Swatinem/rust-cache@v2.9.3`).
+The workflow uses current action releases (`actions/checkout@v7.0.1`, `actions/cache@v6.1.0`, `actions/upload-artifact@v7.0.2`, `actions/download-artifact@v8.0.2`, `actions/setup-java@v6.3.0`, `Swatinem/rust-cache@v2.9.3`, `EmbarkStudios/cargo-deny-action@v2.1.5`, `msys2/setup-msys2@v2.35.0`) and Inno Setup 7.1.1.
 
 Release checklist:
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the native Windows installer with Inno Setup 6 from the portable stage
+# Build the native Windows installer with Inno Setup 7 from the portable stage
 # produced by scripts/build-windows.sh.
 #
 # Usage (MSYS2 bash): scripts/build-windows-installer.sh
@@ -46,7 +46,7 @@ if [ -z "$ISCC_BIN" ]; then
   done
 fi
 if [ -z "$ISCC_BIN" ] || [ ! -f "$ISCC_BIN" ]; then
-  echo "build-windows-installer: Inno Setup 6 (ISCC.exe) not found; set ISCC" >&2
+  echo "build-windows-installer: Inno Setup 7 or 6 (ISCC.exe) not found; set ISCC" >&2
   exit 1
 fi
 

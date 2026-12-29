@@ -25,40 +25,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
-
+        uses: actions/checkout@v7.0.1
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-
       - name: Cache Cargo build artefacts
         uses: Swatinem/rust-cache@v2.9.3
-
       - name: Install system dependencies
         run: sudo bash scripts/ci-install-deps.sh
-
       - name: Check formatting
         run: cargo fmt --all -- --check
-
       - name: Check dependency policy
         uses: EmbarkStudios/cargo-deny-action@v2.1.5
         with:
           command: check advisories bans licenses sources
       - name: Lint with Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
       - name: Run unit tests
         run: cargo test --workspace --locked
-
       - name: Build debug binary
         run: cargo build --locked -p desktop
-
       - name: Run translation CLI suite
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
         run: bash scripts/test-translate.sh
-
   linux-packages:
     name: Package ${{ matrix.arch }}
     needs: check
@@ -74,19 +65,15 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
-
+        uses: actions/checkout@v7.0.1
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
-
       - name: Cache Cargo build artefacts
         uses: Swatinem/rust-cache@v2.9.3
         with:
           key: package-${{ matrix.arch }}
-
       - name: Install system dependencies and packaging tools
         run: sudo bash scripts/ci-install-deps.sh
-
       - name: Derive version from tag
         id: version
         shell: bash
@@ -99,7 +86,6 @@ jobs:
           fi
           echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-
       - name: Build release binary
         shell: bash
         run: |
@@ -107,7 +93,6 @@ jobs:
           version="$(bash scripts/build-release.sh | tail -n 1)"
           test "$version" = "$KIBO_VERSION"
           target/release/kibo --version | grep -F "$version"
-
       - name: Build packages
         shell: bash
         run: |
@@ -118,9 +103,8 @@ jobs:
           bash scripts/build-rpm.sh
           bash scripts/build-arch.sh
           bash scripts/build-appimage.sh
-
       - name: Upload packages
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: kibo-linux-${{ matrix.arch }}
           path: dist/*
@@ -140,8 +124,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
-
+        uses: actions/checkout@v7.0.1
       - name: Derive version from tag
         id: version
         shell: bash
@@ -154,7 +137,6 @@ jobs:
           fi
           echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-
       - name: Build Alpine package in Alpine container
         shell: bash
         run: |
@@ -180,9 +162,8 @@ jobs:
           chown -R "$UID_HOST:$GID_HOST" target dist Cargo.toml Cargo.lock 2>/dev/null || true
           EOS
           ls -lh dist/*.apk
-
       - name: Upload Alpine package
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: kibo-alpine-${{ matrix.arch }}
           path: dist/*
@@ -202,14 +183,12 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
-
+        uses: actions/checkout@v7.0.1
       - name: Cache Flatpak runtimes
-        uses: actions/cache@v6
+        uses: actions/cache@v6.1.0
         with:
           path: ~/.local/share/flatpak
           key: flatpak-gnome-51-${{ matrix.arch }}
-
       - name: Install Flatpak tooling and runtimes
         shell: bash
         run: |
@@ -221,7 +200,6 @@ jobs:
             org.gnome.Platform//51 \
             org.gnome.Sdk//51 \
             org.freedesktop.Sdk.Extension.rust-stable//26.08
-
       - name: Derive version from tag
         id: version
         shell: bash
@@ -234,16 +212,14 @@ jobs:
           fi
           echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-
       - name: Build Flatpak bundle
         shell: bash
         run: |
           set -euo pipefail
           export VERSION="$KIBO_VERSION" ARCH="${{ matrix.arch }}"
           bash scripts/build-flatpak.sh
-
       - name: Upload Flatpak bundle
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: kibo-flatpak-${{ matrix.arch }}
           path: dist/*
@@ -273,8 +249,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
-
+        uses: actions/checkout@v7.0.1
       - name: Derive version from tag
         id: version
         shell: bash
@@ -287,24 +262,21 @@ jobs:
           fi
           echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-
       - name: Set up MSYS2
-        uses: msys2/setup-msys2@v2
+        uses: msys2/setup-msys2@v2.35.0
         with:
           msystem: ${{ matrix.msystem }}
           update: true
           install: >-
             git
             ${{ matrix.packages }}
-
       - name: Install Inno Setup
         shell: pwsh
         run: |
           $installer = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
-          Invoke-WebRequest -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $installer
+          Invoke-WebRequest -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile $installer
           $p = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Inno Setup install failed: $($p.ExitCode)" }
-
       - name: Build portable and installer Windows packages
         shell: msys2 {0}
         run: |
@@ -315,179 +287,11 @@ jobs:
           unzip -l dist/*-windows-${{ matrix.arch }}-*.zip | grep -F "kibo.exe"
           bash scripts/build-windows-installer.sh
           ls -lh dist/*setup.exe
-
       - name: Smoke-test Windows installer
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $version = '${{ steps.version.outputs.version }}'
-          $arch = '${{ matrix.arch }}'
-          $setup = Get-ChildItem dist -Filter "kibo-windows-$arch-$version-setup.exe" | Select-Object -First 1
-          if (-not $setup) { throw 'setup executable not found' }
-          $installDir = Join-Path $env:LOCALAPPDATA 'Programs\Kibo'
-          $exe = Join-Path $installDir 'kibo.exe'
-          $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-          $startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Kibo.lnk'
-          $uninstaller = Join-Path $installDir 'unins000.exe'
-          $app = $null
-          try {
-            $p = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/TASKS=startup' -PassThru -Wait
-            if ($p.ExitCode -ne 0) { throw "installer failed: $($p.ExitCode)" }
-            foreach ($file in @($exe, "$exe.manifest", (Join-Path $installDir 'share\icons\kibo.ico'), (Join-Path $installDir 'share\glib-2.0\schemas\gschemas.compiled'), $startMenu, $uninstaller)) {
-              if (-not (Test-Path $file)) { throw "missing installed file: $file" }
-            }
-            if (-not (Get-ChildItem (Join-Path $installDir 'lib\gdk-pixbuf-2.0') -Recurse -Filter 'loaders.cache' | Select-Object -First 1)) {
-              throw 'loaders.cache missing'
-            }
-            $run = Get-ItemProperty -Path $runKey -Name 'Kibo' -ErrorAction SilentlyContinue
-            if (-not $run -or $run.Kibo -notlike "*$exe*") { throw 'autostart entry missing' }
-            if ($run.Kibo -notmatch '--minimized$') { throw 'autostart entry does not start minimized' }
-
-            $verOut = Join-Path $env:RUNNER_TEMP 'kibo-version.out'
-            $vp = Start-Process -FilePath $exe -ArgumentList '--version' -PassThru -RedirectStandardOutput $verOut
-            if (-not $vp.WaitForExit(15000)) {
-              try { $vp.Kill() } catch {}
-              throw 'version check timed out'
-            }
-            if ($vp.ExitCode -ne 0 -or ((Get-Content $verOut -Raw) -notmatch [regex]::Escape($version))) {
-              throw "installed kibo.exe --version mismatch: $(Get-Content $verOut -Raw)"
-            }
-
-            Add-Type @"
-          using System;
-          using System.Runtime.InteropServices;
-          public static class KiboWin {
-            public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
-            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
-            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
-            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
-            [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, uint msg, UIntPtr wParam, IntPtr lParam);
-            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, UIntPtr wParam, IntPtr lParam);
-            public static int VisibleWindows(int pid) {
-              int n = 0;
-              EnumWindows((h, l) => {
-                uint p; GetWindowThreadProcessId(h, out p);
-                if (p == pid && IsWindowVisible(h)) n++;
-                return true;
-              }, IntPtr.Zero);
-              return n;
-            }
-            public static void CloseVisibleWindows(int pid) {
-              EnumWindows((h, l) => {
-                uint p; GetWindowThreadProcessId(h, out p);
-                if (p == pid && IsWindowVisible(h)) PostMessage(h, 0x0010, UIntPtr.Zero, IntPtr.Zero);
-                return true;
-              }, IntPtr.Zero);
-            }
-          }
-          "@
-            function Wait-Condition([scriptblock]$Test, [int]$Seconds = 10) {
-              for ($i = 0; $i -lt ($Seconds * 4); $i++) {
-                if (& $Test) { return $true }
-                Start-Sleep -Milliseconds 250
-              }
-              return $false
-            }
-            function Invoke-Timeout([string]$File, [string[]]$Arguments, [int]$Seconds = 60) {
-              $p = Start-Process -FilePath $File -ArgumentList $Arguments -PassThru
-              if (-not $p.WaitForExit($Seconds * 1000)) {
-                try { $p.Kill() } catch {}
-                throw "timeout after $Seconds s: $File $Arguments"
-              }
-              return $p.ExitCode
-            }
-            function Send-TrayClick([IntPtr]$Tray) {
-              [void][KiboWin]::SendMessage($Tray, 0x8001, [UIntPtr]::Zero, [IntPtr]0x0202)
-            }
-            function Start-Minimized([string]$LogName) {
-              $out = Join-Path $env:RUNNER_TEMP "$LogName.out"
-              $err = Join-Path $env:RUNNER_TEMP "$LogName.err"
-              $script:trayActive = $false
-              $proc = Start-Process -FilePath $exe -ArgumentList '--minimized' -WorkingDirectory $installDir -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
-              $ready = Wait-Condition { (Test-Path $out) -and ((Get-Content $out -Raw) -match 'VKBD minimized tray=registered|tray=unavailable') } 20
-              if (-not $ready) {
-                $text = if (Test-Path $out) { Get-Content $out -Raw } else { '' }
-                $errText = if (Test-Path $err) { Get-Content $err -Raw } else { '' }
-                throw "Kibo did not start. stdout=$text stderr=$errText"
-              }
-              $script:trayActive = (Get-Content $out -Raw) -match 'VKBD minimized tray=registered'
-              return $proc
-            }
-
-            $app = Start-Minimized 'kibo-minimized'
-            if ($script:trayActive) {
-              if ([KiboWin]::VisibleWindows($app.Id) -ne 0) { throw 'keyboard window is visible after minimized start' }
-              $tray = [KiboWin]::FindWindow('Kibo.TrayWindow', 'Kibo tray')
-              if ($tray -eq [IntPtr]::Zero) { throw 'tray window not found' }
-
-              Send-TrayClick $tray
-              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'tray click did not show the keyboard' }
-              [KiboWin]::CloseVisibleWindows($app.Id)
-              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -eq 0 } 5)) { throw 'keyboard window did not close' }
-              Start-Sleep -Milliseconds 500
-              if ($app.HasExited) { throw 'Kibo exited instead of staying in the background' }
-
-              $code = Invoke-Timeout $exe @('show') 15
-              if ($code -ne 0) { throw "show command failed: $code" }
-              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'show command did not show the keyboard' }
-
-              Start-Sleep -Milliseconds 600
-              Send-TrayClick $tray
-              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -eq 0 } 5)) { throw 'tray click did not hide the keyboard' }
-              Start-Sleep -Milliseconds 600
-              Send-TrayClick $tray
-              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'tray click did not reopen the keyboard' }
-            } else {
-              # The arm64 runner has no notification area; Kibo must fall back
-              # to a visible window and still handle the window commands.
-              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'keyboard window is not visible when the tray is unavailable' }
-              $code = Invoke-Timeout $exe @('hide') 15
-              if ($code -ne 0) { throw "hide command failed: $code" }
-              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -eq 0 } 5)) { throw 'hide command did not hide the keyboard' }
-              $code = Invoke-Timeout $exe @('show') 15
-              if ($code -ne 0) { throw "show command failed: $code" }
-              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'show command did not show the keyboard' }
-            }
-
-            $code = Invoke-Timeout $exe @('quit') 15
-            if ($code -ne 0) { throw "quit command failed: $code" }
-            if (-not $app.WaitForExit(10000)) { throw 'Kibo did not exit after quit' }
-            if (Get-Process -Name 'gdbus' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($installDir, [System.StringComparison]::OrdinalIgnoreCase) }) {
-              throw 'gdbus helper process remains after quit'
-            }
-
-            # Start again and uninstall while the instance is running. Only
-            # the tray instance can be stopped by the installer; without a
-            # tray, quit first and then verify the uninstaller cleans up.
-            $app = Start-Minimized 'kibo-uninstall'
-            if ($script:trayActive) {
-              if ([KiboWin]::VisibleWindows($app.Id) -ne 0) { throw 'keyboard window is visible before uninstall' }
-            } else {
-              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'keyboard window is not visible before uninstall' }
-              $code = Invoke-Timeout $exe @('quit') 15
-              if ($code -ne 0) { throw "quit command failed: $code" }
-              if (-not $app.WaitForExit(10000)) { throw 'Kibo did not exit after quit' }
-              $app = $null
-            }
-            $code = Invoke-Timeout $uninstaller @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-') 90
-            if ($code -ne 0) { throw "uninstaller failed: $code" }
-            if ($script:trayActive -and -not (Wait-Condition { $app.HasExited } 15)) { throw 'uninstaller did not stop the running tray instance' }
-            if (-not (Wait-Condition { -not (Test-Path $installDir) } 20)) { throw 'install directory remains after uninstall' }
-            if (Test-Path $startMenu) { throw 'Start Menu shortcut remains after uninstall' }
-            if (Get-ItemProperty -Path $runKey -Name 'Kibo' -ErrorAction SilentlyContinue) { throw 'autostart entry remains after uninstall' }
-          } finally {
-            if ($app -and -not $app.HasExited) { try { $app.Kill() } catch {} }
-            if ((Test-Path $uninstaller) -and (Test-Path $exe)) {
-              try {
-                $cleanup = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -PassThru
-                [void]$cleanup.WaitForExit(60000)
-              } catch {}
-            }
-          }
-
+        run: ./scripts/test-windows-installer.ps1 -Version "${{ steps.version.outputs.version }}" -Arch "${{ matrix.arch }}"
       - name: Upload Windows package
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: kibo-windows-${{ matrix.arch }}
           path: dist/*windows*
@@ -499,19 +303,16 @@ jobs:
     runs-on: macos-26-intel
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
-
+        uses: actions/checkout@v7.0.1
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin, x86_64-apple-darwin
-
       - name: Cache Cargo build artefacts
         uses: Swatinem/rust-cache@v2.9.3
         with:
           key: macos-universal
           cache-on-failure: true
-
       - name: Derive version from tag
         id: version
         shell: bash
@@ -524,7 +325,6 @@ jobs:
           fi
           echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-
       - name: Install x86_64 and arm64 GTK4 from conda-forge
         shell: bash
         run: |
@@ -549,7 +349,6 @@ jobs:
           echo "GTK_ARM=$GTK_ARM" >> "$GITHUB_ENV"
           echo "PKG_CONFIG=$PKG_CONFIG_BIN" >> "$GITHUB_ENV"
           echo "GLIB_COMPILE_SCHEMAS=$GTK_X86/bin/glib-compile-schemas" >> "$GITHUB_ENV"
-
       - name: Verify GTK4 link flags
         shell: bash
         run: |
@@ -567,7 +366,6 @@ jobs:
           arm_libs="$(PKG_CONFIG_LIBDIR="$GTK_ARM/lib/pkgconfig:$GTK_ARM/share/pkgconfig" PKG_CONFIG_PATH= \
             "$PKG_CONFIG" --libs gtk4)"
           cc -arch arm64 "$RUNNER_TEMP/gtk-link.c" -o "$RUNNER_TEMP/gtk-link-arm64" -L"$GTK_ARM/lib" $arm_libs
-
       - name: Build x86_64 macOS bundle
         shell: bash
         run: |
@@ -586,7 +384,6 @@ jobs:
           mv "$GTK_X86" "$GTK_X86.hidden"
           build/macos/Kibo.app/Contents/MacOS/kibo-launcher --version | grep -F "$KIBO_VERSION"
           mv "$GTK_X86.hidden" "$GTK_X86"
-
       - name: Build arm64 macOS bundle
         shell: bash
         run: |
@@ -609,13 +406,11 @@ jobs:
             exit 1
           fi
           codesign --verify --deep --strict build/macos/Kibo.app
-
       - name: List macOS packages
         shell: bash
         run: ls -lh dist/*macos*
-
       - name: Upload macOS packages
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: kibo-macos
           path: dist/*macos*
@@ -627,14 +422,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
-
+        uses: actions/checkout@v7.0.1
       - name: Set up Java
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Ensure Android SDK platform and build-tools
         shell: bash
         run: |
@@ -648,7 +441,6 @@ jobs:
             "$SDKMGR" "platforms;android-35" "build-tools;35.0.0" >/dev/null
           fi
           ls "$SDK/platforms" "$SDK/build-tools"
-
       - name: Derive version from tag
         id: version
         shell: bash
@@ -661,7 +453,6 @@ jobs:
           fi
           echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-
       - name: Build Android IME APK
         shell: bash
         run: |
@@ -672,9 +463,8 @@ jobs:
           "$AAPT2" dump badging dist/kibo-android-universal-*.apk | grep -E "package: name='io.github.alaa91h.kibo'|minSdkVersion:'21'|targetSdkVersion:'35'"
           unzip -l dist/kibo-android-universal-*.apk | grep -F "classes.dex"
           ls -lh dist/*.apk
-
       - name: Upload Android APK
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: kibo-android
           path: dist/*.apk
@@ -689,11 +479,10 @@ jobs:
       contents: write
     steps:
       - name: Download build artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           path: dist
           merge-multiple: true
-
       - name: Generate checksums
         shell: bash
         run: |
@@ -702,7 +491,6 @@ jobs:
           rm -f SHA256SUMS
           find . -maxdepth 1 -type f ! -name 'SHA256SUMS' ! -name '*.sha256' -printf '%f\n' | sort | xargs sha256sum > SHA256SUMS
           cat SHA256SUMS
-
       - name: Publish GitHub release
         shell: bash
         env:
