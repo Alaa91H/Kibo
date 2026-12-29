@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "適用於使用阿拉伯字母的佈局；西方數字 (123) 是預設值。",
  "settings_digits_latin": "西文數字 (123)",
  "settings_digits_arabic": "阿拉伯-印度數字 (١٢٣)",
- "settings_newline_key": "Enter 下的換行鍵",
+ "settings_newline_key": "新線 (Enter)",
  "settings_language_beside_space": "空格旁的語言鍵",
  "newline_key": "新線",
  "newline_tooltip": "插入新行 (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "檢查提供者狀態",
  "translate_provider_checking": "正在檢查提供者狀態…",
  "translate_provider_available": "可用",
- "translate_provider_unavailable": "不可用"
+ "translate_provider_unavailable": "不可用",
+ "private_mode": "私密",
+ "private_mode_tooltip": "私密模式：不學習、不提供建議、不使用剪貼簿、網路或聲音",
+ "private_mode_blocked": "私密模式會封鎖此操作"
 }

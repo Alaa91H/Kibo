@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "عربی رسم الخط والی ترتیبوں پر لاگو ہوتا ہے؛ مغربی ہندسے (123) پہلے سے طے شدہ ہیں۔",
  "settings_digits_latin": "مغربی ہندسے (123)",
  "settings_digits_arabic": "عربی ہندی ہندسے (١٢٣)",
- "settings_newline_key": "نئی لائن کلید کے تحت Enter",
+ "settings_newline_key": "نئی لائن (Enter)",
  "settings_language_beside_space": "زبان کی کلید جگہ کے پاس",
  "newline_key": "نئی لائن",
  "newline_tooltip": "ایک نئی لائن داخل کریں (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "فراہم کنندہ کی حیثیت چیک کریں",
  "translate_provider_checking": "فراہم کنندہ کی حیثیت کی جانچ ہو رہی ہے…",
  "translate_provider_available": "دستیاب ہے",
- "translate_provider_unavailable": "دستیاب نہیں"
+ "translate_provider_unavailable": "دستیاب نہیں",
+ "private_mode": "نجی",
+ "private_mode_tooltip": "نجی موڈ: کوئی سیکھنا، تجاویز، کلپ بورڈ، نیٹ ورک یا آوازیں نہیں",
+ "private_mode_blocked": "نجی موڈ اس عمل کو روکتا ہے"
 }

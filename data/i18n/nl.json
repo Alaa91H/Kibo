@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Geldt voor indelingen met Arabisch schrift; Westerse cijfers (123) zijn de standaard.",
  "settings_digits_latin": "Westerse cijfers (123)",
  "settings_digits_arabic": "Arabisch-Indische cijfers (١٢٣)",
- "settings_newline_key": "Toets nieuwe regel onder Enter",
+ "settings_newline_key": "Nieuwe lijn (Enter)",
  "settings_language_beside_space": "Taaltoets naast spatie",
  "newline_key": "Nieuwe lijn",
  "newline_tooltip": "Voeg een nieuwe regel in (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Controleer de status van de aanbieder",
  "translate_provider_checking": "Status van de aanbieder controleren…",
  "translate_provider_available": "Beschikbaar",
- "translate_provider_unavailable": "Niet beschikbaar"
+ "translate_provider_unavailable": "Niet beschikbaar",
+ "private_mode": "Privé",
+ "private_mode_tooltip": "Privémodus: geen leren, suggesties, klembord, netwerk of geluiden",
+ "private_mode_blocked": "De privémodus blokkeert deze actie"
 }

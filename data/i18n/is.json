@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Á við um skipulag með arabísku letri; Vestrænir tölustafir (123) eru sjálfgefnir.",
  "settings_digits_latin": "Vestrænir tölustafir (123)",
  "settings_digits_arabic": "Arabísk-indískir tölustafir (١٢٣)",
- "settings_newline_key": "Nýlínulykill undir Enter",
+ "settings_newline_key": "Ný lína (Enter)",
  "settings_language_beside_space": "Tungumálahnappur við hlið bils",
  "newline_key": "Ný lína",
  "newline_tooltip": "Settu inn nýja línu (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Athugaðu stöðu þjónustuveitunnar",
  "translate_provider_checking": "Athugar stöðu þjónustuveitunnar...",
  "translate_provider_available": "Í boði",
- "translate_provider_unavailable": "Ekki tiltækt"
+ "translate_provider_unavailable": "Ekki tiltækt",
+ "private_mode": "Einkamál",
+ "private_mode_tooltip": "Einkamál: engin læring, tillögur, klippiborð, net eða hljóð",
+ "private_mode_blocked": "Einkamál blokkar þessa aðgerð"
 }

@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "अरबी लिपीच्या मांडणीवर लागू होते; पश्चिम अंक (123) डीफॉल्ट आहेत.",
  "settings_digits_latin": "पाश्चात्य अंक (123)",
  "settings_digits_arabic": "अरबी-इंडिक अंक (١٢٣)",
- "settings_newline_key": "Enter अंतर्गत नवीन-लाइन की",
+ "settings_newline_key": "नवीन ओळ (Enter)",
  "settings_language_beside_space": "स्पेसच्या शेजारी भाषा की",
  "newline_key": "नवीन ओळ",
  "newline_tooltip": "एक नवीन ओळ घाला (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "प्रदाता स्थिती तपासा",
  "translate_provider_checking": "प्रदाता स्थिती तपासत आहे...",
  "translate_provider_available": "उपलब्ध",
- "translate_provider_unavailable": "अनुपलब्ध"
+ "translate_provider_unavailable": "अनुपलब्ध",
+ "private_mode": "खाजगी",
+ "private_mode_tooltip": "खाजगी मोड: शिकणे, सूचना, क्लिपबोर्ड, नेटवर्क किंवा आवाज नाही",
+ "private_mode_blocked": "खाजगी मोड ही क्रिया अडवतो"
 }

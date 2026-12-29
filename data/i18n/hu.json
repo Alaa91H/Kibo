@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Arab betűs elrendezésekre vonatkozik; A nyugati számjegyek (123) az alapértelmezettek.",
  "settings_digits_latin": "Nyugati számjegyek (123)",
  "settings_digits_arabic": "Arab-ind számjegyek (١٢٣)",
- "settings_newline_key": "Új sor gomb a Enter alatt",
+ "settings_newline_key": "Új vonal (Enter)",
  "settings_language_beside_space": "Nyelvgomb a szóköz mellett",
  "newline_key": "Új vonal",
  "newline_tooltip": "Új sor beszúrása (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Ellenőrizze a szolgáltató állapotát",
  "translate_provider_checking": "Szolgáltató állapotának ellenőrzése…",
  "translate_provider_available": "Elérhető",
- "translate_provider_unavailable": "Nem elérhető"
+ "translate_provider_unavailable": "Nem elérhető",
+ "private_mode": "Privát",
+ "private_mode_tooltip": "Privát mód: nincs tanulás, javaslat, vágólap, hálózat vagy hang",
+ "private_mode_blocked": "A privát mód blokkolja ezt a műveletet"
 }

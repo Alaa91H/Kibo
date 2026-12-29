@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "ใช้กับเค้าโครงที่มีตัวอักษรอาหรับ หลักตะวันตก (123) เป็นค่าเริ่มต้น",
  "settings_digits_latin": "หลักตะวันตก (123)",
  "settings_digits_arabic": "ตัวเลขอารบิก-บ่งชี้ (١٢٣)",
- "settings_newline_key": "คีย์ขึ้นบรรทัดใหม่ภายใต้ Enter",
+ "settings_newline_key": "สายใหม่ (Enter)",
  "settings_language_beside_space": "ปุ่มภาษาข้างปุ่มเว้นวรรค",
  "newline_key": "สายใหม่",
  "newline_tooltip": "แทรกบรรทัดใหม่ (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "ตรวจสอบสถานะผู้ให้บริการ",
  "translate_provider_checking": "กำลังตรวจสอบสถานะผู้ให้บริการ…",
  "translate_provider_available": "พร้อมใช้งาน",
- "translate_provider_unavailable": "ไม่พร้อมใช้งาน"
+ "translate_provider_unavailable": "ไม่พร้อมใช้งาน",
+ "private_mode": "ส่วนตัว",
+ "private_mode_tooltip": "โหมดส่วนตัว: ไม่มีการเรียนรู้ คำแนะนำ คลิปบอร์ด เครือข่าย หรือเสียง",
+ "private_mode_blocked": "โหมดส่วนตัวบล็อกการกระทำนี้"
 }

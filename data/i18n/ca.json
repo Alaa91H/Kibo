@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "S'aplica als dissenys amb escriptura àrab; Els dígits occidentals (123) són els predeterminats.",
  "settings_digits_latin": "Dígits occidentals (123)",
  "settings_digits_arabic": "Dígits àrab-índics (١٢٣)",
- "settings_newline_key": "Clau de nova línia sota Enter",
+ "settings_newline_key": "Nova línia (Enter)",
  "settings_language_beside_space": "Tecla d'idioma al costat de l'espai",
  "newline_key": "Nova línia",
  "newline_tooltip": "Insereix una línia nova (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Comproveu l'estat del proveïdor",
  "translate_provider_checking": "S'està comprovant l'estat del proveïdor...",
  "translate_provider_available": "Disponible",
- "translate_provider_unavailable": "No disponible"
+ "translate_provider_unavailable": "No disponible",
+ "private_mode": "Privat",
+ "private_mode_tooltip": "Mode privat: sense aprenentatge, suggeriments, porta-retalls, xarxa ni sons",
+ "private_mode_blocked": "El mode privat bloqueja aquesta acció"
 }

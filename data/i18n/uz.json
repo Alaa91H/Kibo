@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Arab yozuvidagi maketlar uchun amal qiladi; Gʻarbiy raqamlar (123) sukut boʻyicha hisoblanadi.",
  "settings_digits_latin": "G'arbiy raqamlar (123)",
  "settings_digits_arabic": "Arab-hind raqamlari (١٢٣)",
- "settings_newline_key": "Enter ostidagi yangi qator kaliti",
+ "settings_newline_key": "Yangi qator (Enter)",
  "settings_language_beside_space": "Til tugmasi bo'sh joy tugmasi yonida",
  "newline_key": "Yangi qator",
  "newline_tooltip": "Yangi qator qo'shing (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Provayder holatini tekshiring",
  "translate_provider_checking": "Provayder holati tekshirilmoqda…",
  "translate_provider_available": "Mavjud",
- "translate_provider_unavailable": "Mavjud emas"
+ "translate_provider_unavailable": "Mavjud emas",
+ "private_mode": "Shaxsiy",
+ "private_mode_tooltip": "Shaxsiy rejim: o'rganish, takliflar, almashinuv buferi, tarmoq yoki tovushlar yo'q",
+ "private_mode_blocked": "Shaxsiy rejim bu amalni bloklaydi"
 }

@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Dotyczy układów z pismem arabskim; Cyfry zachodnie (123) są domyślne.",
  "settings_digits_latin": "Cyfry zachodnie (123)",
  "settings_digits_arabic": "Cyfry arabsko-indyjskie (١٢٣)",
- "settings_newline_key": "Klawisz nowej linii pod Enter",
+ "settings_newline_key": "Nowa linia (Enter)",
  "settings_language_beside_space": "Klawisz języka obok spacji",
  "newline_key": "Nowa linia",
  "newline_tooltip": "Wstaw nową linię (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Sprawdź status dostawcy",
  "translate_provider_checking": "Sprawdzam status dostawcy…",
  "translate_provider_available": "Dostępny",
- "translate_provider_unavailable": "Niedostępny"
+ "translate_provider_unavailable": "Niedostępny",
+ "private_mode": "Prywatny",
+ "private_mode_tooltip": "Tryb prywatny: bez nauki, podpowiedzi, schowka, sieci i dźwięków",
+ "private_mode_blocked": "Tryb prywatny blokuje tę akcję"
 }

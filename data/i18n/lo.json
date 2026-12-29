@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "ນຳໃຊ້ກັບຮູບແບບທີ່ໃຊ້ຕົວອັກສອນອາຣັບ; ຕົວເລກຕາເວັນຕົກ (123) ແມ່ນຄ່າເລີ່ມຕົ້ນ.",
  "settings_digits_latin": "ຕົວເລກຕາເວັນຕົກ (123)",
  "settings_digits_arabic": "ຕົວເລກອາຣັບ-ອິນດິກ (١٢٣)",
- "settings_newline_key": "ລະຫັດແຖວໃໝ່ພາຍໃຕ້ Enter",
+ "settings_newline_key": "ສາຍໃໝ່ (Enter)",
  "settings_language_beside_space": "ປຸ່ມພາສາຂ້າງຊ່ອງຫວ່າງ",
  "newline_key": "ສາຍໃໝ່",
  "newline_tooltip": "ໃສ່ແຖວໃໝ່ (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "ກວດເບິ່ງສະຖານະຜູ້ໃຫ້ບໍລິການ",
  "translate_provider_checking": "ກຳລັງກວດສອບສະຖານະຜູ້ໃຫ້ບໍລິການ...",
  "translate_provider_available": "ມີໃຫ້",
- "translate_provider_unavailable": "ບໍ່ສາມາດໃຊ້ໄດ້"
+ "translate_provider_unavailable": "ບໍ່ສາມາດໃຊ້ໄດ້",
+ "private_mode": "ສ່ວນຕົວ",
+ "private_mode_tooltip": "ໂໝດສ່ວນຕົວ: ບໍ່ມີການຮຽນຮູ້, ຂໍ້ສະເໜີ, ຄລິບບອດ, ເຄືອຂ່າຍ ຫຼື ສຽງ",
+ "private_mode_blocked": "ໂໝດສ່ວນຕົວບລັອກການກະທຳນີ້"
 }

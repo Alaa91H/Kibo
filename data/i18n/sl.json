@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Velja za postavitve z arabsko pisavo; Privzete so zahodne števke (123).",
  "settings_digits_latin": "Zahodne števke (123)",
  "settings_digits_arabic": "Arabsko-indijske števke (١٢٣)",
- "settings_newline_key": "Ključ za novo vrstico pod Enter",
+ "settings_newline_key": "Nova linija (Enter)",
  "settings_language_beside_space": "Tipka jezika ob preslednici",
  "newline_key": "Nova linija",
  "newline_tooltip": "Vstavi novo vrstico (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Preverite status ponudnika",
  "translate_provider_checking": "Preverjanje statusa ponudnika…",
  "translate_provider_available": "Na voljo",
- "translate_provider_unavailable": "Ni na voljo"
+ "translate_provider_unavailable": "Ni na voljo",
+ "private_mode": "Zasebni",
+ "private_mode_tooltip": "Zasebni način: brez učenja, predlogov, odložišča, omrežja ali zvokov",
+ "private_mode_blocked": "Zasebni način blokira to dejanje"
 }

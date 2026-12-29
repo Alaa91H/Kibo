@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Applies to layouts with Arabic letters; Western digits (123) are the default.",
  "settings_digits_latin": "Western digits (123)",
  "settings_digits_arabic": "Arabic-Indic digits (١٢٣)",
- "settings_newline_key": "New-line key under Enter",
+ "settings_newline_key": "New-line key beside Enter",
  "settings_language_beside_space": "Language key beside Space",
  "newline_key": "New line",
  "newline_tooltip": "Insert a new line (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Check provider status",
  "translate_provider_checking": "Checking provider status…",
  "translate_provider_available": "Available",
- "translate_provider_unavailable": "Unavailable"
+ "translate_provider_unavailable": "Unavailable",
+ "private_mode": "Private",
+ "private_mode_tooltip": "Private mode: no learning, suggestions, clipboard, network or sounds",
+ "private_mode_blocked": "Private mode blocks this action"
 }

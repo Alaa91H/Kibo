@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "અરબી લિપિવાળા લેઆઉટ પર લાગુ થાય છે; પશ્ચિમી અંકો (123) મૂળભૂત છે.",
  "settings_digits_latin": "પશ્ચિમી અંકો (123)",
  "settings_digits_arabic": "અરબી-ભારતીય અંકો (١٢٣)",
- "settings_newline_key": "Enter હેઠળ નવી-લાઇન કી",
+ "settings_newline_key": "નવી લાઇન (Enter)",
  "settings_language_beside_space": "સ્પેસની બાજુમાં ભાષા કી",
  "newline_key": "નવી લાઇન",
  "newline_tooltip": "નવી લાઇન દાખલ કરો (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "પ્રદાતાની સ્થિતિ તપાસો",
  "translate_provider_checking": "પ્રદાતાની સ્થિતિ તપાસી રહ્યું છે...",
  "translate_provider_available": "ઉપલબ્ધ છે",
- "translate_provider_unavailable": "અનુપલબ્ધ"
+ "translate_provider_unavailable": "અનુપલબ્ધ",
+ "private_mode": "ખાનગી",
+ "private_mode_tooltip": "ખાનગી મોડ: શીખવું, સૂચનો, ક્લિપબોર્ડ, નેટવર્ક કે અવાજ નથી",
+ "private_mode_blocked": "ખાનગી મોડ આ ક્રિયા અટકાવે છે"
 }

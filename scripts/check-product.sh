@@ -34,8 +34,8 @@ rm -f "$TEST_LOG"
 echo "test exit: $RC"
 [ "$RC" -ne 0 ] && FAIL=1
 
-echo "=== build: kibo-app ==="
-cargo build -p kibo-app 2>&1 | tail -5
+echo "=== build: desktop ==="
+cargo build -p desktop 2>&1 | tail -5
 RC=${PIPESTATUS[0]}
 echo "build exit: $RC"
 [ "$RC" -ne 0 ] && FAIL=1

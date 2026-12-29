@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "ვრცელდება არაბული დამწერლობის განლაგებებზე; დასავლური ციფრები (123) არის ნაგულისხმევი.",
  "settings_digits_latin": "დასავლური ციფრები (123)",
  "settings_digits_arabic": "არაბულ-ინდური ციფრები (١٢٣)",
- "settings_newline_key": "ახალი ხაზის გასაღები ქვეშ Enter",
+ "settings_newline_key": "ახალი ხაზი (Enter)",
  "settings_language_beside_space": "ენის ღილაკი სივრცის გვერდით",
  "newline_key": "ახალი ხაზი",
  "newline_tooltip": "ახალი ხაზის ჩასმა (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "შეამოწმეთ პროვაიდერის სტატუსი",
  "translate_provider_checking": "მიმდინარეობს პროვაიდერის სტატუსის შემოწმება…",
  "translate_provider_available": "ხელმისაწვდომია",
- "translate_provider_unavailable": "მიუწვდომელია"
+ "translate_provider_unavailable": "მიუწვდომელია",
+ "private_mode": "პირადი",
+ "private_mode_tooltip": "პირადი რეჟიმი: სწავლა, შემოთავაზებები, ბუფერი, ქსელი ან ხმები არ არის",
+ "private_mode_blocked": "პირადი რეჟიმი ბლოკავს ამ მოქმედებას"
 }

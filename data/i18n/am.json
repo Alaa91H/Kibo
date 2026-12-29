@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "ለአረብኛ ፊደል አቀማመጦች ተፈጻሚ ይሆናል፤ የምዕራባዊ አሃዞች (123) ነባሪ ናቸው።",
  "settings_digits_latin": "ምዕራባዊ አሃዞች (123)",
  "settings_digits_arabic": "አረብኛ-ኢንዲክ አሃዞች (١٢٣)",
- "settings_newline_key": "አዲስ-መስመር ቁልፍ በ Enter ስር",
+ "settings_newline_key": "አዲስ መስመር (Enter)",
  "settings_language_beside_space": "የቋንቋ ቁልፍ ከክፍተት ጎን",
  "newline_key": "አዲስ መስመር",
  "newline_tooltip": "አዲስ መስመር አስገባ (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "የአቅራቢውን ሁኔታ ያረጋግጡ",
  "translate_provider_checking": "የአቅራቢውን ሁኔታ በመፈተሽ ላይ…",
  "translate_provider_available": "ይገኛል",
- "translate_provider_unavailable": "አይገኝም"
+ "translate_provider_unavailable": "አይገኝም",
+ "private_mode": "የግል",
+ "private_mode_tooltip": "የግል ሁነታ፦ መማር፣ ጥቆማዎች፣ ቅንጥብ ሰሌዳ፣ ኔትወርክ ወይም ድምጾች የሉም",
+ "private_mode_blocked": "የግል ሁነታ ይህን ተግባር ይከለክላል"
 }

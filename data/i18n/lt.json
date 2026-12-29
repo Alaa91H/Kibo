@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Taikoma arabiško rašto išdėstymams; Vakarų skaitmenys (123) yra numatytieji.",
  "settings_digits_latin": "Vakarų skaitmenys (123)",
  "settings_digits_arabic": "Arabų ir indų skaitmenys (١٢٣)",
- "settings_newline_key": "Naujos eilutės klavišas po Enter",
+ "settings_newline_key": "Nauja linija (Enter)",
  "settings_language_beside_space": "Kalbos klavišas šalia tarpo",
  "newline_key": "Nauja linija",
  "newline_tooltip": "Įterpti naują eilutę (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Patikrinkite teikėjo būseną",
  "translate_provider_checking": "Tikrinama teikėjo būsena…",
  "translate_provider_available": "Pasiekiamas",
- "translate_provider_unavailable": "Nepasiekiamas"
+ "translate_provider_unavailable": "Nepasiekiamas",
+ "private_mode": "Privatus",
+ "private_mode_tooltip": "Privatus režimas: be mokymosi, pasiūlymų, iškarpinės, tinklo ar garsų",
+ "private_mode_blocked": "Privatus režimas blokuoja šį veiksmą"
 }

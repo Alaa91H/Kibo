@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Se aplică machetelor cu scriere arabă; Cifrele occidentale (123) sunt implicite.",
  "settings_digits_latin": "Cifre occidentale (123)",
  "settings_digits_arabic": "Cifre arabe-indice (١٢٣)",
- "settings_newline_key": "Tasta de linie nouă sub Enter",
+ "settings_newline_key": "Linie nouă (Enter)",
  "settings_language_beside_space": "Tasta de limbă lângă Spațiu",
  "newline_key": "Linie nouă",
  "newline_tooltip": "Inserați o nouă linie (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Verificați starea furnizorului",
  "translate_provider_checking": "Se verifică starea furnizorului...",
  "translate_provider_available": "Disponibil",
- "translate_provider_unavailable": "Indisponibil"
+ "translate_provider_unavailable": "Indisponibil",
+ "private_mode": "Privat",
+ "private_mode_tooltip": "Mod privat: fără învățare, sugestii, clipboard, rețea sau sunete",
+ "private_mode_blocked": "Modul privat blochează această acțiune"
 }

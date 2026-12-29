@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Waxay qusaysaa qaab-dhismeedka xarfaha Carabiga; Nambarada reer galbeedka (123) waa kuwa ugu talagalka ah.",
  "settings_digits_latin": "Tirooyinka Galbeedka (123)",
  "settings_digits_arabic": "Carabi-Indic lambar (١٢٣)",
- "settings_newline_key": "Furaha khadka cusub ee hoos yimaada Enter",
+ "settings_newline_key": "Khad cusub (Enter)",
  "settings_language_beside_space": "Furaha luqadda agagaarka bannaan",
  "newline_key": "Khad cusub",
  "newline_tooltip": "Geli khad cusub (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Hubi heerka bixiyaha",
  "translate_provider_checking": "Hubinta heerka bixiyaha…",
  "translate_provider_available": "La heli karo",
- "translate_provider_unavailable": "Lama heli karo"
+ "translate_provider_unavailable": "Lama heli karo",
+ "private_mode": "Gaar ah",
+ "private_mode_tooltip": "Habka gaarka ah: ma jiro barasho, talooyin, clipboard, shabakad ama dhawaaq",
+ "private_mode_blocked": "Habka gaarka ah wuxuu xannibayaa ficilkan"
 }

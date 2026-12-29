@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Zbatohet për paraqitjet me shkrim arab; Shifrat perëndimore (123) janë të paracaktuara.",
  "settings_digits_latin": "Shifra perëndimore (123)",
  "settings_digits_arabic": "Shifra arabo-indike (١٢٣)",
- "settings_newline_key": "Tasti i linjës së re nën Enter",
+ "settings_newline_key": "Linja e re (Enter)",
  "settings_language_beside_space": "Tasti i gjuhës pranë Hapësirës",
  "newline_key": "Linja e re",
  "newline_tooltip": "Fut një rresht të ri (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Kontrolloni statusin e ofruesit",
  "translate_provider_checking": "Po kontrollon statusin e ofruesit…",
  "translate_provider_available": "Në dispozicion",
- "translate_provider_unavailable": "I padisponueshëm"
+ "translate_provider_unavailable": "I padisponueshëm",
+ "private_mode": "Privat",
+ "private_mode_tooltip": "Mënyra private: pa mësim, sugjerime, clipboard, rrjet ose tinguj",
+ "private_mode_blocked": "Mënyra private bllokon këtë veprim"
 }

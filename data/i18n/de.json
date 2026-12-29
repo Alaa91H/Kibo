@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Gilt für Layouts mit arabischer Schrift; Westliche Ziffern (123) sind die Standardeinstellung.",
  "settings_digits_latin": "Westliche Ziffern (123)",
  "settings_digits_arabic": "Arabisch-indische Ziffern (١٢٣)",
- "settings_newline_key": "Neue-Zeilen-Taste unter Enter",
+ "settings_newline_key": "Neue Zeile (Enter)",
  "settings_language_beside_space": "Sprachtaste neben der Leertaste",
  "newline_key": "Neue Zeile",
  "newline_tooltip": "Fügen Sie eine neue Zeile ein (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Überprüfen Sie den Anbieterstatus",
  "translate_provider_checking": "Anbieterstatus wird geprüft…",
  "translate_provider_available": "Verfügbar",
- "translate_provider_unavailable": "Nicht verfügbar"
+ "translate_provider_unavailable": "Nicht verfügbar",
+ "private_mode": "Privat",
+ "private_mode_tooltip": "Privatmodus: kein Lernen, keine Vorschläge, Zwischenablage, Netzwerk oder Töne",
+ "private_mode_blocked": "Der Privatmodus blockiert diese Aktion"
 }

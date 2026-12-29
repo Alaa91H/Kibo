@@ -132,6 +132,7 @@ stage_kibo_tree() {
     "$dest/usr/share/man/man1" \
     "$dest/usr/share/kibo/data/dictionaries" \
     "$dest/usr/share/kibo/data/sounds" \
+    "$dest/usr/share/kibo/data/fonts" \
     "$dest/usr/share/doc/kibo"
 
   install -m 0755 "$PKG_BIN" "$dest/usr/bin/kibo"
@@ -154,6 +155,9 @@ stage_kibo_tree() {
   done
   for file in click.wav README.md; do
     install -m 0644 "$PKG_ROOT/data/sounds/$file" "$dest/usr/share/kibo/data/sounds/$file"
+  done
+  for file in ColorEmojiFont-Regular.ttf OFL.txt; do
+    install -m 0644 "$PKG_ROOT/data/fonts/$file" "$dest/usr/share/kibo/data/fonts/$file"
   done
   install -m 0644 "$PKG_ROOT/README.md" "$PKG_ROOT/CHANGELOG.md" \
     "$PKG_ROOT/THIRD_PARTY_NOTICES.md" "$PKG_ROOT/LICENSE" \

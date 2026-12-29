@@ -1,0 +1,58 @@
+use super::*;
+
+#[test]
+fn all_twenty_forbidden_digits_map_to_latin_digits() {
+    let arabic_indic =
+        "\u{0660}\u{0661}\u{0662}\u{0663}\u{0664}\u{0665}\u{0666}\u{0667}\u{0668}\u{0669}";
+    let extended =
+        "\u{06F0}\u{06F1}\u{06F2}\u{06F3}\u{06F4}\u{06F5}\u{06F6}\u{06F7}\u{06F8}\u{06F9}";
+    assert_eq!(latin_digits(arabic_indic), "0123456789");
+    assert_eq!(latin_digits(extended), "0123456789");
+    for ch in arabic_indic.chars().chain(extended.chars()) {
+        assert!(is_forbidden_digit(ch), "U+{:04X}", ch as u32);
+        assert!(has_forbidden_digit(&ch.to_string()));
+    }
+    assert_eq!(latin_digits("0123456789"), "0123456789");
+}
+
+#[test]
+fn conversion_is_idempotent_and_keeps_other_characters() {
+    let mixed = "العدد ١٢٣ والعدد ۴۵۶ ثم abc 789، علامة ٠٩.";
+    let once = latin_digits(mixed);
+    assert_eq!(once, "العدد 123 والعدد 456 ثم abc 789، علامة 09.");
+    assert_eq!(latin_digits(&once), once);
+    assert!(!has_forbidden_digit(&once));
+    assert!(has_forbidden_digit(mixed));
+    assert_eq!(latin_digits(""), "");
+    // Adjacent code points just outside the two blocks stay untouched.
+    assert_eq!(
+        latin_digits("\u{065F}\u{066A}\u{06EF}\u{06FA}"),
+        "\u{065F}\u{066A}\u{06EF}\u{06FA}"
+    );
+}
+
+#[test]
+fn arabic_indic_styling_round_trips_and_detects_digit_text() {
+    let arabic = arabic_indic_digits("0123456789");
+    assert_eq!(
+        arabic,
+        "\u{0660}\u{0661}\u{0662}\u{0663}\u{0664}\u{0665}\u{0666}\u{0667}\u{0668}\u{0669}"
+    );
+    assert_eq!(latin_digits(&arabic), "0123456789");
+    assert_eq!(
+        arabic_indic_digits("abc 123،"),
+        "abc \u{0661}\u{0662}\u{0663}،"
+    );
+    assert_eq!(styled_digits("١٢٣", false), "123");
+    assert_eq!(styled_digits("123", true), "\u{0661}\u{0662}\u{0663}");
+    assert_eq!(
+        styled_digits("\u{0661}\u{0662}3", true),
+        "\u{0661}\u{0662}\u{0663}"
+    );
+    assert_eq!(styled_digits("ض", true), "ض");
+    assert!(is_digit_text("123"));
+    assert!(is_digit_text(&arabic));
+    assert!(!is_digit_text(""));
+    assert!(!is_digit_text("12a"));
+    assert!(!is_digit_text("\u{06F1}"));
+}

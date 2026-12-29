@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "يُطبَّق على تخطيطات الحروف العربية؛ الأرقام الغربية (123) هي الافتراضي.",
  "settings_digits_latin": "أرقام غربية (123)",
  "settings_digits_arabic": "أرقام عربية (١٢٣)",
- "settings_newline_key": "زر سطر جديد أسفل إنتر",
+ "settings_newline_key": "زر سطر جديد بجانب إنتر",
  "settings_language_beside_space": "زر اللغة بجانب المسافة",
  "newline_key": "سطر جديد",
  "newline_tooltip": "إدراج سطر جديد (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "التحقق من حالة المزوّد",
  "translate_provider_checking": "جارٍ التحقق من حالة المزوّد…",
  "translate_provider_available": "متوفر",
- "translate_provider_unavailable": "غير متوفر"
+ "translate_provider_unavailable": "غير متوفر",
+ "private_mode": "الوضع الخاص",
+ "private_mode_tooltip": "الوضع الخاص: بلا تعلّم أو اقتراحات أو حافظة أو شبكة أو أصوات",
+ "private_mode_blocked": "الوضع الخاص يمنع هذا الإجراء"
 }

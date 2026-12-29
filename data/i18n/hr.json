@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Primjenjuje se na rasporede s arapskim pismom; Zapadne znamenke (123) su zadane.",
  "settings_digits_latin": "Zapadne znamenke (123)",
  "settings_digits_arabic": "Arapsko-indijske znamenke (١٢٣)",
- "settings_newline_key": "Ključ novog retka pod Enter",
+ "settings_newline_key": "Nova linija (Enter)",
  "settings_language_beside_space": "Tipka jezika uz razmaknicu",
  "newline_key": "Nova linija",
  "newline_tooltip": "Umetni novi red (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Provjerite status pružatelja usluga",
  "translate_provider_checking": "Provjera statusa pružatelja usluga…",
  "translate_provider_available": "Dostupan",
- "translate_provider_unavailable": "Nedostupan"
+ "translate_provider_unavailable": "Nedostupan",
+ "private_mode": "Privatni",
+ "private_mode_tooltip": "Privatni način: bez učenja, prijedloga, međuspremnika, mreže ili zvukova",
+ "private_mode_blocked": "Privatni način blokira ovu radnju"
 }

@@ -1,0 +1,108 @@
+//! XKB keymap handling for injection.
+//!
+//! Two keymaps are needed:
+//! * a temporary text keymap that maps spare evdev keys to arbitrary Unicode
+//!   code points the active layout cannot produce (Emoji, `ß`, ...),
+//! * a layout keymap (e.g. `us`) to send control keys such as Backspace and
+//!   Return through `zwp_virtual_keyboard_v1`.
+
+use anyhow::{Result, anyhow, bail};
+use xkbcommon::xkb::{self, Context as XkbContext, Keymap};
+
+/// Maximum number of code points in one generated text keymap.
+/// Evdev key codes 2..=101 are used (KEY_1..KEY_SLASH): these exist on every
+/// keyboard and map to XKB key codes 10..=109.
+pub const MAX_TEXT_SLOTS: usize = 100;
+const FIRST_EVDEV_CODE: u16 = 2;
+
+/// XKB key code = Linux evdev key code + 8 (for the evdev rules).
+pub const XKB_EVDEV_OFFSET: u32 = 8;
+
+#[derive(Debug)]
+pub struct TextKeymap {
+    /// Keymap text ready to upload to `zwp_virtual_keyboard_v1.keymap`.
+    pub text: String,
+    /// `(character, evdev key code)` for each slot, in slot order.
+    pub slots: Vec<(char, u16)>,
+}
+
+/// Key name of a Unicode code point as accepted by xkbcommon (`U0645`, `U1F469`).
+pub fn unicode_keysym_name(ch: char) -> String {
+    format!("U{:04X}", ch as u32)
+}
+
+/// Build and validate a keymap that produces each character in `chars` on its
+/// own evdev key code.
+pub fn build_text_keymap(chars: &[char]) -> Result<TextKeymap> {
+    if chars.is_empty() {
+        bail!("no characters to map");
+    }
+    if chars.len() > MAX_TEXT_SLOTS {
+        bail!(
+            "too many distinct characters for one keymap: {}",
+            chars.len()
+        );
+    }
+    for &ch in chars {
+        if ch.is_control() {
+            bail!(
+                "control character U+{:04X} is not injected as text",
+                ch as u32
+            );
+        }
+    }
+
+    let mut keycodes =
+        String::from("xkb_keycodes \"key_text\" {\n  minimum = 8;\n  maximum = 255;\n");
+    let mut symbols = String::from("xkb_symbols \"key_text\" {\n");
+    let mut slots = Vec::with_capacity(chars.len());
+
+    for (index, &ch) in chars.iter().enumerate() {
+        let evdev = FIRST_EVDEV_CODE + index as u16;
+        let xkb_keycode = evdev as u32 + XKB_EVDEV_OFFSET;
+        keycodes.push_str(&format!("  <K{evdev:03}> = {xkb_keycode};\n"));
+        symbols.push_str(&format!(
+            "  key <K{evdev:03}> {{ [ {} ] }};\n",
+            unicode_keysym_name(ch)
+        ));
+        slots.push((ch, evdev));
+    }
+    keycodes.push_str("};\n");
+    symbols.push_str("};\n");
+
+    let raw = format!(
+        "xkb_keymap {{\n  {keycodes}  xkb_types \"key_text\" {{ include \"complete\" }};\n  \
+         xkb_compatibility \"key_text\" {{ include \"complete\" }};\n  {symbols}}};\n"
+    );
+
+    let context = XkbContext::new(xkb::CONTEXT_NO_FLAGS);
+    let keymap = Keymap::new_from_string(
+        &context,
+        raw.clone(),
+        xkb::KEYMAP_FORMAT_TEXT_V1,
+        xkb::KEYMAP_COMPILE_NO_FLAGS,
+    )
+    .ok_or_else(|| anyhow!("xkbcommon rejected the generated text keymap"))?;
+
+    let text = keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1);
+    Ok(TextKeymap { text, slots })
+}
+
+/// Compile a system XKB layout and return its keymap text (for control keys).
+pub fn layout_keymap_text(layout: &str, variant: &str) -> Result<String> {
+    let context = XkbContext::new(xkb::CONTEXT_NO_FLAGS);
+    let keymap = Keymap::new_from_names(
+        &context,
+        "",
+        "pc105",
+        layout,
+        variant,
+        None,
+        xkb::KEYMAP_COMPILE_NO_FLAGS,
+    )
+    .ok_or_else(|| anyhow!("cannot compile XKB layout '{layout}' (variant '{variant}')"))?;
+    Ok(keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1))
+}
+
+#[cfg(test)]
+mod tests;

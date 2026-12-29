@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "חל על פריסות עם אותיות ערביות; ספרות מערביות (123) הן ברירת המחדל.",
  "settings_digits_latin": "ספרות מערביות (123)",
  "settings_digits_arabic": "ספרות ערבית-הודו (١٢٣)",
- "settings_newline_key": "מקש שורה חדשה תחת Enter",
+ "settings_newline_key": "קו חדש (Enter)",
  "settings_language_beside_space": "מקש שפה לצד מקש הרווח",
  "newline_key": "קו חדש",
  "newline_tooltip": "הוסף שורה חדשה (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "בדוק את סטטוס הספק",
  "translate_provider_checking": "בודק סטטוס ספק...",
  "translate_provider_available": "זָמִין",
- "translate_provider_unavailable": "לא זמין"
+ "translate_provider_unavailable": "לא זמין",
+ "private_mode": "פרטי",
+ "private_mode_tooltip": "מצב פרטי: בלי למידה, הצעות, לוח גזירה, רשת או צלילים",
+ "private_mode_blocked": "מצב פרטי חוסם פעולה זו"
 }

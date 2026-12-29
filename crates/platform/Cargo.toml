@@ -1,0 +1,41 @@
+[package]
+name = "platform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Platform integration: key injection backends, capability probe, input source adapters and tray."
+
+[dependencies]
+anyhow.workspace = true
+domain = { path = "../domain" }
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+xkbcommon.workspace = true
+x11rb.workspace = true
+wayland-client.workspace = true
+wayland-backend.workspace = true
+wayland-scanner.workspace = true
+wayland-protocols-wlr.workspace = true
+rustix.workspace = true
+swayipc.workspace = true
+zbus.workspace = true
+futures-executor.workspace = true
+ksni.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }

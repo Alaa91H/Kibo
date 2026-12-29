@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "ಅರೇಬಿಕ್ ಲಿಪಿಯ ಲೇಔಟ್ಗಳಿಗೆ ಅನ್ವಯಿಸುತ್ತದೆ; ಪಶ್ಚಿಮ ಅಂಕೆಗಳು (123) ಡೀಫಾಲ್ಟ್ ಆಗಿರುತ್ತವೆ.",
  "settings_digits_latin": "ಪಶ್ಚಿಮ ಅಂಕೆಗಳು (123)",
  "settings_digits_arabic": "ಅರೇಬಿಕ್-ಇಂಡಿಕ್ ಅಂಕೆಗಳು (١٢٣)",
- "settings_newline_key": "Enter ಅಡಿಯಲ್ಲಿ ಹೊಸ ಸಾಲಿನ ಕೀಲಿ",
+ "settings_newline_key": "ಹೊಸ ಸಾಲು (Enter)",
  "settings_language_beside_space": "ಸ್ಪೇಸ್ ಪಕ್ಕದಲ್ಲಿ ಭಾಷೆ ಕೀ",
  "newline_key": "ಹೊಸ ಸಾಲು",
  "newline_tooltip": "ಹೊಸ ಸಾಲನ್ನು ಸೇರಿಸಿ (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "ಒದಗಿಸುವವರ ಸ್ಥಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ",
  "translate_provider_checking": "ಒದಗಿಸುವವರ ಸ್ಥಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...",
  "translate_provider_available": "ಲಭ್ಯವಿದೆ",
- "translate_provider_unavailable": "ಲಭ್ಯವಿಲ್ಲ"
+ "translate_provider_unavailable": "ಲಭ್ಯವಿಲ್ಲ",
+ "private_mode": "ಖಾಸಗಿ",
+ "private_mode_tooltip": "ಖಾಸಗಿ ಮೋಡ್: ಕಲಿಕೆ, ಸಲಹೆಗಳು, ಕ್ಲಿಪ್ಬೋರ್ಡ್, ನೆಟ್ವರ್ಕ್ ಅಥವಾ ಶಬ್ದಗಳಿಲ್ಲ",
+ "private_mode_blocked": "ಖಾಸಗಿ ಮೋಡ್ ಈ ಕ್ರಿಯೆಯನ್ನು ತಡೆಯುತ್ತದೆ"
 }

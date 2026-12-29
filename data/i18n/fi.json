@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Koskee arabialaisia kirjaimia käyttäviä asetteluja; Länsimaiset numerot (123) ovat oletusarvoja.",
  "settings_digits_latin": "Länsimaiset numerot (123)",
  "settings_digits_arabic": "Arabia-intialaiset numerot (١٢٣)",
- "settings_newline_key": "Uusi rivi avain alla Enter",
+ "settings_newline_key": "Uusi rivi (Enter)",
  "settings_language_beside_space": "Kielinäppäin välilyönnin vieressä",
  "newline_key": "Uusi rivi",
  "newline_tooltip": "Lisää uusi rivi (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Tarkista palveluntarjoajan tila",
  "translate_provider_checking": "Tarkistetaan palveluntarjoajan tilaa…",
  "translate_provider_available": "Saatavilla",
- "translate_provider_unavailable": "Ei saatavilla"
+ "translate_provider_unavailable": "Ei saatavilla",
+ "private_mode": "Yksityinen",
+ "private_mode_tooltip": "Yksityinen tila: ei oppimista, ehdotuksia, leikepöytää, verkkoa tai ääniä",
+ "private_mode_blocked": "Yksityinen tila estää tämän toiminnon"
 }

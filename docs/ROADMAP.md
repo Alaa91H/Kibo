@@ -1,13 +1,13 @@
-# Release and Distribution Targets
+# Release and Distribution
 
-Kibo is released from `main` only. This document describes the release policy, supported targets and package formats.
+Kibo is released from `main` only. This document describes versioning, supported targets, package formats and the CI release process.
 
 ## Versioning
 
 - Versions come only from git tags named `vMAJOR.MINOR.PATCH` (pre-release suffixes are allowed).
-- `Cargo.toml` and crate manifests keep `0.0.0` as a placeholder. `scripts/set-version.sh` derives the version from the tag and updates `Cargo.toml` and `Cargo.lock`.
-- Untagged builds package as `0.0.0`. CI verifies `kibo --version` against the tag before publishing.
-- CHANGELOG entries stay under `Unreleased` until a tag is created.
+- `Cargo.toml` keeps `0.0.0` as a placeholder. `scripts/set-version.sh` derives the version from the tag and updates `[workspace.package].version` and all four workspace crate entries in `Cargo.lock`.
+- Untagged builds package as `0.0.0`. CI derives the version from the tag, verifies `kibo --version`, and publishes only for `v*` tags.
+- `CHANGELOG.md` entries stay under `Unreleased` until a tag is created.
 
 ## Supported targets
 
@@ -15,41 +15,48 @@ Kibo is released from `main` only. This document describes the release policy, s
 |---|---|---|
 | Debian / Ubuntu | x86_64, aarch64 | glibc 2.39+, GTK 4.14+, X11 or wlroots Wayland session |
 | Fedora / RHEL-compatible / openSUSE | x86_64, aarch64 | glibc 2.39+, GTK 4.14+, X11 or wlroots Wayland session |
-| Arch Linux | x86_64, aarch64 | Current GTK 4 and GLIBC, X11 or wlroots Wayland session |
+| Arch Linux | x86_64, aarch64 | Current GTK 4 and glibc, X11 or wlroots Wayland session |
 | Alpine Linux | x86_64, aarch64 | Alpine 3.25+, GTK 4.14+, X11 or wlroots Wayland session |
 | Flatpak | x86_64, aarch64 | `org.gnome.Platform//51`, wlroots Wayland or X11 fallback |
 | Generic Linux | x86_64, aarch64 | glibc 2.39+, GTK 4.14+ |
-| Windows 10/11 | x86_64, arm64 | Native Inno Setup installer or portable ZIP; tray icon, startup at sign-in, close-to-background and `--minimized`; Win32 `SendInput`; no separate GTK install |
-| macOS 12+ | arm64, x86_64 | `Kibo.app` with bundled libraries; Accessibility permission for key injection |
+| Windows 10/11 | x86_64, arm64 | Portable ZIP or per-user Inno Setup installer; GTK4 bundled; Win32 `SendInput`; tray, startup at sign-in, close-to-background and `--minimized` |
+| macOS 12+ | x86_64, arm64 | `Kibo.app` with bundled GTK4 libraries; Accessibility permission for key injection |
 | Android 5.0+ (API 21+) | Universal APK (all ABIs) | Standalone Arabic/English IME |
 
-On Linux, Kibo requires X11 or a wlroots-compatible Wayland compositor for full injection and focus-free windows; GNOME and KDE Wayland do not expose those protocols. On Windows the keyboard has native injection, clipboard watching, a native tray icon, startup-at-sign-in and background mode, while system layout switching and Linux-only devices are not implemented and are reported as `unsupported` by `kibo doctor`. On macOS system layout switching, the tray and Linux-only devices are not implemented and are reported as `unsupported`. The Android app is an on-screen keyboard (IME) without the desktop translation, clipboard-history or writing-aid features.
+Linux desktop injection and focus-free windows require X11, Sway/wlroots or Hyprland; GNOME and KDE Wayland have no supported virtual-keyboard path and are reported as unsupported by `kibo doctor`. Windows and macOS provide native injection, clipboard integration, config/data fallbacks and single-instance commands; Linux-only adapters and devices are reported as unsupported. The Android app is an on-screen keyboard (IME) and does not include the desktop translation, clipboard-history, writing-aid, tray or voice features.
 
 ## Package formats
 
 | Format | Script | Output |
 |---|---|---|
-| Universal tarball | `scripts/build-tarball.sh` | `kibo-<version>-linux-<arch>.tar.gz` with binary, private library, data, desktop files, docs and `install.sh` |
+| Universal Linux tarball | `scripts/build-tarball.sh` | `kibo-<version>-linux-<arch>.tar.gz` with binary, private library, data, desktop files, docs and `install.sh` |
 | Debian package | `scripts/build-deb.sh` | `kibo_<version>_<deb-arch>.deb` |
 | RPM package | `scripts/build-rpm.sh` | `kibo-<version>-1.<arch>.rpm` built on any host with `rpmbuild` |
 | Arch package | `scripts/build-arch.sh` | `kibo-<version>-1-<arch>.pkg.tar.zst` |
 | Alpine package | `scripts/build-apk.sh` | `kibo-<version>-r0-<arch>.apk` built on Alpine |
 | AppImage | `scripts/build-appimage.sh` | `Kibo-<version>-<arch>.AppImage` |
 | Flatpak bundle | `scripts/build-flatpak.sh` | `Kibo-<version>-<arch>.flatpak` |
-| Windows setup `.exe` | `scripts/build-windows-installer.sh` | `kibo-windows-<arch>-<version>-setup.exe` (per-user Inno Setup installer with shortcuts, startup task and uninstaller) |
+| Windows setup `.exe` | `scripts/build-windows-installer.sh` | `kibo-windows-<arch>-<version>-setup.exe` with per-user install, shortcuts, startup task and uninstaller |
 | Windows portable ZIP | `scripts/build-windows.sh` | `kibo-windows-<arch>-<version>-portable.zip` |
-| macOS DMG and tar.gz | `scripts/build-macos.sh` (arm64 native, or cross builds against conda-forge GTK4 prefixes) | `kibo-macos-<arch>-<version>.dmg`, `.tar.gz` |
+| macOS DMG and tar.gz | `scripts/build-macos.sh` | `kibo-macos-<arch>-<version>.dmg` and `.tar.gz` |
 | Android universal APK | `scripts/build-android.sh` | `kibo-android-universal-<version>.apk` |
 
-All native packages install the binary to `/usr/bin/kibo`, private libraries to `/usr/lib/kibo`, data to `/usr/share/kibo/data`, desktop files to `/usr/share/applications`, icons to `/usr/share/icons/hicolor/scalable/apps`, AppStream metadata to `/usr/share/metainfo`, the manual page to `/usr/share/man/man1` and documentation to `/usr/share/doc/kibo`.
+All native Linux packages install the binary to `/usr/bin/kibo`, private libraries to `/usr/lib/kibo`, data (including the bundled `fonts/ColorEmojiFont-Regular.ttf` color emoji font and its OFL license) to `/usr/share/kibo/data`, desktop files to `/usr/share/applications`, the official dark minimal icon to `/usr/share/icons/hicolor/scalable/apps/io.github.alaa91h.Kibo.svg`, AppStream metadata to `/usr/share/metainfo`, the manual page to `/usr/share/man/man1` and documentation to `/usr/share/doc/kibo`. Windows packaging uses `packaging/windows/kibo.ico`, macOS uses `packaging/macos/Kibo.icns`, and Android uses `android/res/drawable/ic_kibo.xml`.
 
 ## CI and release process
 
-`.github/workflows/ci.yml` is the only workflow. On pushes and pull requests it runs formatting, Clippy, unit tests, debug build, x86_64/aarch64 Linux packages, native Alpine packaging, Flatpak verification, Windows portable ZIPs and setup installers (x86_64 and arm64, with a silent install/tray/background/uninstall smoke test on the Windows runners), macOS bundles (x86_64 and arm64) and the Android APK. The x86_64 Windows build, tray messages and installer were also exercised under Wine 12 on Linux; real Windows and arm64 remain covered by the Windows CI jobs. On a `v*` tag it publishes a GitHub release containing:
+`.github/workflows/ci.yml` is the single workflow file. It contains:
 
-1. Linux artifacts (tarball, `.deb`, `.rpm`, Arch package, Alpine `.apk`, AppImage, Flatpak), Windows portable ZIPs and setup installers, macOS DMG/tar.gz bundles and the Android APK.
-2. A `SHA256SUMS` file covering every uploaded artifact.
-3. The tagged source archive generated by GitHub.
+- `check`: formatting, Clippy with warnings denied, `cargo-deny` policy check, workspace unit tests, translation CLI suite and debug build.
+- `linux-packages`: Ubuntu 24.04 x86_64 and aarch64 builds of the tarball, Debian package, RPM, Arch package and AppImage, with version verification and artifact upload.
+- `alpine`: native Alpine 3.25 x86_64 and aarch64 builds of the Alpine package with simulated install check.
+- `flatpak`: x86_64 and aarch64 Flatpak bundles using `org.gnome.Platform//51` and the Rust SDK extension.
+- `windows`: x86_64 UCRT64 and arm64 CLANGARM64 portable ZIP and Inno Setup installer builds, with a silent install/tray/background/command/uninstall smoke test on Windows runners.
+- `macos`: x86_64 and arm64 bundles built against conda-forge GTK4, with dependency and signature verification.
+- `android`: universal APK build with manifest, SDK level and `classes.dex` checks.
+- `release`: tag-gated job that downloads all artifacts, generates `SHA256SUMS` and publishes the GitHub release for a `v*` tag.
+
+The workflow uses current action releases (`actions/checkout@v7`, `actions/cache@v6`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`, `actions/setup-java@v6`, `EmbarkStudios/cargo-deny-action@v2.1.5`, `Swatinem/rust-cache@v2.9.3`).
 
 Release checklist:
 

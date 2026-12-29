@@ -45,7 +45,7 @@ modules:
   - name: kibo
     buildsystem: simple
     build-commands:
-      - cargo build --release --offline --locked -p kibo-app
+      - cargo build --release --offline --locked -p desktop
       - install -Dm755 target/release/kibo /app/bin/kibo
       - install -Dm644 packaging/io.github.alaa91h.Kibo.desktop /app/share/applications/io.github.alaa91h.Kibo.desktop
       - install -Dm644 packaging/io.github.alaa91h.Kibo.svg /app/share/icons/hicolor/scalable/apps/io.github.alaa91h.Kibo.svg
@@ -61,6 +61,8 @@ modules:
       - install -Dm644 data/dictionaries/ar.ngram /app/share/kibo/data/dictionaries/ar.ngram
       - install -Dm644 data/sounds/click.wav /app/share/kibo/data/sounds/click.wav
       - install -Dm644 data/sounds/README.md /app/share/kibo/data/sounds/README.md
+      - install -Dm644 data/fonts/ColorEmojiFont-Regular.ttf /app/share/kibo/data/fonts/ColorEmojiFont-Regular.ttf
+      - install -Dm644 data/fonts/OFL.txt /app/share/kibo/data/fonts/OFL.txt
       - install -Dm644 README.md /app/share/doc/kibo/README.md
       - install -Dm644 CHANGELOG.md /app/share/doc/kibo/CHANGELOG.md
       - install -Dm644 THIRD_PARTY_NOTICES.md /app/share/doc/kibo/THIRD_PARTY_NOTICES.md

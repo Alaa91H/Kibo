@@ -1,34 +1,47 @@
 # Engineering Log
 
-## 2026-12-28 — Repository consolidation and release engineering
+Short record of delivered engineering work. Verification entries name the environment used.
 
-- Consolidated work onto `main`, removed obsolete branches and extra documentation, and kept only the requested documents plus legal attribution files (`LICENSE`, `THIRD_PARTY_NOTICES.md`, data source notices and sound attribution).
-- Rewrote `README.md`, `AGENTS.md`, `docs/PROJECT_STATUS.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md`, `CHANGELOG.md` and this log in concise English describing the current feature set, architecture, limitations and distribution targets.
-- Reworked packaging: shared staging, private `libgtk4-layer-shell.so.0` with runpath, `.deb`, `.rpm`, Arch `.pkg.tar.zst`, Alpine `.apk`, AppImage, Flatpak with runtime 26.08, universal tarball, AppStream metadata, manual page and multi-architecture naming for x86_64 and aarch64.
-- Replaced CI with a single workflow using current action versions, tag-only version derivation, x86_64/aarch64 package builds, native Alpine packaging, Flatpak verification and checksummed GitHub releases.
-- Updated `scripts/set-version.sh` to keep `Cargo.lock` in sync with the tag-derived workspace version.
-- Verification: formatting, Clippy with warnings denied, 403 unit tests, debug and release builds, translation CLI suite, local package assembly checks and workflow/script syntax checks.
+## 2026-12-29 — State encapsulation and typed settings
 
-## 2026-12-28 — Native Windows installer, tray, startup and background mode
+- Made all `TransientState` and `SessionText` fields private and routed session text, provider probe, translation request, channel, voice and translator editing operations through focused methods; `SessionText::MAX_INPUT_CHARS` owns the 1000-character input cap and Arabic-digit conversion.
+- Replaced raw setting-key checks with typed `SettingValue` groups; `apply_to_config` dispatches exhaustively, typed methods derive reposition/always-on-top effects and log visibility, and one test parses, applies and classifies all 46 setting keys.
+- `redact_config_error` takes the resolved `config.json` path; all settings save, reset and undo paths pass it explicitly.
+- Added direct tests for translator text editing, translation cache, undo expiry, cleanup, translation finish/invalidation and config-path redaction.
+- Verification (Ubuntu 24.04 x86_64, Rust 1.101.0, GTK 4.14.5): `scripts/check-product.sh` exit 0 (fmt/Clippy clean, 466 tests: domain 249, engine 23, platform 89, desktop 105; debug build), `scripts/test-translate.sh` 33/33, `bash -n` on Sway/X11 scripts, `git diff --check` and Markdown link/file-size checks clean. Live GUI and compositor suites were not run here.
 
-- Added native Win32 tray support (`tray_windows.rs`) with left-click toggle, localized right-click menu, Explorer-restart restore, sign-in retry while Explorer starts and shutdown cleanup; Windows close hides to the tray, `--minimized` starts hidden with fallback, the tray poller runs at 50 ms, and `doctor` reports Windows tray as supported. Other platforms keep their existing close and startup behavior.
-- Added Windows runtime environment bootstrap for bundled GTK/schemas/fonts/loaders/data, bundled `gdbus.exe` for GApplication single-instance commands, generated multi-size `kibo.ico`, `kibo.exe.manifest`, `kibo.iss`, `scripts/build-windows-installer.sh` and CI installer build/smoke-test steps with timeouts and uninstall-while-running coverage.
-- Installer and uninstaller stop a running tray instance, wait for `Kibo.TrayWindow` to disappear and allow the autolaunched D-Bus helper to exit before replacing or removing files; no `kibo.exe` is launched when no tray instance exists.
-- Fixed gdk-pixbuf loader cache generation to query the MSYS2 prefix from the prefix so cached paths are relative to the application root and survive relocation.
-- Verification: host `cargo fmt`, Clippy and 404 unit tests; Windows target `cargo check` for `kibo-platform` and `kibo-app` with Zig cross C compiler and stub pkg-config files; `kibo.iss` compiled with Inno Setup 6.7.4 under Wine; silent install/uninstall of a test build in a win32 Wine prefix verified files, Start Menu/desktop shortcuts, Run entry and uninstall cleanup. Real Windows tray/autostart/background execution, uninstall while running and the arm64 installer were not run in this Linux workspace; the CI Windows smoke test covers them on Windows runners.
+## 2026-12-29 — Release consolidation and documentation
 
-## 2026-12-28 — Real Windows build and installer verification under Wine
+- Consolidated the working history on `main`, merged the remaining branch work, and replaced multiple overlapping CI files with one `.github/workflows/ci.yml` covering check and every package matrix.
+- Updated CI actions to current releases, made release versions tag-only across all four workspace crates in `scripts/set-version.sh`, and refreshed the package matrix (Linux glibc/Alpine/Flatpak x86_64 and aarch64, Windows x86_64 and arm64, macOS x86_64 and arm64, universal Android APK).
+- Rewrote README, repository guidelines, project status, architecture, release policy, decisions, changelog and this log around the current feature set; removed planning-only documents and stale references.
+- Verification: the merged workflow parses as YAML; documentation links and file sizes checked; no runtime code changed in the documentation pass.
 
-- Cross-compiled a real x86_64 Windows debug `kibo.exe` with the MSYS2 UCRT64 GTK4 runtime and ran it under portable Wine 12 + Xvfb: `--version`/`--help`, `--minimized` tray registration, hidden `Kibo` window, tray left-click and menu toggle, close-to-background, single-instance `hide`/`show`/`toggle`/`quit`, tray menu quit and clean helper exit.
-- Removed clap's default `color` feature (and the `anstream`/`anstyle-wincon`/`windows-sys 0.101` link path) to fix a duplicate `__IMPORT_DESCRIPTOR_kernel32` raw-dylib import descriptor that left orphaned IAT slots and crashed `kibo.exe` on `CloseHandle`.
-- Added a kill-on-close Windows job object in `kibo-app` so autolaunched `gdbus.exe` exits with Kibo; without it an orphaned helper kept GLib DLLs locked during uninstall. Added the `Win32_Security`, `Win32_System_JobObjects` and `Win32_System_Threading` features to the Windows target dependency.
-- Compiled `packaging/windows/kibo.iss` with Inno Setup 6.7.4 against the real staged app (no dummy executable or architecture overrides), installed silently with the startup task, verified files, Start Menu shortcut and HKCU Run `--minimized`, exercised tray/close/show/toggle on the installed copy, and uninstalled while running; the whole install directory, shortcut, Run value, processes and tray windows were removed without a reboot.
-- Verification: host `cargo fmt --check`, `cargo check --locked --workspace`, Clippy with warnings denied and 404 unit tests; Windows x86_64 GNU debug build; real app and installer tests in Wine 12. Real Windows Explorer tray rendering, sign-in autostart and arm64 remain unverified in this Linux workspace; Windows CI covers real runners.
+## 2026-12-29 — Host-free engine and privacy foundations
 
-## 2026-12-28 — Native Windows single-instance IPC and deterministic uninstall
+- Extracted session state into the neutral `engine` crate (depends only on `domain`): contract types, typed IDs, revisions, limits, word buffer, next-word context, page/modifier state, suggestions, autocorrect undo, privacy policy, one-touch private mode and deterministic `TestHost`; the desktop uses engine state for keyboard session behavior.
+- Added desktop private-mode toolbar control and policy gates, GTK-free transient session cleanup, queued worker/voice event draining, late-reply rejection, `kibo wipe [--yes]` with safe-path checks, runtime log redaction and boundary tests for IPC, layout JSON, config JSON, GIF JSON, gamepad events, Hunspell fixtures, Hyprland JSON and endpoint validation.
+- Verification: workspace fmt/Clippy/tests and translation CLI suite passed in the Ubuntu 24.04 workspace as recorded in project status; live compositor and cross-platform hardware checks remain outside this workspace.
 
-- Replaced the shared GApplication D-Bus session bus on Windows with a private single-instance protocol: a session-scoped named mutex and a local duplex named pipe that rejects remote clients. The primary serves length-prefixed argv frames, dispatches each request to the GTK main thread through the default GLib main context and returns the handler status; later invocations forward their argv and exit with that status. GtkApplication now runs with `NON_UNIQUE` on Windows.
-- Removed `gdbus.exe` from the Windows package, the installer file set and the earlier kill-on-close job object, so Kibo neither spawns nor terminates the session-wide GLib D-Bus helper. `configure_windows_runtime` points an unset `DBUS_SESSION_BUS_ADDRESS` at a closed local port to keep GIO's unconditional GApplication bus probe from searching for `gdbus.exe`.
-- Accepted both local `--close`/`--undo` flags and forwarded `close`/`undo` words; `clipboard-window --close`, `settings --close` and invalid `settings --page` now return cleanly without hanging. Added `ipc_codec` framing tests and CLI flag tests.
-- The installer now records the tray window PID, runs `kibo.exe quit`, waits up to 10 s for the process to exit with `WaitForSingleObject` and up to 10 s for `Kibo.TrayWindow` to disappear, then pauses 250 ms instead of sleeping 3500 ms for a D-Bus helper.
-- Verification: host `cargo fmt --check`, `cargo check --locked --workspace`, Clippy with warnings denied and 409 unit tests; real x86_64 Windows debug build; Wine 12 tests of `--minimized`, tray click/close-to-background/menu toggle/CLI show/hide/toggle/quit/menu quit, clipboard-window open/close, invalid settings page exit code, four concurrent `show` commands and no surviving `kibo.exe`/`gdbus.exe`; Inno Setup 6.7.4 compiled the full `kibo.iss` against the staged app, silent install with startup task installed 1120 files without `gdbus.exe`, Start Menu shortcut and HKCU Run `--minimized`, the installed app passed tray/close/show checks from another working directory, and uninstall while running removed the install directory within 2 s (uninstaller under 1 s), shortcut, Run value and windows without a reboot. Real Windows Explorer tray rendering, sign-in autostart and arm64 remain unverified here.
+## 2026-12-28 — Neutral workspace and module cleanup
+
+- Renamed workspace crates and paths to neutral role-based names (`domain`, `engine`, `platform`, `desktop`), split oversized modules into facades with focused submodules, moved tests into sibling `tests.rs` files, renamed the emoji font asset to neutral `Color Emoji Font` naming, and refreshed compatible dependencies with committed `Cargo.lock`.
+- Updated packaging, CI, scripts and documentation references; product-facing identifiers (`kibo` binary, app ID, D-Bus names, `KIBO_*` variables and XDG paths) stayed stable.
+- Verification: workspace fmt, Clippy, unit tests and translation suite passed after the restructure; shell scripts passed `bash -n`.
+
+## 2026-12-28 — Windows, macOS and Android packaging
+
+- Added Windows native tray icon, close-to-background, `--minimized` startup, runtime GTK environment bootstrap, native named-mutex and named-pipe single-instance commands, application manifest, generated `.ico` icon and per-user Inno Setup installer with startup task and deterministic uninstall.
+- Added macOS `Kibo.app` bundling with dependency rewriting, DMG/tar.gz output and x86_64/arm64 packaging; added standalone Android IME Java sources and universal APK build with `aapt2`/`javac`/`d8`/`zipalign`/`apksigner`.
+- Verification: Linux and Windows x86_64 builds, Wine tray/installer smoke tests and shell script checks passed in the workspace; macOS, arm64 and Android package builds run in CI.
+
+## 2026-12-28 — Writing, clipboard, emoji and translation features
+
+- Added the 12-provider translation bar/CLI with 75 languages, consent, probes, cache, backoff, preview and undo; 75 interface locales with RTL support; Emoji 18.0 data, color font registration, kaomoji CLI, grouped skin tones and similar Arabic letter groups; encrypted clipboard history with classification, filters, manager window, keyboard pages and encrypted storage; settings pages, layout editor and per-application rules; writing aids and swipe/gesture/gamepad/haptics integration.
+- Updated all 75 locale catalogs and added tests for the new parsers, storage, typing rules and platform helpers.
+- Verification: workspace unit tests, translation CLI suite and local package smoke checks passed in the workspace; live compositor suites and external device tests were limited by the available environment.
+
+## 2026-12-26 — Desktop baseline and initial releases
+
+- Established the GTK4 virtual keyboard on wlroots Wayland and X11 with focus-free window behavior, layout switching, single-instance D-Bus commands, `doctor`, tray icon, clipboard history, translation CLI/panel, local suggestions, personal dictionary, configuration and packaging baseline; released `0.1.0` and `0.2.0` changes (navigation keys, dictionary CLI, source-language picker, configuration CLI and atomic settings).
+- Verification: workspace tests, translation checks and local package builds passed in the development environment.

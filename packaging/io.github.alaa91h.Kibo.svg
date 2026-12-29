@@ -1,27 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2b6cb0"/>
-      <stop offset="1" stop-color="#1a365d"/>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1f2937"/>
+      <stop offset="1" stop-color="#080d16"/>
     </linearGradient>
   </defs>
-  <rect x="4" y="4" width="120" height="120" rx="24" fill="url(#bg)"/>
-  <g fill="#ffffff">
-    <rect x="21" y="30" width="14" height="12" rx="3"/>
-    <rect x="39" y="30" width="14" height="12" rx="3"/>
-    <rect x="57" y="30" width="14" height="12" rx="3"/>
-    <rect x="75" y="30" width="14" height="12" rx="3"/>
-    <rect x="93" y="30" width="14" height="12" rx="3"/>
-    <rect x="21" y="46" width="14" height="12" rx="3"/>
-    <rect x="39" y="46" width="14" height="12" rx="3"/>
-    <rect x="57" y="46" width="14" height="12" rx="3"/>
-    <rect x="75" y="46" width="14" height="12" rx="3"/>
-    <rect x="93" y="46" width="14" height="12" rx="3"/>
-    <rect x="21" y="62" width="14" height="12" rx="3"/>
-    <rect x="39" y="62" width="14" height="12" rx="3"/>
-    <rect x="57" y="62" width="50" height="12" rx="3"/>
-    <rect x="21" y="78" width="86" height="12" rx="3" opacity="0.75"/>
+  <rect x="4" y="4" width="120" height="120" rx="27" fill="url(#tile)"/>
+  <rect x="5" y="5" width="118" height="118" rx="26" fill="none" stroke="#334155" stroke-width="1.5"/>
+  <g fill="#f1f5f9">
+    <rect x="21.3" y="38.6" width="13.4" height="13.4" rx="4"/>
+    <rect x="39.3" y="38.6" width="13.4" height="13.4" rx="4"/>
+    <rect x="57.3" y="38.6" width="13.4" height="13.4" rx="4"/>
+    <rect x="75.3" y="38.6" width="13.4" height="13.4" rx="4"/>
+    <rect x="93.3" y="38.6" width="13.4" height="13.4" rx="4"/>
+    <rect x="21.3" y="57.3" width="13.4" height="13.4" rx="4"/>
+    <rect x="39.3" y="57.3" width="13.4" height="13.4" rx="4"/>
+    <rect x="57.3" y="57.3" width="13.4" height="13.4" rx="4"/>
+    <rect x="75.3" y="57.3" width="13.4" height="13.4" rx="4"/>
+    <rect x="93.3" y="57.3" width="13.4" height="13.4" rx="4"/>
+    <rect x="21.3" y="76" width="13.4" height="13.4" rx="4"/>
+    <rect x="39.3" y="76" width="13.4" height="13.4" rx="4"/>
   </g>
-  <circle cx="98" cy="94" r="16" fill="#f6ad55"/>
-  <path d="M91 94l5 5 9-10" fill="none" stroke="#1a365d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="57.3" y="76" width="49.4" height="13.4" rx="4" fill="#f59e0b"/>
 </svg>

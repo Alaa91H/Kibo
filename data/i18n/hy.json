@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Կիրառվում է արաբական տառերով դասավորությունների վրա; Արևմտյան թվանշանները (123) լռելյայն են:",
  "settings_digits_latin": "Արևմտյան թվանշաններ (123)",
  "settings_digits_arabic": "Արաբ-հնդկական թվանշաններ (١٢٣)",
- "settings_newline_key": "Նոր տող բանալին Enter տակ",
+ "settings_newline_key": "Նոր գիծ (Enter)",
  "settings_language_beside_space": "Լեզվի ստեղնը բացատի կողքին",
  "newline_key": "Նոր գիծ",
  "newline_tooltip": "Տեղադրեք նոր տող (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Ստուգեք մատակարարի կարգավիճակը",
  "translate_provider_checking": "Ստուգվում է մատակարարի կարգավիճակը…",
  "translate_provider_available": "Հասանելի է",
- "translate_provider_unavailable": "Անհասանելի է"
+ "translate_provider_unavailable": "Անհասանելի է",
+ "private_mode": "Անձնական",
+ "private_mode_tooltip": "Անձնական ռեժիմ՝ առանց սովորելու, առաջարկների, սեղմատախտակի, ցանցի կամ ձայների",
+ "private_mode_blocked": "Անձնական ռեժիմը արգելափակում է այս գործողությունը"
 }

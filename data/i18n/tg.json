@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Ба тарҳҳои дорои ҳарфҳои арабӣ дахл дорад; Рақамҳои ғарбӣ (123) пешфарз мебошанд.",
  "settings_digits_latin": "Рақамҳои ғарбӣ (123)",
  "settings_digits_arabic": "Рақамҳои арабӣ-ҳиндӣ (١٢٣)",
- "settings_newline_key": "Калиди сатри нав дар зери Enter",
+ "settings_newline_key": "Хатти нав (Enter)",
  "settings_language_beside_space": "Тугмаи забон дар паҳлӯи фосила",
  "newline_key": "Хатти нав",
  "newline_tooltip": "Сатри нав ворид кунед (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Ҳолати провайдерро тафтиш кунед",
  "translate_provider_checking": "Санҷиши ҳолати провайдер…",
  "translate_provider_available": "Дастрас",
- "translate_provider_unavailable": "Дастнорас"
+ "translate_provider_unavailable": "Дастнорас",
+ "private_mode": "Шахсӣ",
+ "private_mode_tooltip": "Ҳолати шахсӣ: бидуни омӯзиш, пешниҳодҳо, буфери буриш, шабака ё садоҳо",
+ "private_mode_blocked": "Ҳолати шахсӣ ин амалро манъ мекунад"
 }

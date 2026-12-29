@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Араб бичигтэй байршилд хамаарна; Барууны цифрүүд (123) нь анхдагч юм.",
  "settings_digits_latin": "Баруун цифрүүд (123)",
  "settings_digits_arabic": "Араб-Индик цифрүүд (١٢٣)",
- "settings_newline_key": "Enter доор шинэ мөрийн түлхүүр",
+ "settings_newline_key": "Шинэ шугам (Enter)",
  "settings_language_beside_space": "Хэлний товчлуур зайны хажууд",
  "newline_key": "Шинэ шугам",
  "newline_tooltip": "Шинэ мөр оруулах (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Үйлчилгээ үзүүлэгчийн статусыг шалгана уу",
  "translate_provider_checking": "Үйлчилгээ үзүүлэгчийн статусыг шалгаж байна...",
  "translate_provider_available": "Боломжтой",
- "translate_provider_unavailable": "Боломжгүй"
+ "translate_provider_unavailable": "Боломжгүй",
+ "private_mode": "Хувийн",
+ "private_mode_tooltip": "Хувийн горим: сурах, санал, санах ойн самбар, сүлжээ эсвэл дуу авиагүй",
+ "private_mode_blocked": "Хувийн горим энэ үйлдлийг блоколно"
 }

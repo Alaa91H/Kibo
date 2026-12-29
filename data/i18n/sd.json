@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "عربي رسم الخط وارن ترتيبن تي لاڳو ٿئي ٿو؛ مغربي عدد (123) ڊفالٽ آهن.",
  "settings_digits_latin": "مغربي عدد (123)",
  "settings_digits_arabic": "عربي- انڊڪ انگ (١٢٣)",
- "settings_newline_key": "نئين-لائن جي ڪنجي هيٺ Enter",
+ "settings_newline_key": "نئين لائن (Enter)",
  "settings_language_beside_space": "ٻولي جي ڪنجي اسپيس جي ڀرسان",
  "newline_key": "نئين لائن",
  "newline_tooltip": "نئين لائين داخل ڪريو (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "مهيا ڪندڙ جي حيثيت چيڪ ڪريو",
  "translate_provider_checking": "مهيا ڪندڙ جي حالت چيڪ ڪري رهيو آهي…",
  "translate_provider_available": "دستياب",
- "translate_provider_unavailable": "غير موجود"
+ "translate_provider_unavailable": "غير موجود",
+ "private_mode": "ذاتي",
+ "private_mode_tooltip": "ذاتي موڊ: سکڻ، تجويزون، ڪلپ بورڊ، نيٽ ورڪ يا آواز نه",
+ "private_mode_blocked": "ذاتي موڊ هي عمل بند ڪري ٿو"
 }

@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "په عربي رسم الخط لرونکو ترتیبونو باندې تطبیق کیږي؛ غربي عددونه (123) اصلي دي.",
  "settings_digits_latin": "غربي عددونه (123)",
  "settings_digits_arabic": "عربي- هندي عددونه (١٢٣)",
- "settings_newline_key": "د نوي کرښه کیلي لاندې Enter",
+ "settings_newline_key": "نوې کرښه (Enter)",
  "settings_language_beside_space": "د ژبې تڼۍ د فاصلې ترڅنګ",
  "newline_key": "نوې کرښه",
  "newline_tooltip": "نوې کرښه داخل کړئ (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "د چمتو کونکي حالت چیک کړئ",
  "translate_provider_checking": "د برابرونکي حالت چک کول...",
  "translate_provider_available": "شته",
- "translate_provider_unavailable": "نه شته"
+ "translate_provider_unavailable": "نه شته",
+ "private_mode": "ځانګړی",
+ "private_mode_tooltip": "ځانګړی حالت: زدهکړه، وړاندیزونه، کلیپ بورډ، شبکه یا غږونه نشته",
+ "private_mode_blocked": "ځانګړی حالت دا کار بندوي"
 }

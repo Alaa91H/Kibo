@@ -22,5 +22,5 @@ else
 fi
 
 export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-rpath,\$ORIGIN/../lib/kibo"
-cargo build --manifest-path "$ROOT/Cargo.toml" --release --locked -p kibo-app
+cargo build --manifest-path "$ROOT/Cargo.toml" --release --locked -p desktop
 printf '%s\n' "$VERSION"

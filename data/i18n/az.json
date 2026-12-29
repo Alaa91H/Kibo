@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Ərəb əlifbalı planlara aiddir; Qərb rəqəmləri (123) standartdır.",
  "settings_digits_latin": "Qərb rəqəmləri (123)",
  "settings_digits_arabic": "Ərəb-Hind rəqəmləri (١٢٣)",
- "settings_newline_key": "Enter altında yeni sətir açarı",
+ "settings_newline_key": "Yeni xətt (Enter)",
  "settings_language_beside_space": "Dil düyməsi boşluq düyməsinin yanında",
  "newline_key": "Yeni xətt",
  "newline_tooltip": "Yeni sətir daxil edin (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Provayder statusunu yoxlayın",
  "translate_provider_checking": "Provayder statusu yoxlanılır...",
  "translate_provider_available": "Mövcuddur",
- "translate_provider_unavailable": "Əlçatan deyil"
+ "translate_provider_unavailable": "Əlçatan deyil",
+ "private_mode": "Şəxsi",
+ "private_mode_tooltip": "Şəxsi rejim: öyrənmə, təkliflər, bufer, şəbəkə və ya səslər yoxdur",
+ "private_mode_blocked": "Şəxsi rejim bu əməliyyatı bloklayır"
 }

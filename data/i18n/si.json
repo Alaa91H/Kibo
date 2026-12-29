@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "අරාබි අකුරු සහිත පිරිසැලසුම් සඳහා අදාළ වේ; බටහිර ඉලක්කම් (123) පෙරනිමි වේ.",
  "settings_digits_latin": "බටහිර ඉලක්කම් (123)",
  "settings_digits_arabic": "අරාබි-ඉන්දික ඉලක්කම් (١٢٣)",
- "settings_newline_key": "Enter යටතේ නව පේළි යතුර",
+ "settings_newline_key": "නව රේඛාව (Enter)",
  "settings_language_beside_space": "අවකාශය අසල භාෂා යතුර",
  "newline_key": "නව රේඛාව",
  "newline_tooltip": "නව පේළියක් ඇතුල් කරන්න (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "සපයන්නාගේ තත්ත්වය පරීක්ෂා කරන්න",
  "translate_provider_checking": "සපයන්නාගේ තත්ත්වය පරීක්ෂා කරමින්...",
  "translate_provider_available": "ලබා ගත හැක",
- "translate_provider_unavailable": "ලබා ගත නොහැක"
+ "translate_provider_unavailable": "ලබා ගත නොහැක",
+ "private_mode": "පෞද්ගලික",
+ "private_mode_tooltip": "පෞද්ගලික ප්රකාරය: ඉගෙනීම, යෝජනා, පසුරු පුවරුව, ජාලය හෝ ශබ්ද නැත",
+ "private_mode_blocked": "පෞද්ගලික ප්රකාරය මෙම ක්රියාව අවහිර කරයි"
 }

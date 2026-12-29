@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Gäller layouter med arabisk skrift; Västerländska siffror (123) är standard.",
  "settings_digits_latin": "Västerländska siffror (123)",
  "settings_digits_arabic": "Arabiska-indiska siffror (١٢٣)",
- "settings_newline_key": "Ny radsnyckel under Enter",
+ "settings_newline_key": "Ny linje (Enter)",
  "settings_language_beside_space": "Språktangent bredvid blanksteg",
  "newline_key": "Ny linje",
  "newline_tooltip": "Infoga en ny rad (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Kontrollera leverantörens status",
  "translate_provider_checking": "Kontrollerar leverantörsstatus...",
  "translate_provider_available": "Tillgänglig",
- "translate_provider_unavailable": "Inte tillgänglig"
+ "translate_provider_unavailable": "Inte tillgänglig",
+ "private_mode": "Privat",
+ "private_mode_tooltip": "Privatläge: ingen inlärning, förslag, urklipp, nätverk eller ljud",
+ "private_mode_blocked": "Privatläget blockerar denna åtgärd"
 }

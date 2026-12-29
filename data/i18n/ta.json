@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "அரபு எழுத்துக்கள் கொண்ட தளவமைப்புகளுக்கு பொருந்தும்; மேற்கத்திய இலக்கங்கள் (123) இயல்புநிலை.",
  "settings_digits_latin": "மேற்கத்திய இலக்கங்கள் (123)",
  "settings_digits_arabic": "அரபு-இந்திய இலக்கங்கள் (١٢٣)",
- "settings_newline_key": "Enter கீழ் புதிய வரி விசை",
+ "settings_newline_key": "புதிய வரி (Enter)",
  "settings_language_beside_space": "இடைவெளிக்கு அருகில் மொழி விசை",
  "newline_key": "புதிய வரி",
  "newline_tooltip": "புதிய வரியைச் செருகவும் (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "வழங்குநரின் நிலையை சரிபார்க்கவும்",
  "translate_provider_checking": "வழங்குநரின் நிலையைச் சரிபார்க்கிறது…",
  "translate_provider_available": "கிடைக்கும்",
- "translate_provider_unavailable": "கிடைக்கவில்லை"
+ "translate_provider_unavailable": "கிடைக்கவில்லை",
+ "private_mode": "தனிப்பட்ட",
+ "private_mode_tooltip": "தனிப்பட்ட பயன்முறை: கற்றல், பரிந்துரைகள், ஒட்டுபலகை, வலைப்பிணைப்பு அல்லது ஒலிகள் இல்லை",
+ "private_mode_blocked": "தனிப்பட்ட பயன்முறை இந்தச் செயலைத் தடுக்கிறது"
 }

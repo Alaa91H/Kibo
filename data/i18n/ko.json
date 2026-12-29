@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "아랍 문자를 사용하는 레이아웃에 적용됩니다. 서양 숫자(123)가 기본값입니다.",
  "settings_digits_latin": "서양 숫자 (123)",
  "settings_digits_arabic": "아랍어-인도 숫자(١٢٣)",
- "settings_newline_key": "Enter 아래의 개행 키",
+ "settings_newline_key": "새로운 라인 (Enter)",
  "settings_language_beside_space": "스페이스 옆 언어 키",
  "newline_key": "새로운 라인",
  "newline_tooltip": "새 줄 삽입 (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "제공업체 상태 확인",
  "translate_provider_checking": "제공업체 상태 확인 중…",
  "translate_provider_available": "사용 가능",
- "translate_provider_unavailable": "사용 불가"
+ "translate_provider_unavailable": "사용 불가",
+ "private_mode": "비공개",
+ "private_mode_tooltip": "비공개 모드: 학습, 추천, 클립보드, 네트워크, 소리 없음",
+ "private_mode_blocked": "비공개 모드는 이 작업을 차단합니다"
 }

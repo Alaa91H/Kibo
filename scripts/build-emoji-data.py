@@ -6,7 +6,7 @@ Usage:
         [--old data/emoji.json] [--out data/emoji.json]
 
 Every fully-qualified entry of emoji-test.txt is kept, so the emoji set
-matches the Unicode file exactly (checked by the kibo-core unit test
+matches the Unicode file exactly (checked by the domain unit test
 `emoji_data_matches_emoji_test_exactly`). Keywords of entries already in the
 previous emoji.json are preserved; new entries reuse the keywords of their
 base emoji (after removing skin tone modifiers) or use the words of their

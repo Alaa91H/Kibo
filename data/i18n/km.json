@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "អនុវត្តចំពោះប្លង់ដែលប្រើអក្សរអារ៉ាប់។ លេខខាងលិច (123) ជាលំនាំដើម។",
  "settings_digits_latin": "ខ្ទង់ខាងលិច (123)",
  "settings_digits_arabic": "ខ្ទង់អារ៉ាប់-ឥណ្ឌា (١٢٣)",
- "settings_newline_key": "គ្រាប់ចុចបន្ទាត់ថ្មីនៅក្រោម Enter",
+ "settings_newline_key": "បន្ទាត់ថ្មី។ (Enter)",
  "settings_language_beside_space": "គ្រាប់ចុចភាសានៅក្បែរចន្លោះ",
  "newline_key": "បន្ទាត់ថ្មី។",
  "newline_tooltip": "បញ្ចូលបន្ទាត់ថ្មី (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "ពិនិត្យស្ថានភាពអ្នកផ្តល់សេវា",
  "translate_provider_checking": "កំពុងពិនិត្យមើលស្ថានភាពអ្នកផ្តល់សេវា...",
  "translate_provider_available": "មាន",
- "translate_provider_unavailable": "មិនអាចប្រើបាន"
+ "translate_provider_unavailable": "មិនអាចប្រើបាន",
+ "private_mode": "ឯកជន",
+ "private_mode_tooltip": "របៀបឯកជន៖ គ្មានការរៀន ការណែនាំ ក្តារតម្បៀតខ្ទាស់ បណ្តាញ ឬសំឡេង",
+ "private_mode_blocked": "របៀបឯកជនរារាំងសកម្មភាពនេះ"
 }

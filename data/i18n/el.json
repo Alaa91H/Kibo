@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Ισχύει για διατάξεις με αραβικά γράμματα. Τα δυτικά ψηφία (123) είναι τα προεπιλεγμένα.",
  "settings_digits_latin": "Δυτικά ψηφία (123)",
  "settings_digits_arabic": "Αραβικά-ινδικά ψηφία (١٢٣)",
- "settings_newline_key": "Κλειδί νέας γραμμής κάτω από Enter",
+ "settings_newline_key": "Νέα γραμμή (Enter)",
  "settings_language_beside_space": "Πλήκτρο γλώσσας δίπλα στο διάστημα",
  "newline_key": "Νέα γραμμή",
  "newline_tooltip": "Εισαγάγετε μια νέα γραμμή (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Ελέγξτε την κατάσταση του παρόχου",
  "translate_provider_checking": "Έλεγχος κατάστασης παρόχου…",
  "translate_provider_available": "Διαθέσιμος",
- "translate_provider_unavailable": "Μη διαθέσιμος"
+ "translate_provider_unavailable": "Μη διαθέσιμος",
+ "private_mode": "Ιδιωτικό",
+ "private_mode_tooltip": "Ιδιωτική λειτουργία: χωρίς μάθηση, προτάσεις, πρόχειρο, δίκτυο ή ήχους",
+ "private_mode_blocked": "Η ιδιωτική λειτουργία μπλοκάρει αυτή την ενέργεια"
 }

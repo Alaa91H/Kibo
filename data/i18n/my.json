@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "အာရဗီအက္ခရာပါ အပြင်အဆင်များတွင် အကျုံးဝင်သည်။ အနောက်တိုင်းဂဏန်းများ (123) သည် မူရင်းဖြစ်သည်။",
  "settings_digits_latin": "အနောက်တိုင်းဂဏန်းများ (123)",
  "settings_digits_arabic": "အာရဗီ-အင်ဒစ်ဂဏန်းများ (١٢٣)",
- "settings_newline_key": "Enter အောက်တွင် လိုင်းကီးအသစ်",
+ "settings_newline_key": "လိုင်းအသစ် (Enter)",
  "settings_language_beside_space": "နေရာလွတ်ဘေးရှိ ဘာသာစကားခလုရား",
  "newline_key": "လိုင်းအသစ်",
  "newline_tooltip": "စာကြောင်းအသစ်ထည့်ပါ (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "ဝန်ဆောင်မှုပေးသူ အခြေအနေကို စစ်ဆေးပါ",
  "translate_provider_checking": "ဝန်ဆောင်မှုပေးသူ အခြေအနေကို စစ်ဆေးနေသည်...",
  "translate_provider_available": "ရရှိနိုင်ပါသည်",
- "translate_provider_unavailable": "မရနိုင်ပါ"
+ "translate_provider_unavailable": "မရနိုင်ပါ",
+ "private_mode": "ကိုယ်ပိုင်",
+ "private_mode_tooltip": "ကိုယ်ပိုင်မုဒ်- သင်ယူခြင်း၊ အကြံပြုချက်များ၊ ကလစ်ဘုတ်၊ ကွန်ရက် သို့မဟုတ် အသံများ မရှိပါ",
+ "private_mode_blocked": "ကိုယ်ပိုင်မုဒ်သည် ဤလုပ်ဆောင်ချက်ကို ပိတ်ဆို့သည်"
 }

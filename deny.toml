@@ -1,7 +1,6 @@
 # cargo-deny configuration (quality item Q4). Run with:
 #   cargo deny check advisories bans licenses sources
-# The tool is not installed in the Kibo build image, so this configuration is
-# checked in CI where cargo-deny is available.
+# CI runs this policy in the check job with cargo-deny.
 
 [graph]
 targets = [{ triple = "x86_64-unknown-linux-gnu" }]

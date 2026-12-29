@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Van toepassing op Arabiese skrifuitlegte; Westerse syfers (123) is die verstek.",
  "settings_digits_latin": "Westerse syfers (123)",
  "settings_digits_arabic": "Arabies-Indiese syfers (١٢٣)",
- "settings_newline_key": "Nuwe-lyn sleutel onder Enter",
+ "settings_newline_key": "Nuwe lyn (Enter)",
  "settings_language_beside_space": "Taalsleutel langs Spasie",
  "newline_key": "Nuwe lyn",
  "newline_tooltip": "Voeg 'n nuwe reël in (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Gaan verskafferstatus na",
  "translate_provider_checking": "Gaan tans verskafferstatus na…",
  "translate_provider_available": "Beskikbaar",
- "translate_provider_unavailable": "Onbeskikbaar"
+ "translate_provider_unavailable": "Onbeskikbaar",
+ "private_mode": "Privaat",
+ "private_mode_tooltip": "Privaatmodus: geen leer, voorstelle, knipbord, netwerk of klanke nie",
+ "private_mode_blocked": "Privaatmodus blokkeer hierdie aksie"
 }

@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Ya shafi shimfidar da haruffan Larabci; Lambobin yamma (123) sune tsoho.",
  "settings_digits_latin": "Lambobin Yamma (123)",
  "settings_digits_arabic": "Lambobin Larabci-Indic (١٢٣)",
- "settings_newline_key": "Maɓallin sabon layi a ƙarƙashin Enter",
+ "settings_newline_key": "Sabon layi (Enter)",
  "settings_language_beside_space": "Maɓallin harshe kusa da sarari",
  "newline_key": "Sabon layi",
  "newline_tooltip": "Saka sabon layi (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Duba yanayin mai bayarwa",
  "translate_provider_checking": "Ana duba yanayin mai bayarwa…",
  "translate_provider_available": "Akwai",
- "translate_provider_unavailable": "Babu"
+ "translate_provider_unavailable": "Babu",
+ "private_mode": "Sirri",
+ "private_mode_tooltip": "Yanayin sirri: babu koyo, shawarwari, allo, cibiyar sadarwa ko sauti",
+ "private_mode_blocked": "Yanayin sirri yana hana wannan aikin"
 }

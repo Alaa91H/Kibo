@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Terpakai pada susun atur dengan tulisan Arab; Digit Barat (123) adalah lalai.",
  "settings_digits_latin": "Digit Barat (123)",
  "settings_digits_arabic": "Digit Arab-Indik (١٢٣)",
- "settings_newline_key": "Kekunci baris baharu di bawah Enter",
+ "settings_newline_key": "Barisan baharu (Enter)",
  "settings_language_beside_space": "Kekunci bahasa di sebelah Ruang",
  "newline_key": "Barisan baharu",
  "newline_tooltip": "Masukkan baris baharu (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Semak status pembekal",
  "translate_provider_checking": "Menyemak status pembekal…",
  "translate_provider_available": "Tersedia",
- "translate_provider_unavailable": "Tidak tersedia"
+ "translate_provider_unavailable": "Tidak tersedia",
+ "private_mode": "Peribadi",
+ "private_mode_tooltip": "Mod peribadi: tiada pembelajaran, cadangan, papan keratan, rangkaian atau bunyi",
+ "private_mode_blocked": "Mod peribadi menyekat tindakan ini"
 }

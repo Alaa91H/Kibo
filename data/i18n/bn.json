@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "আরবি লিপির বিন্যাসের ক্ষেত্রে প্রযোজ্য; ওয়েস্টার্ন ডিজিট (123) ডিফল্ট।",
  "settings_digits_latin": "পশ্চিমী অঙ্ক (123)",
  "settings_digits_arabic": "আরবি-ইন্ডিক ডিজিট (١٢٣)",
- "settings_newline_key": "Enter এর অধীনে নতুন-লাইন কী",
+ "settings_newline_key": "নতুন লাইন (Enter)",
  "settings_language_beside_space": "স্পেসের পাশে ভাষার কী",
  "newline_key": "নতুন লাইন",
  "newline_tooltip": "একটি নতুন লাইন ঢোকান (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "প্রদানকারীর স্থিতি পরীক্ষা করুন",
  "translate_provider_checking": "প্রদানকারীর স্থিতি পরীক্ষা করা হচ্ছে...",
  "translate_provider_available": "পাওয়া যায়",
- "translate_provider_unavailable": "অনুপলব্ধ"
+ "translate_provider_unavailable": "অনুপলব্ধ",
+ "private_mode": "ব্যক্তিগত",
+ "private_mode_tooltip": "ব্যক্তিগত মোড: শেখা, পরামর্শ, ক্লিপবোর্ড, নেটওয়ার্ক বা শব্দ নেই",
+ "private_mode_blocked": "ব্যক্তিগত মোড এই কাজটি বন্ধ করে"
 }

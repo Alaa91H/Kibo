@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "అరబిక్ అక్షరాలతో ఉన్న లేఅవుట్లకు వర్తిస్తుంది; పాశ్చాత్య అంకెలు (123) డిఫాల్ట్.",
  "settings_digits_latin": "పశ్చిమ అంకెలు (123)",
  "settings_digits_arabic": "అరబిక్-ఇండిక్ అంకెలు (١٢٣)",
- "settings_newline_key": "Enter కింద కొత్త-లైన్ కీ",
+ "settings_newline_key": "కొత్త లైన్ (Enter)",
  "settings_language_beside_space": "స్పేస్ పక్కన భాషా కీ",
  "newline_key": "కొత్త లైన్",
  "newline_tooltip": "కొత్త పంక్తిని చొప్పించండి (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "ప్రొవైడర్ స్థితిని తనిఖీ చేయండి",
  "translate_provider_checking": "ప్రొవైడర్ స్థితిని తనిఖీ చేస్తోంది...",
  "translate_provider_available": "అందుబాటులో ఉంది",
- "translate_provider_unavailable": "అందుబాటులో లేదు"
+ "translate_provider_unavailable": "అందుబాటులో లేదు",
+ "private_mode": "వ్యక్తిగత",
+ "private_mode_tooltip": "వ్యక్తిగత మోడ్: నేర్చుకోవడం, సూచనలు, క్లిప్బోర్డ్, నెట్వర్క్ లేదా శబ్దాలు లేవు",
+ "private_mode_blocked": "వ్యక్తిగత మోడ్ ఈ చర్యను నిరోధిస్తుంది"
 }

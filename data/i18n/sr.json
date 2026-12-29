@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Односи се на распореде са арапским писмом; Западне цифре (123) су подразумеване.",
  "settings_digits_latin": "Западне цифре (123)",
  "settings_digits_arabic": "Арапско-индијске цифре (١٢٣)",
- "settings_newline_key": "Кључ новог реда испод Enter",
+ "settings_newline_key": "Нова линија (Enter)",
  "settings_language_beside_space": "Тастер језика поред размака",
  "newline_key": "Нова линија",
  "newline_tooltip": "Уметни нови ред (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Проверите статус провајдера",
  "translate_provider_checking": "Провера статуса добављача…",
  "translate_provider_available": "Доступан",
- "translate_provider_unavailable": "Недоступан"
+ "translate_provider_unavailable": "Недоступан",
+ "private_mode": "Приватни",
+ "private_mode_tooltip": "Приватни режим: без учења, предлога, клипборда, мреже или звукова",
+ "private_mode_blocked": "Приватни режим блокира ову радњу"
 }

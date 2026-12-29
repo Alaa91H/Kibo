@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Attiecas uz arābu rakstības izkārtojumiem; Rietumu cipari (123) ir pēc noklusējuma.",
  "settings_digits_latin": "Rietumu cipari (123)",
  "settings_digits_arabic": "Arābu-indiešu cipari (١٢٣)",
- "settings_newline_key": "Jaunas rindas atslēga zem Enter",
+ "settings_newline_key": "Jauna līnija (Enter)",
  "settings_language_beside_space": "Valodas taustiņš blakus atstarpei",
  "newline_key": "Jauna līnija",
  "newline_tooltip": "Ievietot jaunu rindu (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Pārbaudiet pakalpojumu sniedzēja statusu",
  "translate_provider_checking": "Notiek pakalpojumu sniedzēja statusa pārbaude…",
  "translate_provider_available": "Pieejams",
- "translate_provider_unavailable": "Nav pieejams"
+ "translate_provider_unavailable": "Nav pieejams",
+ "private_mode": "Privāts",
+ "private_mode_tooltip": "Privāts režīms: bez apguves, ieteikumiem, starpliktuves, tīkla vai skaņām",
+ "private_mode_blocked": "Privāts režīms bloķē šo darbību"
 }

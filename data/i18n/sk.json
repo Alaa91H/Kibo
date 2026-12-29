@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Platí pre rozloženia s arabským písmom; Západné číslice (123) sú predvolené.",
  "settings_digits_latin": "Západné číslice (123)",
  "settings_digits_arabic": "Arabsko-indické číslice (١٢٣)",
- "settings_newline_key": "Kľúč nového riadku pod Enter",
+ "settings_newline_key": "Nový riadok (Enter)",
  "settings_language_beside_space": "Kláves jazyka vedľa medzerníka",
  "newline_key": "Nový riadok",
  "newline_tooltip": "Vložiť nový riadok (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Skontrolujte stav poskytovateľa",
  "translate_provider_checking": "Kontroluje sa stav poskytovateľa…",
  "translate_provider_available": "K dispozícii",
- "translate_provider_unavailable": "Nedostupné"
+ "translate_provider_unavailable": "Nedostupné",
+ "private_mode": "Súkromný",
+ "private_mode_tooltip": "Súkromný režim: bez učenia, návrhov, schránky, siete a zvukov",
+ "private_mode_blocked": "Súkromný režim blokuje túto akciu"
 }

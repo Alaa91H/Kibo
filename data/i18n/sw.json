@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Inatumika kwa mipangilio yenye herufi za Kiarabu; Nambari za Magharibi (123) ndizo chaguomsingi.",
  "settings_digits_latin": "Tarakimu za Magharibi (123)",
  "settings_digits_arabic": "Tarakimu za Kiarabu-Indic (١٢٣)",
- "settings_newline_key": "Ufunguo wa laini mpya chini ya Enter",
+ "settings_newline_key": "Mstari mpya (Enter)",
  "settings_language_beside_space": "Kitufe cha lugha kando ya Nafasi",
  "newline_key": "Mstari mpya",
  "newline_tooltip": "Weka laini mpya (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Angalia hali ya mtoa huduma",
  "translate_provider_checking": "Inakagua hali ya mtoa huduma...",
  "translate_provider_available": "Inapatikana",
- "translate_provider_unavailable": "Haipatikani"
+ "translate_provider_unavailable": "Haipatikani",
+ "private_mode": "Faragha",
+ "private_mode_tooltip": "Hali ya faragha: hakuna kujifunza, mapendekezo, ubao wa kunakili, mtandao au sauti",
+ "private_mode_blocked": "Hali ya faragha huzuia kitendo hiki"
 }

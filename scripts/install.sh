@@ -102,6 +102,9 @@ done
 for SOUND_FILE in click.wav README.md; do
   install -Dm644 "$ROOT/data/sounds/$SOUND_FILE" "$PREFIX/share/kibo/data/sounds/$SOUND_FILE"
 done
+for FONT_FILE in ColorEmojiFont-Regular.ttf OFL.txt; do
+  install -Dm644 "$ROOT/data/fonts/$FONT_FILE" "$PREFIX/share/kibo/data/fonts/$FONT_FILE"
+done
 install -Dm644 "$ROOT/README.md" "$PREFIX/share/doc/kibo/README.md"
 install -Dm644 "$ROOT/CHANGELOG.md" "$PREFIX/share/doc/kibo/CHANGELOG.md"
 install -Dm644 "$ROOT/THIRD_PARTY_NOTICES.md" "$PREFIX/share/doc/kibo/THIRD_PARTY_NOTICES.md"

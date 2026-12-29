@@ -64,10 +64,10 @@ export LIBRARY_PATH="$GTK_PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 export RUSTFLAGS="${RUSTFLAGS:-} -Lnative=$GTK_PREFIX/lib -C link-arg=-Wl,-headerpad_max_install_names"
 
 if [ -n "$TARGET" ]; then
-  cargo build --release --locked --target "$TARGET" -p kibo-app
+  cargo build --release --locked --target "$TARGET" -p desktop
   BIN="$ROOT/target/$TARGET/release/kibo"
 else
-  cargo build --release --locked -p kibo-app
+  cargo build --release --locked -p desktop
   BIN="$ROOT/target/release/kibo"
 fi
 [ -f "$BIN" ] || { echo "build-macos: $BIN was not produced" >&2; exit 1; }
@@ -85,6 +85,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Framewor
 
 cp "$BIN" "$APP/Contents/MacOS/kibo-bin"
 cp -R data "$APP/Contents/MacOS/data"
+cp "$ROOT/packaging/macos/Kibo.icns" "$APP/Contents/Resources/Kibo.icns"
 [ -f LICENSE ] && cp LICENSE "$APP/Contents/Resources/LICENSE"
 bash "$ROOT/scripts/bundle-macos-dylibs.sh" "$APP" "$APP/Contents/MacOS/kibo-bin" "$GTK_PREFIX"
 
@@ -97,6 +98,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>Kibo</string>
   <key>CFBundleIdentifier</key><string>io.github.alaa91h.Kibo</string>
   <key>CFBundleExecutable</key><string>kibo-launcher</string>
+  <key>CFBundleIconFile</key><string>Kibo.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>

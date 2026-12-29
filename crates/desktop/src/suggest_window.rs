@@ -1,0 +1,331 @@
+//! Suggestion strip in its own non-focusable window above the keyboard.
+//!
+//! Keeping the strip out of the keyboard window means suggestions never
+//! change the keyboard height or push the keys, and they always sit above the
+//! top toolbar. The window follows the keyboard on moves, drags, height
+//! changes and Wayland margin updates.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use gtk4::glib;
+use gtk4::prelude::*;
+#[cfg(target_os = "linux")]
+use gtk4_layer_shell::{Edge, LayerShell as _};
+#[cfg(target_os = "linux")]
+use platform::inject::BackendKind;
+
+use crate::app::KeyboardApp;
+
+/// Gap between the suggestions window and the top of the keyboard.
+pub(crate) const GAP_PX: i32 = 6;
+
+/// Position of the suggestion strip above the keyboard: centered on the
+/// keyboard, its bottom edge `GAP_PX` above the keyboard top, clamped below
+/// the monitor top.
+pub(crate) fn position_above(
+    keyboard_x: i32,
+    keyboard_y: i32,
+    keyboard_w: i32,
+    strip_w: i32,
+    strip_h: i32,
+    monitor_top: i32,
+) -> (i32, i32) {
+    let x = keyboard_x + (keyboard_w - strip_w).max(0) / 2;
+    let y = (keyboard_y - strip_h - GAP_PX).max(monitor_top);
+    (x, y)
+}
+
+/// Wayland layer-shell margins for a strip centered above the keyboard.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn wayland_margins(
+    keyboard_side: i32,
+    keyboard_bottom: i32,
+    keyboard_w: i32,
+    keyboard_h: i32,
+    strip_w: i32,
+) -> (i32, i32) {
+    let left = keyboard_side + (keyboard_w - strip_w).max(0) / 2;
+    let bottom = keyboard_bottom + keyboard_h.max(1) + GAP_PX;
+    (left, bottom)
+}
+
+/// Show or hide the suggestion strip. Showing is deferred to the main loop
+/// because realizing the window updates `suggest_xid` in the app state, and
+/// callers such as `assist::refresh` already hold a mutable borrow.
+pub(crate) fn update_visibility(st: &mut KeyboardApp, visible: bool) {
+    st.suggest_bar.set_visible(visible);
+    if !visible {
+        st.suggest_window.set_visible(false);
+        return;
+    }
+    if !st.suggest_window.is_visible() {
+        schedule_show();
+    }
+    schedule_refresh();
+}
+
+fn schedule_show() {
+    glib::idle_add_local_once(|| {
+        crate::ui_events::with_app(|state| {
+            let window = {
+                let Ok(st) = state.try_borrow() else {
+                    schedule_show();
+                    return;
+                };
+                // Do not use the child's `is_visible()`: GTK reports a child
+                // of a hidden toplevel as not visible even after
+                // `set_visible(true)`. The suggestion list is the state that
+                // decides whether the strip belongs on screen.
+                if st.engine.suggestions().is_empty() || st.suggest_window.is_visible() {
+                    return;
+                }
+                st.suggest_window.clone()
+            };
+            #[cfg(target_os = "linux")]
+            {
+                window.set_visible(true);
+                window.present();
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                crate::desktop::show_no_focus(&window, true);
+            }
+            // The realize handler has run by now; place and schedule a second
+            // sync once GTK has allocated the new width and height.
+            if let Ok(mut st) = state.try_borrow_mut() {
+                sync_position(&mut st);
+            }
+            schedule_refresh();
+        });
+    });
+}
+
+/// Re-place the strip soon after suggestions change or the keyboard moves.
+pub(crate) fn schedule_refresh() {
+    glib::timeout_add_local_once(Duration::from_millis(25), || {
+        crate::ui_events::with_app(|state| {
+            if let Ok(mut st) = state.try_borrow_mut()
+                && !st.engine.suggestions().is_empty()
+            {
+                sync_position(&mut st);
+            }
+        });
+    });
+}
+
+/// Sync the strip window with the current keyboard geometry.
+pub(crate) fn sync_window(state: &Rc<RefCell<KeyboardApp>>) {
+    if let Ok(mut st) = state.try_borrow_mut()
+        && !st.engine.suggestions().is_empty()
+    {
+        sync_position(&mut st);
+    }
+}
+
+/// Sync the strip position with the keyboard position and size.
+pub(crate) fn sync_position(st: &mut KeyboardApp) {
+    if st.engine.suggestions().is_empty() {
+        return;
+    }
+    let keyboard_w = st.window.width().max(1);
+    #[cfg(target_os = "linux")]
+    match st.backend {
+        BackendKind::WaylandVkbd => {
+            let keyboard_h = st.window.height().max(1);
+            let strip_w = st.suggest_window.width().max(1);
+            let (left, bottom) = wayland_margins(
+                st.wayland_side,
+                st.wayland_bottom,
+                keyboard_w,
+                keyboard_h,
+                strip_w,
+            );
+            if (left, bottom) == st.suggest_pos && st.suggest_placed {
+                return;
+            }
+            let strip_h = st.suggest_window.height().max(1);
+            st.suggest_window.set_margin(Edge::Left, left);
+            st.suggest_window.set_margin(Edge::Bottom, bottom);
+            st.suggest_pos = (left, bottom);
+            st.suggest_placed = true;
+            st.emit(&format!(
+                "VKBD suggest window mode=layer-shell side_margin={left} bottom_margin={bottom} size={strip_w}x{strip_h}"
+            ));
+        }
+        BackendKind::X11Xtest => {
+            let Some(xid) = st.suggest_xid else {
+                return;
+            };
+            let strip_w = st.suggest_window.width().max(1);
+            let strip_h = st.suggest_window.height();
+            if strip_h < 2 {
+                return;
+            }
+            let top = crate::app::monitor_geometry()
+                .map(|area| area.y())
+                .unwrap_or(0);
+            let (x, y) = position_above(
+                st.x11_pos.0,
+                st.x11_pos.1,
+                keyboard_w,
+                strip_w,
+                strip_h,
+                top,
+            );
+            if (x, y) == st.suggest_pos && st.suggest_placed {
+                return;
+            }
+            match crate::x11::place_x11(xid, x, y) {
+                Ok(()) => {
+                    st.suggest_pos = (x, y);
+                    st.suggest_placed = true;
+                    st.emit(&format!(
+                        "VKBD suggest window mode=x11 x={x} y={y} size={strip_w}x{strip_h}"
+                    ));
+                }
+                Err(err) => eprintln!("vkbd: suggestion window move failed: {err:#}"),
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = &st.backend;
+        let strip_w = st.suggest_window.width().max(1);
+        let strip_h = st.suggest_window.height();
+        if strip_h < 2 {
+            return;
+        }
+        let top = crate::app::monitor_geometry()
+            .map(|area| area.y())
+            .unwrap_or(0);
+        let (x, y) = position_above(
+            st.x11_pos.0,
+            st.x11_pos.1,
+            keyboard_w,
+            strip_w,
+            strip_h,
+            top,
+        );
+        if (x, y) == st.suggest_pos && st.suggest_placed {
+            return;
+        }
+        let above = st.config.keyboard.always_on_top;
+        crate::desktop::place_window(&st.suggest_window, x, y, strip_w, strip_h, above);
+        st.suggest_pos = (x, y);
+        st.suggest_placed = true;
+        st.emit(&format!(
+            "VKBD suggest window mode=native x={x} y={y} size={strip_w}x{strip_h}"
+        ));
+    }
+}
+
+/// Center point of a suggestion button in the keyboard window's coordinate
+/// space, so test geometry clicks (keyboard origin + point) land on the strip
+/// even though the strip is a separate window above the keyboard.
+pub(crate) fn button_point_in_keyboard(
+    st: &KeyboardApp,
+    button: &gtk4::Button,
+) -> Option<(f64, f64)> {
+    let bounds = button.compute_bounds(&st.suggest_bar)?;
+    if bounds.width() < 4.0 || bounds.height() < 4.0 {
+        return None;
+    }
+    let center = gtk4::graphene::Point::new(bounds.width() / 2.0, bounds.height() / 2.0);
+    let point = button.compute_point(&st.suggest_window, &center)?;
+    let local_x = f64::from(point.x());
+    let local_y = f64::from(point.y());
+    let strip_w = st.suggest_window.width().max(st.suggest_bar.width()).max(1);
+    let strip_h = st.suggest_window.height().max(1);
+    #[cfg(target_os = "linux")]
+    match st.backend {
+        BackendKind::WaylandVkbd => {
+            let keyboard_w = st.window.width().max(1);
+            let x = f64::from((keyboard_w - strip_w).max(0) / 2) + local_x;
+            let y = -f64::from(GAP_PX + strip_h) + local_y;
+            Some((x, y))
+        }
+        BackendKind::X11Xtest => {
+            let top = crate::app::monitor_geometry()
+                .map(|area| area.y())
+                .unwrap_or(0);
+            let (sx, sy) = if st.suggest_placed {
+                st.suggest_pos
+            } else {
+                position_above(
+                    st.x11_pos.0,
+                    st.x11_pos.1,
+                    st.window.width().max(1),
+                    strip_w,
+                    strip_h,
+                    top,
+                )
+            };
+            Some((
+                f64::from(sx - st.x11_pos.0) + local_x,
+                f64::from(sy - st.x11_pos.1) + local_y,
+            ))
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = &st.backend;
+        let top = crate::app::monitor_geometry()
+            .map(|area| area.y())
+            .unwrap_or(0);
+        let (sx, sy) = if st.suggest_placed {
+            st.suggest_pos
+        } else {
+            position_above(
+                st.x11_pos.0,
+                st.x11_pos.1,
+                st.window.width().max(1),
+                strip_w,
+                strip_h,
+                top,
+            )
+        };
+        Some((
+            f64::from(sx - st.x11_pos.0) + local_x,
+            f64::from(sy - st.x11_pos.1) + local_y,
+        ))
+    }
+}
+
+/// X11 map handler for the suggestion strip: no-focus, above window and
+/// placed above the keyboard.
+#[cfg(target_os = "linux")]
+pub(crate) fn on_x11_map(state: &Rc<RefCell<KeyboardApp>>) {
+    let st = Rc::clone(state);
+    glib::timeout_add_local_once(Duration::from_millis(120), move || {
+        let (xid, placed) = {
+            let s = st.borrow();
+            (s.suggest_xid, s.suggest_placed)
+        };
+        let Some(xid) = xid else { return };
+        if st.borrow().engine.suggestions().is_empty() {
+            return;
+        }
+        if let Err(err) = crate::x11::apply_x11_hints(xid, true, !placed) {
+            eprintln!("vkbd: suggestion window X11 hints failed: {err:#}");
+        }
+        sync_window(&st);
+        let st2 = Rc::clone(&st);
+        glib::timeout_add_local_once(Duration::from_millis(250), move || {
+            if st2.borrow().engine.suggestions().is_empty() {
+                return;
+            }
+            let xid = st2.borrow().suggest_xid;
+            if let Some(xid) = xid
+                && let Err(err) = crate::x11::apply_x11_hints(xid, true, false)
+            {
+                eprintln!("vkbd: suggestion window X11 hints failed: {err:#}");
+            }
+            sync_window(&st2);
+        });
+    });
+}
+
+#[cfg(test)]
+mod tests;

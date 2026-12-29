@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Застосовується до розкладок з арабськими літерами; За замовчуванням використовуються західні цифри (123).",
  "settings_digits_latin": "Західні цифри (123)",
  "settings_digits_arabic": "Арабсько-індійські цифри (١٢٣)",
- "settings_newline_key": "Ключ нового рядка під Enter",
+ "settings_newline_key": "Нова лінія (Enter)",
  "settings_language_beside_space": "Клавіша мови поруч із пробілом",
  "newline_key": "Нова лінія",
  "newline_tooltip": "Вставити новий рядок (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Перевірте статус провайдера",
  "translate_provider_checking": "Перевірка статусу провайдера…",
  "translate_provider_available": "Доступний",
- "translate_provider_unavailable": "Недоступний"
+ "translate_provider_unavailable": "Недоступний",
+ "private_mode": "Приватний",
+ "private_mode_tooltip": "Приватний режим: без навчання, підказок, буфера обміну, мережі та звуків",
+ "private_mode_blocked": "Приватний режим блокує цю дію"
 }

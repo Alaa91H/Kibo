@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Arap harfli düzenler için geçerlidir; Batı rakamları (123) varsayılandır.",
  "settings_digits_latin": "Batı rakamları (123)",
  "settings_digits_arabic": "Arapça-Hint rakamları (١٢٣)",
- "settings_newline_key": "Enter altındaki yeni satır tuşu",
+ "settings_newline_key": "Yeni hat (Enter)",
  "settings_language_beside_space": "Dil tuşu Boşluk tuşunun yanında",
  "newline_key": "Yeni hat",
  "newline_tooltip": "Yeni bir satır ekle (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Sağlayıcı durumunu kontrol edin",
  "translate_provider_checking": "Sağlayıcı durumu kontrol ediliyor…",
  "translate_provider_available": "Mevcut",
- "translate_provider_unavailable": "Kullanılamıyor"
+ "translate_provider_unavailable": "Kullanılamıyor",
+ "private_mode": "Özel",
+ "private_mode_tooltip": "Özel mod: öğrenme, öneri, pano, ağ veya ses yok",
+ "private_mode_blocked": "Özel mod bu işlemi engeller"
 }

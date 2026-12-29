@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Gjelder layout med arabisk skrift; Vestlige sifre (123) er standard.",
  "settings_digits_latin": "Vestlige sifre (123)",
  "settings_digits_arabic": "Arabisk-indiske sifre (١٢٣)",
- "settings_newline_key": "Ny linjetast under Enter",
+ "settings_newline_key": "Ny linje (Enter)",
  "settings_language_beside_space": "Språktast ved siden av mellomrom",
  "newline_key": "Ny linje",
  "newline_tooltip": "Sett inn en ny linje (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Sjekk leverandørstatus",
  "translate_provider_checking": "Sjekker leverandørstatus…",
  "translate_provider_available": "Tilgjengelig",
- "translate_provider_unavailable": "Utilgjengelig"
+ "translate_provider_unavailable": "Utilgjengelig",
+ "private_mode": "Privat",
+ "private_mode_tooltip": "Privat modus: ingen læring, forslag, utklippstavle, nettverk eller lyder",
+ "private_mode_blocked": "Privat modus blokkerer denne handlingen"
 }

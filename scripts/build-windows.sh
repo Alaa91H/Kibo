@@ -25,7 +25,7 @@ export PATH="$PREFIX/bin:$PATH"
 pkg-config --exists gtk4 || { echo "build-windows: GTK4 development files not found in $PREFIX" >&2; exit 1; }
 echo "GTK4 $(pkg-config --modversion gtk4) · $MSYSTEM"
 
-cargo build --release --locked -p kibo-app
+cargo build --release --locked -p desktop
 EXE="$ROOT/target/release/kibo.exe"
 [ -f "$EXE" ] || { echo "build-windows: $EXE was not produced" >&2; exit 1; }
 

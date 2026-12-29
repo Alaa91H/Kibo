@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "അറബി ലിപിയുള്ള ലേഔട്ടുകൾക്ക് ബാധകമാണ്; പടിഞ്ഞാറൻ അക്കങ്ങൾ (123) ആണ് ഡിഫോൾട്ട്.",
  "settings_digits_latin": "പടിഞ്ഞാറൻ അക്കങ്ങൾ (123)",
  "settings_digits_arabic": "അറബിക്-ഇന്ഡിക് അക്കങ്ങൾ (١٢٣)",
- "settings_newline_key": "Enter എന്നതിന് താഴെയുള്ള പുതിയ-ലൈൻ കീ",
+ "settings_newline_key": "പുതിയ ലൈൻ (Enter)",
  "settings_language_beside_space": "സ്പേസിന് അടുത്ത് ഭാഷാ കീ",
  "newline_key": "പുതിയ ലൈൻ",
  "newline_tooltip": "ഒരു പുതിയ വരി ചേർക്കുക (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "ദാതാവിൻ്റെ നില പരിശോധിക്കുക",
  "translate_provider_checking": "ദാതാവിൻ്റെ നില പരിശോധിക്കുന്നു...",
  "translate_provider_available": "ലഭ്യമാണ്",
- "translate_provider_unavailable": "ലഭ്യമല്ല"
+ "translate_provider_unavailable": "ലഭ്യമല്ല",
+ "private_mode": "സ്വകാര്യം",
+ "private_mode_tooltip": "സ്വകാര്യ മോഡ്: പഠനം, നിർദേശങ്ങൾ, ക്ലിപ്പ്ബോർഡ്, നെറ്റ്വർക്ക് അല്ലെങ്കിൽ ശബ്ദങ്ങൾ ഇല്ല",
+ "private_mode_blocked": "സ്വകാര്യ മോഡ് ഈ പ്രവർത്തനം തടയുന്നു"
 }

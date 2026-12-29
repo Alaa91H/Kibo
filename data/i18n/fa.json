@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "برای طرحبندیهای با خط عربی کاربرد دارد؛ ارقام غربی (123) پیشفرض هستند.",
  "settings_digits_latin": "ارقام غربی (123)",
  "settings_digits_arabic": "ارقام عربی - هندی (١٢٣)",
- "settings_newline_key": "کلید خط جدید در زیر Enter",
+ "settings_newline_key": "خط جدید (Enter)",
  "settings_language_beside_space": "کلید زبان کنار فاصله",
  "newline_key": "خط جدید",
  "newline_tooltip": "درج یک خط جدید (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "بررسی وضعیت ارائه دهنده",
  "translate_provider_checking": "در حال بررسی وضعیت ارائه دهنده…",
  "translate_provider_available": "در دسترس",
- "translate_provider_unavailable": "در دسترس نیست"
+ "translate_provider_unavailable": "در دسترس نیست",
+ "private_mode": "خصوصی",
+ "private_mode_tooltip": "حالت خصوصی: بدون یادگیری، پیشنهاد، کلیپبورد، شبکه یا صدا",
+ "private_mode_blocked": "حالت خصوصی این کار را مسدود میکند"
 }

@@ -22,13 +22,13 @@ Kibo and KBoard contributors, the KBoard source paths and the commit
 
 | Kibo file | KBoard source | Notes |
 |---|---|---|
-| `crates/kibo-core/src/freq.rs` | `data/dictionaries/` format, `src/predict/` behavior | English frequency and n-gram data ported; Arabic frequency and n-gram data built from the same open sources; engine written in Rust |
-| `crates/kibo-core/src/typing.rs` | shortcut, nearby-key, double-space and sentence-capitalization behavior | Rust implementation, no KBoard code copied |
-| `crates/kibo-core/src/emoji.rs` | `data/emoji/emoji.json`, `data/emoji/kaomoji.json`, `src/emoji/` behavior | Data ported; search/prefs written in Rust |
-| `crates/kibo-app/src/emoji_ui.rs` | `src/emoji/` and emoji picker UI behavior | Rust UI state only, no KBoard code copied |
-| `crates/kibo-core/src/clipboard_detect.rs` | `src/clipboard/clipboarddetect.*`, card/OTP behavior | Rust implementation, no KBoard code copied |
-| `crates/kibo-core/src/clipboard_chip.rs` | `src/clipboard/clipboardlatest.cpp`, `src/ui/qml/ClipboardChip.qml` behavior | Fresh-copy lifetime and chip state in Rust, no KBoard code copied |
-| `crates/kibo-core/src/settings_view.rs` | `src/config/settingsbridge.cpp` and settings UI behavior | Settings page grouping, search matching and modified-marker model in Rust, no KBoard code copied |
+| `crates/domain/src/freq.rs` | `data/dictionaries/` format, `src/predict/` behavior | English frequency and n-gram data ported; Arabic frequency and n-gram data built from the same open sources; engine written in Rust |
+| `crates/domain/src/typing.rs` | shortcut, nearby-key, double-space and sentence-capitalization behavior | Rust implementation, no KBoard code copied |
+| `crates/domain/src/emoji.rs` | `data/emoji/emoji.json`, `data/emoji/kaomoji.json`, `src/emoji/` behavior | Data ported; search/prefs written in Rust |
+| `crates/desktop/src/emoji_ui.rs` | `src/emoji/` and emoji picker UI behavior | Rust UI state only, no KBoard code copied |
+| `crates/domain/src/clipboard_detect.rs` | `src/clipboard/clipboarddetect.*`, card/OTP behavior | Rust implementation, no KBoard code copied |
+| `crates/domain/src/clipboard_chip.rs` | `src/clipboard/clipboardlatest.cpp`, `src/ui/qml/ClipboardChip.qml` behavior | Fresh-copy lifetime and chip state in Rust, no KBoard code copied |
+| `crates/domain/src/settings_view.rs` | `src/config/settingsbridge.cpp` and settings UI behavior | Settings page grouping, search matching and modified-marker model in Rust, no KBoard code copied |
 
 ## Ported data
 
@@ -36,6 +36,7 @@ Kibo and KBoard contributors, the KBoard source paths and the commit
 |---|---|---|
 | `data/emoji.json` | 3963 fully-qualified emoji with groups, names, keywords, versions, skin tones (rebuilt 2026-12-28 from `data/emoji-test.txt` by `scripts/build-emoji-data.py`; earlier 1923 entries from KBoard `data/emoji/emoji.json`, commit `5988781c`) | Unicode `emoji-test.txt` 18.0 (Date 2026-04-30) and CLDR 48.2.0 English annotations, Unicode License v3 (https://www.unicode.org/license.txt); popularity ranking curated by KBoard (GPL-3.0-only). |
 | `data/emoji-test.txt` | Unicode emoji-test data, Version 18.0, Date 2026-04-30 | Unicode, Inc., https://unicode.org/Public/emoji/latest/emoji-test.txt, Unicode License v3 (https://www.unicode.org/license.txt). |
+| `data/fonts/ColorEmojiFont-Regular.ttf`, `data/fonts/OFL.txt` | Bundled color emoji font derived from Noto Color Emoji 2.055 with the family renamed to the neutral `Color Emoji Font`; license copy in `data/fonts/OFL.txt` | Noto Color Emoji, https://github.com/googlefonts/noto-emoji, Copyright 2022 Google Inc., SIL Open Font License 1.1 (https://openfontlicense.org/). |
 | `data/hunspell/en_US.aff`, `en_US.dic`, `README_en_US.txt` | SCOWL en_US Hunspell dictionary | LibreOffice `dictionaries` repository (en/), https://github.com/LibreOffice/dictionaries; GPL-2.0 / LGPL-2.1 / MPL-1.1 (see `data/hunspell/README_en_US.txt`). |
 | `data/hunspell/ar.aff`, `ar.dic`, `README_ar.txt`, `COPYING.txt` | Ayaspell Arabic Hunspell dictionary | LibreOffice `dictionaries` repository (ar/), https://github.com/LibreOffice/dictionaries; GPL-3.0 / LGPL-2.1 / MPL-1.1 / AGPL-3.0 (see `data/hunspell/COPYING.txt`). |
 | `data/kaomoji.json` | Kaomoji categories and items (200 after Kibo additions) | KBoard `data/emoji/kaomoji.json` (commit `5988781c`, GPL-3.0-only), plus 26 additional kaomoji written for Kibo (174 -> 200) (GPL-3.0-only). |

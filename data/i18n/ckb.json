@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "بۆ داڕشتنی پیتە عەرەبییەکان دەگونجێت؛ ژمارە ڕۆژئاواییەکان (123) پێشوەختەن.",
  "settings_digits_latin": "ژمارە ڕۆژئاواییەکان (123)",
  "settings_digits_arabic": "ژمارە عەرەبی-هیندی (١٢٣)",
- "settings_newline_key": "کلیلی هێڵی نوێ لە ژێر Enter",
+ "settings_newline_key": "هێڵی نوێ (Enter)",
  "settings_language_beside_space": "دوگمەی زمان لەتەنیشت بۆشایی",
  "newline_key": "هێڵی نوێ",
  "newline_tooltip": "دێڕێکی نوێ دابنێ (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "دۆخی دابینکەر بپشکنە",
  "translate_provider_checking": "پشکنینی دۆخی دابینکەر...",
  "translate_provider_available": "بەردەست",
- "translate_provider_unavailable": "بەردەست نییە"
+ "translate_provider_unavailable": "بەردەست نییە",
+ "private_mode": "تایبەت",
+ "private_mode_tooltip": "دۆخی تایبەت: بێ فێربوون، پێشنیار، کلیپبۆرد، تۆڕ یان دەنگ",
+ "private_mode_blocked": "دۆخی تایبەت ئەم کردە ڕایدەگرێت"
 }

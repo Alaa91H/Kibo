@@ -1,0 +1,11 @@
+[package]
+name = "engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Host-free synchronous keyboard engine: session state, actions and policy."
+
+[dependencies]
+domain = { path = "../domain" }

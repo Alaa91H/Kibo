@@ -2,7 +2,7 @@
 # Set the workspace package version from a release tag (vMAJOR.MINOR.PATCH).
 # Usage: scripts/set-version.sh TAG [CARGO_TOML]
 # Prints the derived version (without the leading v) on success.
-# Updates [workspace.package].version in Cargo.toml and the kibo-* package
+# Updates [workspace.package].version in Cargo.toml and all workspace crate
 # entries in the sibling Cargo.lock so locked builds stay consistent.
 set -euo pipefail
 
@@ -42,7 +42,7 @@ if lock_path.is_file():
     blocks = re.split(r'(?m)(?=^\[\[package\]\]\s*$)', lock)
     changed = 0
     for i, block in enumerate(blocks):
-        if re.search(r'(?m)^name = "(kibo-app|kibo-core|kibo-platform)"$', block):
+        if re.search(r'(?m)^name = "(desktop|domain|engine|platform)"$', block):
             new_block, n = re.subn(
                 r'(?m)^version = "[^"]*"$',
                 f'version = "{version}"',
@@ -53,7 +53,7 @@ if lock_path.is_file():
                 blocks[i] = new_block
                 changed += 1
     if changed == 0:
-        sys.exit("kibo workspace package entries not found in Cargo.lock")
+        sys.exit("workspace package entries not found in Cargo.lock")
     lock_path.write_text("".join(blocks), encoding="utf-8")
 PY
 

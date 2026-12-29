@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Се применува на распореди со арапско писмо; Западните цифри (123) се стандардни.",
  "settings_digits_latin": "Западни цифри (123)",
  "settings_digits_arabic": "Арапско-индиски цифри (١٢٣)",
- "settings_newline_key": "Копче за нова линија под Enter",
+ "settings_newline_key": "Нова линија (Enter)",
  "settings_language_beside_space": "Копче за јазик до интервалот",
  "newline_key": "Нова линија",
  "newline_tooltip": "Вметнете нова линија (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Проверете го статусот на давателот",
  "translate_provider_checking": "Се проверува статусот на давателот…",
  "translate_provider_available": "Достапно",
- "translate_provider_unavailable": "Недостапно"
+ "translate_provider_unavailable": "Недостапно",
+ "private_mode": "Приватен",
+ "private_mode_tooltip": "Приватен режим: без учење, предлози, клипборд, мрежа или звуци",
+ "private_mode_blocked": "Приватниот режим го блокира ова дејство"
 }

@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "ਅਰਬੀ ਲਿਪੀ ਵਾਲੇ ਲੇਆਉਟ 'ਤੇ ਲਾਗੂ ਹੁੰਦਾ ਹੈ; ਪੱਛਮੀ ਅੰਕ (123) ਡਿਫਾਲਟ ਹਨ।",
  "settings_digits_latin": "ਪੱਛਮੀ ਅੰਕ (123)",
  "settings_digits_arabic": "ਅਰਬੀ-ਭਾਰਤੀ ਅੰਕ (١٢٣)",
- "settings_newline_key": "Enter ਦੇ ਅਧੀਨ ਨਵੀਂ-ਲਾਈਨ ਕੁੰਜੀ",
+ "settings_newline_key": "ਨਵੀਂ ਲਾਈਨ (Enter)",
  "settings_language_beside_space": "ਸਪੇਸ ਦੇ ਕੋਲ ਭਾਸ਼ਾ ਕੁੰਜੀ",
  "newline_key": "ਨਵੀਂ ਲਾਈਨ",
  "newline_tooltip": "ਇੱਕ ਨਵੀਂ ਲਾਈਨ ਪਾਓ (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "ਪ੍ਰਦਾਤਾ ਸਥਿਤੀ ਦੀ ਜਾਂਚ ਕਰੋ",
  "translate_provider_checking": "ਪ੍ਰਦਾਤਾ ਸਥਿਤੀ ਦੀ ਜਾਂਚ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ...",
  "translate_provider_available": "ਉਪਲਬਧ ਹੈ",
- "translate_provider_unavailable": "ਅਣਉਪਲਬਧ"
+ "translate_provider_unavailable": "ਅਣਉਪਲਬਧ",
+ "private_mode": "ਨਿੱਜੀ",
+ "private_mode_tooltip": "ਨਿੱਜੀ ਮੋਡ: ਸਿੱਖਣਾ, ਸੁਝਾਅ, ਕਲਿੱਪਬੋਰਡ, ਨੈੱਟਵਰਕ ਜਾਂ ਆਵਾਜ਼ਾਂ ਨਹੀਂ",
+ "private_mode_blocked": "ਨਿੱਜੀ ਮੋਡ ਇਸ ਕਿਰਿਆ ਨੂੰ ਰੋਕਦਾ ਹੈ"
 }

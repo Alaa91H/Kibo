@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the last KIBO geometry block from a kibo --test-io log.
+"""Read the last VKBD geometry block from a kibo --test-io log.
 
 Modes:
   meta                 -> xkb|layout_name|shift|width|height
@@ -21,28 +21,28 @@ def main() -> int:
     log_path, mode = sys.argv[1], sys.argv[2]
     with open(log_path, encoding="utf-8", errors="replace") as handle:
         log = handle.read()
-    parts = log.split("KIBO keys_begin")
+    parts = log.split("VKBD keys_begin")
     if len(parts) < 2:
         return 1
-    block = "KIBO keys_begin" + parts[-1]
+    block = "VKBD keys_begin" + parts[-1]
     meta = re.search(
-        r'KIBO keys_begin layout=(\S+) layout_name="([^"]*)" shift=(\d) size=(\d+)x(\d+)',
+        r'VKBD keys_begin layout=(\S+) layout_name="([^"]*)" shift=(\d) size=(\d+)x(\d+)',
         block,
     )
     keys = [
         (int(m.group(1)), int(m.group(2)), m.group(3), int(m.group(4)), int(m.group(5)))
         for m in re.finditer(
-            r'KIBO key_geom row=(\d+) col=(\d+) label="((?:[^"\\]|\\.)*)" x=(-?\d+) y=(-?\d+)',
+            r'VKBD key_geom row=(\d+) col=(\d+) label="((?:[^"\\]|\\.)*)" x=(-?\d+) y=(-?\d+)',
             block,
         )
     ]
     buttons = {
         m.group(1): (int(m.group(2)), int(m.group(3)))
-        for m in re.finditer(r"KIBO button name=(\S+) x=(-?\d+) y=(-?\d+)", block)
+        for m in re.finditer(r"VKBD button name=(\S+) x=(-?\d+) y=(-?\d+)", block)
     }
 
-    page = re.search(r"KIBO page name=(\S+)", block)
-    edit = re.search(r"KIBO edit mode select=(\d) terminal=(\d)", block)
+    page = re.search(r"VKBD page name=(\S+)", block)
+    edit = re.search(r"VKBD edit mode select=(\d) terminal=(\d)", block)
 
     if mode == "meta":
         if not meta:

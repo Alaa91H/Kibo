@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Berlaku untuk tata letak dengan huruf Arab; Digit barat (123) adalah defaultnya.",
  "settings_digits_latin": "Digit barat (123)",
  "settings_digits_arabic": "Digit Arab-India (١٢٣)",
- "settings_newline_key": "Kunci baris baru di bawah Enter",
+ "settings_newline_key": "Baris baru (Enter)",
  "settings_language_beside_space": "Tombol bahasa di samping Spasi",
  "newline_key": "Baris baru",
  "newline_tooltip": "Sisipkan baris baru (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Periksa status penyedia",
  "translate_provider_checking": "Memeriksa status penyedia…",
  "translate_provider_available": "Tersedia",
- "translate_provider_unavailable": "Tidak tersedia"
+ "translate_provider_unavailable": "Tidak tersedia",
+ "private_mode": "Pribadi",
+ "private_mode_tooltip": "Mode pribadi: tanpa pembelajaran, saran, papan klip, jaringan, atau suara",
+ "private_mode_blocked": "Mode pribadi memblokir tindakan ini"
 }

@@ -41,6 +41,10 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      - name: Check dependency policy
+        uses: EmbarkStudios/cargo-deny-action@v2.1.5
+        with:
+          command: check advisories bans licenses sources
       - name: Lint with Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
@@ -48,14 +52,14 @@ jobs:
         run: cargo test --workspace --locked
 
       - name: Build debug binary
-        run: cargo build --locked -p kibo-app
+        run: cargo build --locked -p desktop
 
       - name: Run translation CLI suite
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
         run: bash scripts/test-translate.sh
 
-  package:
+  linux-packages:
     name: Package ${{ matrix.arch }}
     needs: check
     strategy:
@@ -122,7 +126,6 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
-
   alpine:
     name: Alpine ${{ matrix.arch }}
     needs: check
@@ -185,7 +188,6 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
-
   flatpak:
     name: Flatpak ${{ matrix.arch }}
     needs: check
@@ -247,7 +249,6 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
-
   windows:
     name: Windows ${{ matrix.arch }}
     needs: check
@@ -267,7 +268,8 @@ jobs:
             packages: >-
               mingw-w64-clang-aarch64-gtk4 mingw-w64-clang-aarch64-rust
               mingw-w64-clang-aarch64-pkgconf mingw-w64-clang-aarch64-clang
-              mingw-w64-clang-aarch64-lld zip unzip
+              mingw-w64-clang-aarch64-lld mingw-w64-clang-aarch64-llvm-tools
+              zip unzip
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Check out repository
@@ -467,7 +469,6 @@ jobs:
           path: dist/*windows*
           if-no-files-found: error
           retention-days: 14
-
   macos:
     name: macOS arm64 and x86_64
     needs: check
@@ -595,7 +596,6 @@ jobs:
           path: dist/*macos*
           if-no-files-found: error
           retention-days: 14
-
   android:
     name: Android universal APK
     needs: check
@@ -605,7 +605,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -655,11 +655,10 @@ jobs:
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 14
-
   release:
     name: Publish tagged release
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
-    needs: [check, package, alpine, flatpak, windows, macos, android]
+    needs: [check, linux-packages, alpine, flatpak, windows, macos, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write

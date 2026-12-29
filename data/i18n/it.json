@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Si applica ai layout con caratteri arabi; Le cifre occidentali (123) sono quelle predefinite.",
  "settings_digits_latin": "Cifre occidentali (123)",
  "settings_digits_arabic": "Cifre arabo-indiche (١٢٣)",
- "settings_newline_key": "Tasto di nuova riga sotto Enter",
+ "settings_newline_key": "Nuova linea (Enter)",
  "settings_language_beside_space": "Tasto lingua accanto a Spazio",
  "newline_key": "Nuova linea",
  "newline_tooltip": "Inserisci una nuova riga (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Controlla lo stato del fornitore",
  "translate_provider_checking": "Verifica dello stato del fornitore…",
  "translate_provider_available": "Disponibile",
- "translate_provider_unavailable": "Non disponibile"
+ "translate_provider_unavailable": "Non disponibile",
+ "private_mode": "Privato",
+ "private_mode_tooltip": "Modalità privata: nessun apprendimento, suggerimento, appunti, rete o suoni",
+ "private_mode_blocked": "La modalità privata blocca questa azione"
 }

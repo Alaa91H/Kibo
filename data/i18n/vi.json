@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Áp dụng cho bố cục có chữ viết Ả Rập; Các chữ số phương Tây (123) là mặc định.",
  "settings_digits_latin": "Chữ số phương Tây (123)",
  "settings_digits_arabic": "Chữ số Ả Rập-Ấn Độ (١٢٣)",
- "settings_newline_key": "Khóa dòng mới trong Enter",
+ "settings_newline_key": "Dòng mới (Enter)",
  "settings_language_beside_space": "Phím ngôn ngữ cạnh phím Cách",
  "newline_key": "Dòng mới",
  "newline_tooltip": "Chèn một dòng mới (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Kiểm tra trạng thái nhà cung cấp",
  "translate_provider_checking": "Đang kiểm tra trạng thái nhà cung cấp…",
  "translate_provider_available": "Khả dụng",
- "translate_provider_unavailable": "Không khả dụng"
+ "translate_provider_unavailable": "Không khả dụng",
+ "private_mode": "Riêng tư",
+ "private_mode_tooltip": "Chế độ riêng tư: không học, gợi ý, bộ nhớ tạm, mạng hay âm thanh",
+ "private_mode_blocked": "Chế độ riêng tư chặn hành động này"
 }

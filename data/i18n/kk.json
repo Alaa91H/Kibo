@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Араб әліпбиі бар макеттерге қолданылады; Батыс сандары (123) әдепкі болып табылады.",
  "settings_digits_latin": "Батыс цифрлары (123)",
  "settings_digits_arabic": "Араб-үнді цифрлары (١٢٣)",
- "settings_newline_key": "Enter астындағы жаңа жол пернесі",
+ "settings_newline_key": "Жаңа жол (Enter)",
  "settings_language_beside_space": "Тіл пернесі бос орынның қасында",
  "newline_key": "Жаңа жол",
  "newline_tooltip": "Жаңа жолды енгізу (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Провайдер күйін тексеріңіз",
  "translate_provider_checking": "Провайдер күйі тексерілуде…",
  "translate_provider_available": "Қол жетімді",
- "translate_provider_unavailable": "Қолжетімсіз"
+ "translate_provider_unavailable": "Қолжетімсіз",
+ "private_mode": "Жеке",
+ "private_mode_tooltip": "Жеке режим: оқу, ұсыныстар, алмасу буфері, желі немесе дыбыстар жоқ",
+ "private_mode_blocked": "Жеке режим бұл әрекетті блоктайды"
 }

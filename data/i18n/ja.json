@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "アラビア文字のレイアウトに適用されます。西数字 (123) がデフォルトです。",
  "settings_digits_latin": "西欧数字 (123)",
  "settings_digits_arabic": "アラビア・インド数字 (١٢٣)",
- "settings_newline_key": "Enter の下の改行キー",
+ "settings_newline_key": "改行 (Enter)",
  "settings_language_beside_space": "スペースの横に言語キー",
  "newline_key": "改行",
  "newline_tooltip": "新しい行を挿入します (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "プロバイダーのステータスを確認する",
  "translate_provider_checking": "プロバイダーのステータスを確認しています…",
  "translate_provider_available": "利用可能",
- "translate_provider_unavailable": "利用不可"
+ "translate_provider_unavailable": "利用不可",
+ "private_mode": "プライベート",
+ "private_mode_tooltip": "プライベートモード：学習、候補、クリップボード、ネットワーク、サウンドなし",
+ "private_mode_blocked": "プライベートモードはこの操作をブロックします"
 }

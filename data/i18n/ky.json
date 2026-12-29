@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Араб жазуусу бар макеттерге тиешелүү; Батыш цифралары (123) демейки болуп саналат.",
  "settings_digits_latin": "Батыш цифралары (123)",
  "settings_digits_arabic": "Араб-Индия сандары (١٢٣)",
- "settings_newline_key": "Enter астындагы жаңы сап ачкычы",
+ "settings_newline_key": "Жаңы линия (Enter)",
  "settings_language_beside_space": "Тил баскычы боштуктун жанында",
  "newline_key": "Жаңы линия",
  "newline_tooltip": "Жаңы сап киргизүү (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Провайдердин статусун текшерүү",
  "translate_provider_checking": "Провайдердин статусу текшерилүүдө…",
  "translate_provider_available": "Жеткиликтүү",
- "translate_provider_unavailable": "Жеткиликсиз"
+ "translate_provider_unavailable": "Жеткиликсиз",
+ "private_mode": "Жеке",
+ "private_mode_tooltip": "Жеке режим: үйрөнүү, сунуштар, алмашуу буфери, тармак же тыбыштар жок",
+ "private_mode_blocked": "Жеке режим бул аракетти блоктойт"
 }

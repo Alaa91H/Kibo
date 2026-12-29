@@ -161,7 +161,7 @@
  "settings_digit_style_hint": "Kehtib araabia kirjaga paigutuste puhul; Vaikimisi on lääne numbrid (123).",
  "settings_digits_latin": "Lääne numbrid (123)",
  "settings_digits_arabic": "Araabia-india numbrid (١٢٣)",
- "settings_newline_key": "Uue rea klahv all Enter",
+ "settings_newline_key": "Uus rida (Enter)",
  "settings_language_beside_space": "Keeleklahv tühiku kõrval",
  "newline_key": "Uus rida",
  "newline_tooltip": "Sisesta uus rida (Shift+Enter)",
@@ -233,5 +233,8 @@
  "translate_provider_check": "Kontrollige teenusepakkuja olekut",
  "translate_provider_checking": "Pakkuja oleku kontrollimine…",
  "translate_provider_available": "Saadaval",
- "translate_provider_unavailable": "Pole saadaval"
+ "translate_provider_unavailable": "Pole saadaval",
+ "private_mode": "Privaatne",
+ "private_mode_tooltip": "Privaatne režiim: ei õppimist, soovitusi, lõikelauda, võrku ega helisid",
+ "private_mode_blocked": "Privaatne režiim blokeerib selle toimingu"
 }

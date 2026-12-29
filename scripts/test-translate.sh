@@ -142,11 +142,11 @@ LIST_OK=1
 for ROW in $'mymemory\tMyMemory\tkeyless' $'google\tGoogle\tkeyless' $'microsoft\tMicrosoft\tkeyless' $'deepl\tDeepL\tkeyless' $'yandex\tYandex\tkeyless' $'apertium\tApertium\tkeyless' $'lingva\tLingva\tkeyless' $'mozhi\tMozhi\tkeyless' $'duckduckgo\tDuckDuckGo\tkeyless' $'reverso\tReverso\tkeyless' $'libre\tLibre\tkeyless' $'libretranslate\tLibreTranslate\tneeds-url'; do
   echo "$OUT" | grep -qxF "$ROW" || LIST_OK=0
 done
-[ "$RC" -eq 0 ] && [ "$LIST_OK" = "1" ] && echo "$OUT" | grep -q "^KIBO translate providers count=12$" && pass "--list-providers lists all 12 free/keyless providers (LibreTranslate needs a URL)" || fail "list providers: rc=$RC out=$OUT err=$ERR"
+[ "$RC" -eq 0 ] && [ "$LIST_OK" = "1" ] && echo "$OUT" | grep -q "^VKBD translate providers count=12$" && pass "--list-providers lists all 12 free/keyless providers (LibreTranslate needs a URL)" || fail "list providers: rc=$RC out=$OUT err=$ERR"
 run --provider GOOGLE --from ar --to en "مرحبا"
 [ "$RC" -ne 0 ] && echo "$ERR" | grep -q -- "--allow-network" && pass "--provider is trimmed/lowercased (GOOGLE matches google)" || fail "provider case: rc=$RC err=$ERR"
 run --check-provider --provider libretranslate --url "$URL"
-[ "$RC" -eq 0 ] && echo "$OUT" | grep -q $'^libretranslate\tavailable$' && echo "$OUT" | grep -q "^KIBO translate check providers=1 available=1 unavailable=0$" && pass "--check-provider probes the configured provider URL and reports availability" || fail "check libretranslate: rc=$RC out=$OUT err=$ERR"
+[ "$RC" -eq 0 ] && echo "$OUT" | grep -q $'^libretranslate\tavailable$' && echo "$OUT" | grep -q "^VKBD translate check providers=1 available=1 unavailable=0$" && pass "--check-provider probes the configured provider URL and reports availability" || fail "check libretranslate: rc=$RC out=$OUT err=$ERR"
 run --check-provider --provider libretranslate
 [ "$RC" -ne 0 ] && echo "$OUT" | grep -q $'^libretranslate\tunavailable\t' && echo "$OUT" | grep -q "libretranslate_url" && pass "a provider missing its server URL is reported unavailable with the reason" || fail "check missing url: rc=$RC out=$OUT err=$ERR"
 run --check-provider --provider notaprovider
