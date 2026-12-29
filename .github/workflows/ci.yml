@@ -404,7 +404,7 @@ jobs:
               $out = Join-Path $env:RUNNER_TEMP "$LogName.out"
               $err = Join-Path $env:RUNNER_TEMP "$LogName.err"
               $proc = Start-Process -FilePath $exe -ArgumentList '--minimized' -WorkingDirectory $installDir -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
-              $ready = Wait-Condition { (Test-Path $out) -and ((Get-Content $out -Raw) -match 'KIBO minimized tray=registered') } 20
+              $ready = Wait-Condition { (Test-Path $out) -and ((Get-Content $out -Raw) -match 'VKBD minimized tray=registered') } 20
               if (-not $ready) {
                 $text = if (Test-Path $out) { Get-Content $out -Raw } else { '' }
                 $errText = if (Test-Path $err) { Get-Content $err -Raw } else { '' }
