@@ -23,7 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - Defaults now match the compact design: `window_height` 212, `key_height` 34, `number_row` on, dark theme and `newline_key` off (available as an option); default keyboard content is 461×212 px.
-- Secondary toolbar actions (private mode, Fn, phone, language, hide and quick-paste) remain available in the application but are hidden from the six-icon toolbar.
+- The six-icon toolbar replaces the previous fuller toolbar; the earlier private-mode, Fn, phone, language, hide and quick-paste buttons are not shown in the compact bar.
 - Android launcher colors follow the same black, dark-key and teal palette; Android bottom-row labels use the active language name (`English`/`العربية`) and the letters toggle shows `abc`/`أ ب ج`.
 - The emoji toolbar button is visible by default, with a `keyboard.emoji_button` switch to hide it and close the emoji page if open.
 - The new-line key shows the `↵` symbol instead of a long text label.

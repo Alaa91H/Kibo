@@ -192,7 +192,7 @@ rm -f "$RT/config/kibo/config.json"
 
 echo "--- doctor reports translation honestly ---"
 DOCTOR=$("$BIN" doctor 2>/dev/null)
-echo "$DOCTOR" | grep -q "^translation .* partial .*no local engine" && pass "doctor shows translation partial: CLI server providers, no local engine or panel" || fail "doctor translation line: $(echo "$DOCTOR" | grep translation)"
+echo "$DOCTOR" | grep -q "^translation .* partial .*no local engine" && pass "doctor shows translation partial: online providers with CLI, no local engine" || fail "doctor translation line: $(echo "$DOCTOR" | grep translation)"
 
 echo "=== RESULT: PASS=$PASS FAIL=$FAIL ==="
 [ "$FAIL" = "0" ]

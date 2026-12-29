@@ -42,11 +42,11 @@ Short records of the decisions that shape Kibo. Each entry states the context, t
 
 **Consequences.** Manual edits survive live changes. Settings windows and `kibo set` share one typed parser that also derives reposition/always-on-top effects and log visibility.
 
-## 6. Privacy boundary, private mode and log hygiene
+## 6. Privacy boundary and log hygiene
 
 **Context.** A keyboard sees everything typed, so storage, logs and network use must stay minimal and explicit.
 
-**Decision.** Do not log keystrokes or translations. Store only accepted-word usage counts, the personal dictionary and encrypted clipboard history under `$XDG_DATA_HOME/kibo/` with owner-only permissions. One-touch private mode applies an effective `Sensitive` policy that disables learning, suggestions, clipboard capture, network, sounds, haptics, key preview and grammar hints, clears transient text, probes, undo and worker state, and cancels or drops voice work. `kibo wipe [--yes]` removes validated data and config roots.
+**Decision.** Do not log keystrokes or translations. Store only accepted-word usage counts, the personal dictionary and encrypted clipboard history under `$XDG_DATA_HOME/kibo/` with owner-only permissions. `engine::Session` implements a `Sensitive` policy gate that disables learning, suggestions, clipboard capture, network, sounds, haptics, key preview and grammar hints, clears transient text, probes, undo and worker state, and drops late voice work; the compact desktop toolbar does not expose a private-mode button. `kibo wipe [--yes]` removes validated data and config roots.
 
 **Consequences.** Clipboard history can be paused, persisted, expired or cleared, and password-marked clipboard offers are skipped. Runtime logs redact key labels, typed text, bubble and alternate text, suggestion and autocorrect text, layout-editor values, sensitive settings and config paths.
 
@@ -62,7 +62,7 @@ Short records of the decisions that shape Kibo. Each entry states the context, t
 
 **Context.** Clipboard history must stay discoverable and safe to paste from.
 
-**Decision.** Classify text, links, OTP codes, emails and phones; show a quick-paste chip; type short entries key by key and paste long entries through the clipboard with restoration; provide a focusable manager with paging, multi-select delete, pause and local-only reminder.
+**Decision.** Classify text, links, OTP codes, emails and phones; type short entries key by key and paste long entries through the clipboard with restoration; provide 12-entry keyboard pages, a focusable manager window, paging, multi-select delete, pause and local-only reminder.
 
 **Consequences.** OTPs and links are easy to reach while raw clipboard content stays under explicit user action.
 
@@ -158,7 +158,7 @@ Short records of the decisions that shape Kibo. Each entry states the context, t
 
 **Context.** Resizing the keyboard whenever suggestions appear shifts the target window and breaks typing rhythm.
 
-**Decision.** Keep key rows in fixed positions and place suggestions in a separate non-focusable `ApplicationWindow` above the toolbar; add the optional new-line key directly before Enter and let the language-beside-Space option add only one language key.
+**Decision.** Keep key rows in fixed positions and place suggestions in a separate non-focusable `ApplicationWindow` above the toolbar; add the optional new-line key directly before Enter.
 
 **Consequences.** Showing or hiding suggestions does not change keyboard geometry; mouse wheel and page keys turn emoji and clipboard pages without widening the keyboard.
 
@@ -222,6 +222,6 @@ Short records of the decisions that shape Kibo. Each entry states the context, t
 
 **Context.** Desktop and Android had different key rows and toolbars, and the product needs one compact, consistent keyboard matching the Gboard dark reference.
 
-**Decision.** Share one visual and row system across desktop and Android: black background, `#1e1e22` keys, `#3d5a63` special keys, white labels, a wide Space bar showing the active language name, pill-shaped outer bottom keys, a 1–0 number row on letter pages, QWERTY/QWERTZ rows with Shift and Backspace, Arabic 11/11/10 rows plus Backspace on the last row (no Shift), two symbol pages (`?123` and `=\<`), a six-icon toolbar (grid, clipboard, cursor, translate, emoji, settings) that mirrors in Arabic-script layouts, and an 8×2 long-press symbol card with a round `#9ad9f7` selection. Switch desktop defaults to `theme = "dark"`, `number_row = true`, `newline_key = false`, `window_height = 212` and `key_height = 34`. Keep secondary actions and settings available without placing them in the six-icon bar.
+**Decision.** Share one visual and row system across desktop and Android: black background, `#1e1e22` keys, `#3d5a63` special keys, white labels, a wide Space bar showing the active language name, pill-shaped outer bottom keys, a 1–0 number row on letter pages, QWERTY/QWERTZ rows with Shift and Backspace, Arabic 11/11/10 rows plus Backspace on the last row (no Shift), two symbol pages (`?123` and `=\<`), a six-icon toolbar (grid, clipboard, cursor, translate, emoji, settings) that mirrors in Arabic-script layouts, and an 8×2 long-press symbol card with a round `#9ad9f7` selection. Switch desktop defaults to `theme = "dark"`, `number_row = true`, `newline_key = false`, `window_height = 212` and `key_height = 34`. The six-icon bar exposes only these controls; the earlier private-mode, Fn, phone, language, hide and quick-paste toolbar buttons are not shown.
 
 **Consequences.** Both keyboards look and behave the same, with fewer visual controls and consistent key placement. Android grid and emoji toolbar buttons switch internal pages, while clipboard, cursor, translate and settings invoke the IME service or open a browser/launcher.
