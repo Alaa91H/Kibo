@@ -14,7 +14,7 @@ fn english_catalog() -> std::collections::HashMap<String, String> {
 #[test]
 fn every_catalog_has_every_key_and_parses_into_strings() {
     assert_eq!(catalogs().len(), 75);
-    assert_eq!(STRING_KEYS.len(), 238);
+    assert_eq!(STRING_KEYS.len(), 245);
     for (code, json) in catalogs() {
         let value: Value = serde_json::from_str(json).unwrap_or_else(|err| {
             panic!("catalog {code} is invalid JSON: {err}");

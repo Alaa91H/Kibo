@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "ಲಭ್ಯವಿಲ್ಲ",
  "private_mode": "ಖಾಸಗಿ",
  "private_mode_tooltip": "ಖಾಸಗಿ ಮೋಡ್: ಕಲಿಕೆ, ಸಲಹೆಗಳು, ಕ್ಲಿಪ್ಬೋರ್ಡ್, ನೆಟ್ವರ್ಕ್ ಅಥವಾ ಶಬ್ದಗಳಿಲ್ಲ",
- "private_mode_blocked": "ಖಾಸಗಿ ಮೋಡ್ ಈ ಕ್ರಿಯೆಯನ್ನು ತಡೆಯುತ್ತದೆ"
+ "private_mode_blocked": "ಖಾಸಗಿ ಮೋಡ್ ಈ ಕ್ರಿಯೆಯನ್ನು ತಡೆಯುತ್ತದೆ",
+ "settings_keyboard_width": "ಕೀಬೋರ್ಡ್ ಅಗಲ",
+ "settings_keyboard_height": "ಕೀಬೋರ್ಡ್ ಎತ್ತರ",
+ "settings_key_width": "ಕೀ ಅಗಲ",
+ "settings_emoji_button": "ಎಮೋಜಿ ಬಟನ್ ತೋರಿಸಿ",
+ "translate_input_translation": "ಅನುವಾದ",
+ "translate_input_app": "ಮುಖ್ಯ ಕಿಟಕಿ",
+ "translate_input_tooltip": "ಅನುವಾದ ಮತ್ತು ಮುಖ್ಯ ಕಿಟಕಿಯ ನಡುವೆ ಟೈಪಿಂಗ್ ಬದಲಾಯಿಸಿ"
 }

@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Nav pieejams",
  "private_mode": "Privāts",
  "private_mode_tooltip": "Privāts režīms: bez apguves, ieteikumiem, starpliktuves, tīkla vai skaņām",
- "private_mode_blocked": "Privāts režīms bloķē šo darbību"
+ "private_mode_blocked": "Privāts režīms bloķē šo darbību",
+ "settings_keyboard_width": "Klaviatūras platums (px)",
+ "settings_keyboard_height": "Klaviatūras augstums (px)",
+ "settings_key_width": "Taustiņa platums (%)",
+ "settings_emoji_button": "Rādīt emocijzīmju pogu",
+ "translate_input_translation": "Tulkojums",
+ "translate_input_app": "Galvenā lietotne",
+ "translate_input_tooltip": "Pārslēgt rakstīšanu starp tulkošanas lauku un galvenās lietotnes logu"
 }

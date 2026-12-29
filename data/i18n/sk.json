@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Nedostupné",
  "private_mode": "Súkromný",
  "private_mode_tooltip": "Súkromný režim: bez učenia, návrhov, schránky, siete a zvukov",
- "private_mode_blocked": "Súkromný režim blokuje túto akciu"
+ "private_mode_blocked": "Súkromný režim blokuje túto akciu",
+ "settings_keyboard_width": "Šírka klávesnice (px)",
+ "settings_keyboard_height": "Výška klávesnice (px)",
+ "settings_key_width": "Šírka klávesu (%)",
+ "settings_emoji_button": "Zobraziť tlačidlo emoji",
+ "translate_input_translation": "Preklad",
+ "translate_input_app": "Hlavná aplikácia",
+ "translate_input_tooltip": "Prepínať písanie medzi poľom prekladu a oknom hlavnej aplikácie"
 }

@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Անհասանելի է",
  "private_mode": "Անձնական",
  "private_mode_tooltip": "Անձնական ռեժիմ՝ առանց սովորելու, առաջարկների, սեղմատախտակի, ցանցի կամ ձայների",
- "private_mode_blocked": "Անձնական ռեժիմը արգելափակում է այս գործողությունը"
+ "private_mode_blocked": "Անձնական ռեժիմը արգելափակում է այս գործողությունը",
+ "settings_keyboard_width": "Ստեղնաշարի լայնությունը",
+ "settings_keyboard_height": "Ստեղնաշարի բարձրությունը",
+ "settings_key_width": "Բանալու լայնությունը",
+ "settings_emoji_button": "Ցուցադրել էմոջի կոճակը",
+ "translate_input_translation": "Թարգմանություն",
+ "translate_input_app": "Հիմնական պատուհանը",
+ "translate_input_tooltip": "Փոխել մուտքագրումը թարգմանության և հիմնական պատուհանի միջև"
 }

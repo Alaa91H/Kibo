@@ -98,11 +98,13 @@ pub(crate) fn update_quick_chip(state: &Rc<RefCell<KeyboardApp>>) {
     };
     let s = state.borrow();
     if let Some(label) = label
-        && s.quick_button
-            .label()
-            .is_none_or(|current| current.as_str() != label.as_str())
+        && s.quick_label.text().as_str() != label.as_str()
     {
-        s.quick_button.set_label(&label);
+        s.quick_label.set_text(&label);
+        s.quick_button.set_tooltip_text(Some(&format!(
+            "{}: {}",
+            s.strings.quick_paste_tooltip, label
+        )));
     }
     if s.quick_button.get_visible() != visible {
         s.quick_button.set_visible(visible);

@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "I padisponueshëm",
  "private_mode": "Privat",
  "private_mode_tooltip": "Mënyra private: pa mësim, sugjerime, clipboard, rrjet ose tinguj",
- "private_mode_blocked": "Mënyra private bllokon këtë veprim"
+ "private_mode_blocked": "Mënyra private bllokon këtë veprim",
+ "settings_keyboard_width": "Gjerësia e tastierës (px)",
+ "settings_keyboard_height": "Lartësia e tastierës (px)",
+ "settings_key_width": "Gjerësia e tastit (%)",
+ "settings_emoji_button": "Shfaq butonin e emoji",
+ "translate_input_translation": "Përkthimi",
+ "translate_input_app": "Aplikacioni kryesor",
+ "translate_input_tooltip": "Ndërro shtypjen mes fushës së përkthimit dhe dritares së aplikacionit kryesor"
 }

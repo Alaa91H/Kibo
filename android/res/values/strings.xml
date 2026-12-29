@@ -2,4 +2,28 @@
 <resources>
     <string name="app_name">Kibo</string>
     <string name="ime_name">Kibo Keyboard</string>
+    <string name="main_tagline">Arabic and English keyboard for Android</string>
+    <string name="status_title">Keyboard status</string>
+    <string name="status_enabled">Kibo Keyboard is enabled</string>
+    <string name="status_disabled">Kibo Keyboard is not enabled yet</string>
+    <string name="status_selected">Kibo Keyboard is your current keyboard</string>
+    <string name="status_not_selected">Kibo Keyboard is not the selected keyboard</string>
+    <string name="hint_settings">Turn on “Kibo Keyboard” in the keyboard list, then come back here.</string>
+    <string name="hint_picker">Choose “Kibo Keyboard” from the keyboard list.</string>
+    <string name="hint_ready">Ready to type. Try the field below.</string>
+    <string name="step_enable">1. Enable the keyboard</string>
+    <string name="step_select">2. Choose the keyboard</string>
+    <string name="step_test">3. Try typing</string>
+    <string name="action_enable">Enable keyboard</string>
+    <string name="action_select">Choose keyboard</string>
+    <string name="action_test">Show keyboard</string>
+    <string name="test_hint">Tap here and type with Kibo Keyboard…</string>
+    <string name="footer_privacy">Kibo does not store what you type.</string>
+    <string name="key_space_arabic">العربية</string>
+    <string name="key_space">English</string>
+    <string name="key_symbols">\?123</string>
+    <string name="key_symbols_more">=\\&lt;</string>
+    <string name="key_letters">abc</string>
+    <string name="key_letters_arabic">أ ب ج</string>
+    <string name="key_language">ع/EN</string>
 </resources>

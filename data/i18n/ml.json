@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "ലഭ്യമല്ല",
  "private_mode": "സ്വകാര്യം",
  "private_mode_tooltip": "സ്വകാര്യ മോഡ്: പഠനം, നിർദേശങ്ങൾ, ക്ലിപ്പ്ബോർഡ്, നെറ്റ്വർക്ക് അല്ലെങ്കിൽ ശബ്ദങ്ങൾ ഇല്ല",
- "private_mode_blocked": "സ്വകാര്യ മോഡ് ഈ പ്രവർത്തനം തടയുന്നു"
+ "private_mode_blocked": "സ്വകാര്യ മോഡ് ഈ പ്രവർത്തനം തടയുന്നു",
+ "settings_keyboard_width": "കീബോർഡ് വീതി",
+ "settings_keyboard_height": "കീബോർഡ് ഉയരം",
+ "settings_key_width": "കീ വീതി",
+ "settings_emoji_button": "ഇമോജി ബട്ടൺ കാണിക്കുക",
+ "translate_input_translation": "വിവർത്തനം",
+ "translate_input_app": "പ്രധാന വിൻഡോ",
+ "translate_input_tooltip": "വിവർത്തനവും പ്രധാന വിൻഡോയും തമ്മിൽ ടൈപ്പിംഗ് മാറ്റുക"
 }

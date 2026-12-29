@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "利用不可",
  "private_mode": "プライベート",
  "private_mode_tooltip": "プライベートモード：学習、候補、クリップボード、ネットワーク、サウンドなし",
- "private_mode_blocked": "プライベートモードはこの操作をブロックします"
+ "private_mode_blocked": "プライベートモードはこの操作をブロックします",
+ "settings_keyboard_width": "キーボードの幅",
+ "settings_keyboard_height": "キーボードの高さ",
+ "settings_key_width": "キーの幅",
+ "settings_emoji_button": "絵文字ボタンを表示",
+ "translate_input_translation": "翻訳",
+ "translate_input_app": "メインウィンドウ",
+ "translate_input_tooltip": "翻訳とメインウィンドウの入力を切り替える"
 }

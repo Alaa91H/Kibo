@@ -8,6 +8,13 @@ pub(crate) fn apply_visual(st: &KeyboardApp) {
     let light = ui::theme_is_light(&st.config.keyboard);
     st.style_provider
         .load_from_string(&ui::dynamic_css(&st.config.keyboard));
+    crate::window_metrics::apply_keyboard_size(
+        &st.window,
+        &st.root,
+        &st.translate_root,
+        st.config.keyboard.window_width,
+        st.config.keyboard.window_height,
+    );
     st.window
         .set_opacity(f64::from(st.config.keyboard.opacity) / 100.0);
     if let Some(settings) = gtk4::Settings::default() {
@@ -23,8 +30,12 @@ pub(crate) fn apply_language(st: &mut KeyboardApp) {
     st.lang = lang;
     st.strings = strings(lang);
     let s = st.strings;
-    st.hide_button.set_label(s.hide);
+    st.window.set_title(Some(s.app_title));
     st.hide_button.set_tooltip_text(Some(s.hide_tooltip));
+    st.hide_button
+        .update_property(&[gtk4::accessible::Property::Label(s.hide)]);
+    st.private_button
+        .update_property(&[gtk4::accessible::Property::Label(s.private_mode)]);
     st.mode_button.set_tooltip_text(Some(s.symbols_tooltip));
     st.emoji_button.set_tooltip_text(Some(s.emoji_tooltip));
     st.clip_button.set_tooltip_text(Some(s.clipboard_tooltip));
@@ -37,6 +48,8 @@ pub(crate) fn apply_language(st: &mut KeyboardApp) {
         .set_tooltip_text(Some(s.settings_tooltip));
     st.quick_button
         .set_tooltip_text(Some(s.quick_paste_tooltip));
+    st.private_button
+        .set_tooltip_text(Some(s.private_mode_tooltip));
     st.quick_clear_button
         .set_tooltip_text(Some(s.quick_dismiss_tooltip));
     st.toolbar.set_tooltip_text(Some(s.drag_tooltip));

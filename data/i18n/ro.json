@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Indisponibil",
  "private_mode": "Privat",
  "private_mode_tooltip": "Mod privat: fără învățare, sugestii, clipboard, rețea sau sunete",
- "private_mode_blocked": "Modul privat blochează această acțiune"
+ "private_mode_blocked": "Modul privat blochează această acțiune",
+ "settings_keyboard_width": "Lățimea tastaturii (px)",
+ "settings_keyboard_height": "Înălțimea tastaturii (px)",
+ "settings_key_width": "Lățimea tastei (%)",
+ "settings_emoji_button": "Afișează butonul emoji",
+ "translate_input_translation": "Traducere",
+ "translate_input_app": "Aplicația principală",
+ "translate_input_tooltip": "Comută tastarea între caseta de traducere și fereastra aplicației principale"
 }

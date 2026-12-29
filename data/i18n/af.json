@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Onbeskikbaar",
  "private_mode": "Privaat",
  "private_mode_tooltip": "Privaatmodus: geen leer, voorstelle, knipbord, netwerk of klanke nie",
- "private_mode_blocked": "Privaatmodus blokkeer hierdie aksie"
+ "private_mode_blocked": "Privaatmodus blokkeer hierdie aksie",
+ "settings_keyboard_width": "Sleutelbordbreedte (px)",
+ "settings_keyboard_height": "Sleutelbordhoogte (px)",
+ "settings_key_width": "Sleutelbreedte (%)",
+ "settings_emoji_button": "Wys emoji-knoppie",
+ "translate_input_translation": "Vertaling",
+ "translate_input_app": "Hoofprogram",
+ "translate_input_tooltip": "Wissel tik tussen die vertalingsblokkie en die hoofprogramvenster"
 }

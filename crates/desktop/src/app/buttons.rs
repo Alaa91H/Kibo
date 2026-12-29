@@ -104,9 +104,7 @@ pub(crate) fn toggle_private_mode(state: &Rc<RefCell<KeyboardApp>>) {
 
 /// Refresh the toolbar private-mode button label, tooltip and active style.
 pub(crate) fn refresh_private_button(st: &mut KeyboardApp) {
-    let label = st.strings.private_mode;
     let tooltip = st.strings.private_mode_tooltip;
-    st.private_button.set_label(label);
     st.private_button.set_tooltip_text(Some(tooltip));
     if st.engine.private_mode() {
         st.private_button.add_css_class("vk-chip-active");

@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "አይገኝም",
  "private_mode": "የግል",
  "private_mode_tooltip": "የግል ሁነታ፦ መማር፣ ጥቆማዎች፣ ቅንጥብ ሰሌዳ፣ ኔትወርክ ወይም ድምጾች የሉም",
- "private_mode_blocked": "የግል ሁነታ ይህን ተግባር ይከለክላል"
+ "private_mode_blocked": "የግል ሁነታ ይህን ተግባር ይከለክላል",
+ "settings_keyboard_width": "የቁልፍ ሰሌዳ ስፋት",
+ "settings_keyboard_height": "የቁልፍ ሰሌዳ ቁመት",
+ "settings_key_width": "ቁልፍ ስፋት",
+ "settings_emoji_button": "የስሜት ገላጭ አዝራር አሳይ",
+ "translate_input_translation": "ትርጉም",
+ "translate_input_app": "ዋና መስኮት",
+ "translate_input_tooltip": "በትርጉም እና በዋና መስኮት መካከል መተየብን ቀይር"
 }

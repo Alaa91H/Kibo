@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Қолжетімсіз",
  "private_mode": "Жеке",
  "private_mode_tooltip": "Жеке режим: оқу, ұсыныстар, алмасу буфері, желі немесе дыбыстар жоқ",
- "private_mode_blocked": "Жеке режим бұл әрекетті блоктайды"
+ "private_mode_blocked": "Жеке режим бұл әрекетті блоктайды",
+ "settings_keyboard_width": "Пернетақта ені",
+ "settings_keyboard_height": "Пернетақта биіктігі",
+ "settings_key_width": "Кілт ені",
+ "settings_emoji_button": "Эмодзи түймесін көрсету",
+ "translate_input_translation": "Аударма",
+ "translate_input_app": "Негізгі терезе",
+ "translate_input_tooltip": "Аударма мен негізгі терезе арасында теруді ауыстыру"
 }

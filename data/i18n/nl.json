@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Niet beschikbaar",
  "private_mode": "Privé",
  "private_mode_tooltip": "Privémodus: geen leren, suggesties, klembord, netwerk of geluiden",
- "private_mode_blocked": "De privémodus blokkeert deze actie"
+ "private_mode_blocked": "De privémodus blokkeert deze actie",
+ "settings_keyboard_width": "Toetsenbordbreedte (px)",
+ "settings_keyboard_height": "Toetsenbordhoogte (px)",
+ "settings_key_width": "Toetsbreedte (%)",
+ "settings_emoji_button": "Emoji-knop tonen",
+ "translate_input_translation": "Vertaling",
+ "translate_input_app": "Hoofdapp",
+ "translate_input_tooltip": "Schakel typen tussen het vertaalveld en het hoofdvenster van de app"
 }

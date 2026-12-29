@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Niedostępny",
  "private_mode": "Prywatny",
  "private_mode_tooltip": "Tryb prywatny: bez nauki, podpowiedzi, schowka, sieci i dźwięków",
- "private_mode_blocked": "Tryb prywatny blokuje tę akcję"
+ "private_mode_blocked": "Tryb prywatny blokuje tę akcję",
+ "settings_keyboard_width": "Szerokość klawiatury (px)",
+ "settings_keyboard_height": "Wysokość klawiatury (px)",
+ "settings_key_width": "Szerokość klawisza (%)",
+ "settings_emoji_button": "Pokaż przycisk emoji",
+ "translate_input_translation": "Tłumaczenie",
+ "translate_input_app": "Główna aplikacja",
+ "translate_input_tooltip": "Przełącz pisanie między polem tłumaczenia a oknem głównej aplikacji"
 }

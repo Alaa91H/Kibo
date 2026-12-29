@@ -46,6 +46,10 @@ pub enum KeyKind {
     NewLine,
     /// Language-switch key beside Space when `language_beside_space` is on.
     SwitchLayout,
+    /// Gboard symbols page switch: 0 = first page, 1 = second page.
+    SymbolsPage(usize),
+    /// Return from the symbols page to the letters page.
+    LettersPage,
 }
 
 #[derive(Debug, Clone)]
@@ -65,12 +69,16 @@ pub struct KeyWidget {
 
 pub struct KeyboardApp {
     pub window: ApplicationWindow,
+    /// Root content box; its size request follows `window_width`/`window_height`.
+    pub root: gtk::Box,
     pub rows_box: gtk::Box,
     pub mode_button: Button,
     pub emoji_button: Button,
     pub clip_button: Button,
     pub private_button: Button,
     pub quick_button: Button,
+    /// Text slot inside the quick-paste chip beside its icon.
+    pub quick_label: Label,
     pub quick_clear_button: Button,
     pub fn_button: Button,
     pub edit_button: Button,
@@ -85,11 +93,13 @@ pub struct KeyboardApp {
     pub bubble_anchor: Option<Button>,
     /// Separate translation bar window shown above the keyboard.
     pub translate_window: gtk::ApplicationWindow,
+    pub translate_root: gtk::Box,
     pub translate_target: Button,
     pub translate_source: Button,
     pub translate_swap: Button,
     pub translate_consent: Button,
-    pub translate_entry: gtk::Entry,
+    pub translate_input: crate::translator_input::TranslateInput,
+    pub translate_focus: Button,
     pub translate_run: Button,
     pub translate_undo: Button,
     pub translate_close: Button,
@@ -145,6 +155,8 @@ pub struct KeyboardApp {
     /// Text-editing panel: arrows select text; copy and paste use Ctrl+Shift.
     pub edit_select_mode: bool,
     pub edit_terminal_mode: bool,
+    /// Selected Gboard symbols page: 0 = punctuation, 1 = math/currency.
+    pub symbol_page: usize,
     pub bubble_visible: bool,
     pub bubble_key: String,
     pub bubble_options: Vec<String>,
@@ -187,6 +199,8 @@ pub struct KeyboardApp {
     pub x11_hidden: bool,
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub x11_restore_focus: Option<u32>,
+    /// Foreign window that had focus before an overlay window mapped.
+    pub overlay_restore_focus: Option<u32>,
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub wayland_side: i32,
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -199,6 +213,8 @@ pub struct KeyboardApp {
     pub clipboard_status: Option<String>,
     pub clipboard_rx: Receiver<ClipboardEvent>,
     pub translator_open: bool,
+    /// True: keys edit the translation input; false: keys go to the focused app.
+    pub translator_input_active: bool,
     pub language_pick_source: bool,
     /// Current page (0-based) of the translation language picker.
     pub language_page: usize,

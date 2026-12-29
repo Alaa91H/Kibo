@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "در دسترس نیست",
  "private_mode": "خصوصی",
  "private_mode_tooltip": "حالت خصوصی: بدون یادگیری، پیشنهاد، کلیپبورد، شبکه یا صدا",
- "private_mode_blocked": "حالت خصوصی این کار را مسدود میکند"
+ "private_mode_blocked": "حالت خصوصی این کار را مسدود میکند",
+ "settings_keyboard_width": "عرض صفحه کلید",
+ "settings_keyboard_height": "ارتفاع صفحه کلید",
+ "settings_key_width": "عرض کلید",
+ "settings_emoji_button": "نمایش دکمه شکلک",
+ "translate_input_translation": "ترجمه",
+ "translate_input_app": "پنجره اصلی",
+ "translate_input_tooltip": "جابهجایی بین تایپ در ترجمه و پنجره اصلی"
 }

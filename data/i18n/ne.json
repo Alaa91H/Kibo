@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "अनुपलब्ध",
  "private_mode": "निजी",
  "private_mode_tooltip": "निजी मोड: सिक्ने, सुझावहरू, क्लिपबोर्ड, नेटवर्क वा आवाजहरू छैनन्",
- "private_mode_blocked": "निजी मोडले यो कार्य रोक्छ"
+ "private_mode_blocked": "निजी मोडले यो कार्य रोक्छ",
+ "settings_keyboard_width": "किबोर्ड चौडाइ",
+ "settings_keyboard_height": "किबोर्ड उचाइ",
+ "settings_key_width": "कुञ्जी चौडाइ",
+ "settings_emoji_button": "इमोजी बटन देखाउनुहोस्",
+ "translate_input_translation": "अनुवाद",
+ "translate_input_app": "मुख्य विन्डो",
+ "translate_input_tooltip": "अनुवाद र मुख्य विन्डोबीच टाइपिङ बदल्नुहोस्"
 }

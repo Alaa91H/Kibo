@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "بەردەست نییە",
  "private_mode": "تایبەت",
  "private_mode_tooltip": "دۆخی تایبەت: بێ فێربوون، پێشنیار، کلیپبۆرد، تۆڕ یان دەنگ",
- "private_mode_blocked": "دۆخی تایبەت ئەم کردە ڕایدەگرێت"
+ "private_mode_blocked": "دۆخی تایبەت ئەم کردە ڕایدەگرێت",
+ "settings_keyboard_width": "پانی کیبۆرد",
+ "settings_keyboard_height": "بەرزی کیبۆرد",
+ "settings_key_width": "پانی کلیل",
+ "settings_emoji_button": "دوگمەی ئیمۆجی پیشان بدە",
+ "translate_input_translation": "وەرگێڕان",
+ "translate_input_app": "پەنجەرەی سەرەکی",
+ "translate_input_tooltip": "گۆڕینەوەی نووسین لە نێوان وەرگێڕان و پەنجەرەی سەرەکی"
 }

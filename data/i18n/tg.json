@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Дастнорас",
  "private_mode": "Шахсӣ",
  "private_mode_tooltip": "Ҳолати шахсӣ: бидуни омӯзиш, пешниҳодҳо, буфери буриш, шабака ё садоҳо",
- "private_mode_blocked": "Ҳолати шахсӣ ин амалро манъ мекунад"
+ "private_mode_blocked": "Ҳолати шахсӣ ин амалро манъ мекунад",
+ "settings_keyboard_width": "Паҳнои клавиатура",
+ "settings_keyboard_height": "Баландии клавиатура",
+ "settings_key_width": "Паҳнои калид",
+ "settings_emoji_button": "Нишон додани тугмаи эмодзи",
+ "translate_input_translation": "Тарҷума",
+ "translate_input_app": "Равзанаи асосӣ",
+ "translate_input_tooltip": "Навиштанро байни тарҷума ва равзанаи асосӣ иваз кунед"
 }

@@ -42,8 +42,10 @@ impl SettingsPage {
 pub fn page_for_key(key: &str) -> Option<SettingsPage> {
     match key {
         "side_margin" | "bottom_margin" | "always_on_top" | "theme" | "language" | "font_size"
-        | "key_height" | "key_spacing" | "corner_radius" | "opacity" | "hint_size"
-        | "hint_color" | "key_text_color" => Some(SettingsPage::Appearance),
+        | "window_width" | "window_height" | "key_width" | "key_height" | "key_spacing"
+        | "corner_radius" | "opacity" | "hint_size" | "hint_color" | "key_text_color" => {
+            Some(SettingsPage::Appearance)
+        }
         "suggestions"
         | "learning"
         | "autocorrect"
@@ -67,7 +69,8 @@ pub fn page_for_key(key: &str) -> Option<SettingsPage> {
         | "language_beside_space"
         | "swipe_typing"
         | "haptics"
-        | "gamepad" => Some(SettingsPage::Keyboard),
+        | "gamepad"
+        | "emoji_button" => Some(SettingsPage::Keyboard),
         "digit_style" | "newline_key" | "input_languages" | "position_mode" | "position_x"
         | "position_y" | "position" | "layout_file" => Some(SettingsPage::Layout),
         _ => None,
@@ -111,8 +114,17 @@ pub fn modified_keys(config: &Config) -> Vec<&'static str> {
     if kb.language != dk.language {
         keys.push("language");
     }
+    if kb.window_width != dk.window_width {
+        keys.push("window_width");
+    }
+    if kb.window_height != dk.window_height {
+        keys.push("window_height");
+    }
     if kb.font_size != dk.font_size {
         keys.push("font_size");
+    }
+    if kb.key_width != dk.key_width {
+        keys.push("key_width");
     }
     if kb.key_height != dk.key_height {
         keys.push("key_height");
@@ -140,6 +152,9 @@ pub fn modified_keys(config: &Config) -> Vec<&'static str> {
     }
     if kb.newline_key != dk.newline_key {
         keys.push("newline_key");
+    }
+    if kb.emoji_button != dk.emoji_button {
+        keys.push("emoji_button");
     }
     if kb.language_beside_space != dk.language_beside_space {
         keys.push("language_beside_space");

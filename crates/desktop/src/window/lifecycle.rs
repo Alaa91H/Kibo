@@ -4,15 +4,14 @@ use super::*;
 pub fn show_window(state: &Rc<RefCell<KeyboardApp>>) {
     #[cfg(target_os = "linux")]
     {
-        let (window, x11, bar_open, strip): (
+        let (window, x11, bar_open, strip_needed): (
             gtk::ApplicationWindow,
             Option<u32>,
             bool,
-            Option<gtk::ApplicationWindow>,
+            bool,
         ) = {
             let mut s = state.borrow_mut();
-            let strip = (!s.engine.suggestions().is_empty() && !s.suggest_window.is_visible())
-                .then(|| s.suggest_window.clone());
+            let strip_needed = !s.engine.suggestions().is_empty() && !s.suggest_window.is_visible();
             if s.backend == BackendKind::X11Xtest {
                 s.x11_hidden = false;
                 // Remember the window that has focus now so it can be restored if
@@ -23,38 +22,49 @@ pub fn show_window(state: &Rc<RefCell<KeyboardApp>>) {
                     s.x11_restore_focus = Some(active);
                 }
                 let xid = s.xid;
-                (s.window.clone(), xid, s.translator_open, strip)
+                (s.window.clone(), xid, s.translator_open, strip_needed)
             } else {
-                (s.window.clone(), None, s.translator_open, strip)
+                (s.window.clone(), None, s.translator_open, strip_needed)
             }
         };
         if let Some(xid) = x11 {
             if let Err(err) = x11::deiconify_window(xid) {
                 eprintln!("vkbd: X11 show failed: {err:#}");
             }
+            if bar_open {
+                if let Ok(mut s) = state.try_borrow_mut() {
+                    crate::suggest_window::remember_overlay_focus(&mut s);
+                }
+                let bar = state.borrow().translate_window.clone();
+                bar.set_visible(true);
+                crate::translator::sync_bar(&mut state.borrow_mut());
+            }
+            if strip_needed && let Ok(mut s) = state.try_borrow_mut() {
+                crate::suggest_window::update_visibility(&mut s, true);
+            }
         } else {
             window.present();
-            let st = state.borrow();
-            if st.backend == BackendKind::WaylandVkbd
-                && st.config.keyboard.position_mode != POSITION_FREE
             {
-                drop(st);
-                let delayed = Rc::clone(state);
-                glib::timeout_add_local_once(Duration::from_millis(120), move || {
-                    apply_position(&delayed, true);
-                });
+                let st = state.borrow();
+                if st.backend == BackendKind::WaylandVkbd
+                    && st.config.keyboard.position_mode != POSITION_FREE
+                {
+                    drop(st);
+                    let delayed = Rc::clone(state);
+                    glib::timeout_add_local_once(Duration::from_millis(120), move || {
+                        apply_position(&delayed, true);
+                    });
+                }
             }
-        }
-        if bar_open {
-            let bar = state.borrow().translate_window.clone();
-            bar.set_visible(true);
-            bar.present();
-            crate::translator::sync_bar(&mut state.borrow_mut());
-        }
-        if let Some(strip) = strip {
-            strip.set_visible(true);
-            strip.present();
-            crate::suggest_window::schedule_refresh();
+            if bar_open {
+                let bar = state.borrow().translate_window.clone();
+                bar.set_visible(true);
+                bar.present();
+                crate::translator::sync_bar(&mut state.borrow_mut());
+            }
+            if strip_needed && let Ok(mut s) = state.try_borrow_mut() {
+                crate::suggest_window::update_visibility(&mut s, true);
+            }
         }
     }
     #[cfg(not(target_os = "linux"))]
@@ -100,8 +110,8 @@ pub fn hide_window(state: &Rc<RefCell<KeyboardApp>>) {
         s.transient.session_text_mut().clear_emoji_query();
         s.emoji_favorite_mode = false;
         s.reset_bubble();
-        s.translate_window.set_visible(false);
-        s.suggest_window.set_visible(false);
+        crate::suggest_window::update_visibility(&mut s, false);
+        crate::translator::hide_bar_window(&mut s);
         #[cfg(target_os = "linux")]
         if s.backend == BackendKind::X11Xtest {
             // Iconify instead of un-mapping through GTK: the window manager maps

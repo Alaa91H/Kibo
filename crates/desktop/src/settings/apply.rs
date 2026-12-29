@@ -58,6 +58,9 @@ pub(crate) fn apply_setting(
         let language_changed = old.keyboard.language != fresh.keyboard.language;
         let relayout = old.keyboard.number_row != fresh.keyboard.number_row
             || language_changed
+            || old.keyboard.window_width != fresh.keyboard.window_width
+            || old.keyboard.window_height != fresh.keyboard.window_height
+            || old.keyboard.key_width != fresh.keyboard.key_width
             || old.keyboard.key_height != fresh.keyboard.key_height
             || old.keyboard.key_spacing != fresh.keyboard.key_spacing
             || old.keyboard.alternates != fresh.keyboard.alternates
@@ -71,6 +74,7 @@ pub(crate) fn apply_setting(
             || old.keyboard.swipe_typing != fresh.keyboard.swipe_typing
             || old.keyboard.digit_style != fresh.keyboard.digit_style
             || old.keyboard.newline_key != fresh.keyboard.newline_key
+            || old.keyboard.emoji_button != fresh.keyboard.emoji_button
             || old.keyboard.language_beside_space != fresh.keyboard.language_beside_space
             || old.keyboard.input_languages != fresh.keyboard.input_languages
             || old.long_press != fresh.long_press;
@@ -157,6 +161,15 @@ pub(crate) fn apply_setting(
     }
     if relayout {
         rows::rebuild_rows(state);
+        if matches!(
+            key,
+            "window_width" | "window_height" | "key_width" | "key_height"
+        ) {
+            let delayed = Rc::clone(state);
+            gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || {
+                crate::window::apply_position(&delayed, false);
+            });
+        }
     }
     if gamepad_enabled {
         crate::gamepad_ui::start(state);

@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Pole saadaval",
  "private_mode": "Privaatne",
  "private_mode_tooltip": "Privaatne režiim: ei õppimist, soovitusi, lõikelauda, võrku ega helisid",
- "private_mode_blocked": "Privaatne režiim blokeerib selle toimingu"
+ "private_mode_blocked": "Privaatne režiim blokeerib selle toimingu",
+ "settings_keyboard_width": "Klaviatuuri laius (px)",
+ "settings_keyboard_height": "Klaviatuuri kõrgus (px)",
+ "settings_key_width": "Klahvi laius (%)",
+ "settings_emoji_button": "Näita emoji nuppu",
+ "translate_input_translation": "Tõlge",
+ "translate_input_app": "Põhirakendus",
+ "translate_input_tooltip": "Vaheta tippimist tõlkekasti ja põhirakenduse akna vahel"
 }

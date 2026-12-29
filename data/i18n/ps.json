@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "نه شته",
  "private_mode": "ځانګړی",
  "private_mode_tooltip": "ځانګړی حالت: زدهکړه، وړاندیزونه، کلیپ بورډ، شبکه یا غږونه نشته",
- "private_mode_blocked": "ځانګړی حالت دا کار بندوي"
+ "private_mode_blocked": "ځانګړی حالت دا کار بندوي",
+ "settings_keyboard_width": "د کیبورډ پلنوالی",
+ "settings_keyboard_height": "د کیبورډ لوړوالی",
+ "settings_key_width": "د کیلي پلنوالی",
+ "settings_emoji_button": "ایموجي تڼۍ ښکاره کړئ",
+ "translate_input_translation": "ژباړه",
+ "translate_input_app": "اصلي کړکۍ",
+ "translate_input_tooltip": "د ژباړې او اصلي کړکۍ ترمنځ لیکل بدل کړئ"
 }

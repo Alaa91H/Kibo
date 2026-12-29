@@ -30,6 +30,7 @@ pub(crate) fn apply_to_config(config: &mut domain::config::Config, parsed: Setti
         SettingValue::Flag(FlagSetting::Haptics, v) => kb.haptics = v,
         SettingValue::Flag(FlagSetting::Gamepad, v) => kb.gamepad = v,
         SettingValue::Flag(FlagSetting::NewlineKey, v) => kb.newline_key = v,
+        SettingValue::Flag(FlagSetting::EmojiButton, v) => kb.emoji_button = v,
         SettingValue::Flag(FlagSetting::LanguageBesideSpace, v) => kb.language_beside_space = v,
         SettingValue::Text(TextSetting::Provider, v) => {
             config.translation.provider = (!v.is_empty()).then_some(v)
@@ -57,6 +58,9 @@ pub(crate) fn apply_to_config(config: &mut domain::config::Config, parsed: Setti
             kb.position_mode = POSITION_CUSTOM.to_string();
         }
         SettingValue::Number(NumberSetting::FontSize, v) => kb.font_size = v,
+        SettingValue::Number(NumberSetting::WindowWidth, v) => kb.window_width = v,
+        SettingValue::Number(NumberSetting::WindowHeight, v) => kb.window_height = v,
+        SettingValue::Number(NumberSetting::KeyWidth, v) => kb.key_width = v,
         SettingValue::Number(NumberSetting::KeyHeight, v) => kb.key_height = v,
         SettingValue::Number(NumberSetting::KeySpacing, v) => kb.key_spacing = v,
         SettingValue::Number(NumberSetting::CornerRadius, v) => kb.corner_radius = v,

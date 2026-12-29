@@ -8,11 +8,12 @@ use gtk4::{
 };
 
 use crate::i18n::Strings;
+use crate::translator_input::TranslateInput;
 
 mod build;
 mod css;
 mod theme;
-mod translate_bar;
+pub(crate) mod translate_bar;
 
 #[allow(unused_imports)]
 pub(crate) use build::*;

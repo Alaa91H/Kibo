@@ -55,6 +55,22 @@ pub(super) fn appearance_page(
         2000.0,
         f64::from(config.keyboard.bottom_margin),
     );
+    appearance.spin(
+        &grid_state,
+        strings.settings_keyboard_width,
+        "window_width",
+        f64::from(WINDOW_WIDTH_MIN),
+        f64::from(WINDOW_WIDTH_MAX),
+        f64::from(config.keyboard.window_width),
+    );
+    appearance.spin(
+        &grid_state,
+        strings.settings_keyboard_height,
+        "window_height",
+        f64::from(WINDOW_HEIGHT_MIN),
+        f64::from(WINDOW_HEIGHT_MAX),
+        f64::from(config.keyboard.window_height),
+    );
     appearance.switch(
         &grid_state,
         strings.settings_always_on_top,
@@ -100,6 +116,14 @@ pub(super) fn appearance_page(
         f64::from(FONT_SIZE_MIN),
         f64::from(FONT_SIZE_MAX),
         f64::from(config.keyboard.font_size),
+    );
+    appearance.spin(
+        &grid_state,
+        strings.settings_key_width,
+        "key_width",
+        f64::from(KEY_WIDTH_MIN),
+        f64::from(KEY_WIDTH_MAX),
+        f64::from(config.keyboard.key_width),
     );
     appearance.spin(
         &grid_state,
@@ -302,6 +326,11 @@ pub(super) fn keyboard_page(
     let mut keyboard = PageBuilder::new(SettingsPage::Keyboard, Rc::clone(&rows));
     keyboard.section(strings.settings_section_layout);
     for (title, key, active) in [
+        (
+            strings.settings_emoji_button,
+            "emoji_button",
+            config.keyboard.emoji_button,
+        ),
         (
             strings.settings_number_row,
             "number_row",

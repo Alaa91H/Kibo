@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Жеткиликсиз",
  "private_mode": "Жеке",
  "private_mode_tooltip": "Жеке режим: үйрөнүү, сунуштар, алмашуу буфери, тармак же тыбыштар жок",
- "private_mode_blocked": "Жеке режим бул аракетти блоктойт"
+ "private_mode_blocked": "Жеке режим бул аракетти блоктойт",
+ "settings_keyboard_width": "Баскычтоптун туурасы",
+ "settings_keyboard_height": "Баскычтоптун бийиктиги",
+ "settings_key_width": "Ачкыч туурасы",
+ "settings_emoji_button": "Эмодзи баскычын көрсөтүү",
+ "translate_input_translation": "Котормо",
+ "translate_input_app": "Негизги терезе",
+ "translate_input_tooltip": "Котормо менен негизги терезе ортосунда жазууну алмаштыруу"
 }

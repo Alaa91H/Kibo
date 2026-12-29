@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Tidak tersedia",
  "private_mode": "Pribadi",
  "private_mode_tooltip": "Mode pribadi: tanpa pembelajaran, saran, papan klip, jaringan, atau suara",
- "private_mode_blocked": "Mode pribadi memblokir tindakan ini"
+ "private_mode_blocked": "Mode pribadi memblokir tindakan ini",
+ "settings_keyboard_width": "Lebar papan ketik (px)",
+ "settings_keyboard_height": "Tinggi papan ketik (px)",
+ "settings_key_width": "Lebar tombol (%)",
+ "settings_emoji_button": "Tampilkan tombol emoji",
+ "translate_input_translation": "Terjemahan",
+ "translate_input_app": "Aplikasi utama",
+ "translate_input_tooltip": "Beralih mengetik antara kotak terjemahan dan jendela aplikasi utama"
 }

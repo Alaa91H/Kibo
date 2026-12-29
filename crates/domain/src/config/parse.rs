@@ -106,12 +106,36 @@ impl Config {
                     _ => warnings.push("keyboard.language".to_string()),
                 }
             }
+            if keyboard.contains_key("window_width") {
+                match field::<u32>(keyboard, "window_width") {
+                    Some(value) if (WINDOW_WIDTH_MIN..=WINDOW_WIDTH_MAX).contains(&value) => {
+                        config.keyboard.window_width = value;
+                    }
+                    _ => warnings.push("keyboard.window_width".to_string()),
+                }
+            }
+            if keyboard.contains_key("window_height") {
+                match field::<u32>(keyboard, "window_height") {
+                    Some(value) if (WINDOW_HEIGHT_MIN..=WINDOW_HEIGHT_MAX).contains(&value) => {
+                        config.keyboard.window_height = value;
+                    }
+                    _ => warnings.push("keyboard.window_height".to_string()),
+                }
+            }
             if keyboard.contains_key("font_size") {
                 match field::<u32>(keyboard, "font_size") {
                     Some(value) if (FONT_SIZE_MIN..=FONT_SIZE_MAX).contains(&value) => {
                         config.keyboard.font_size = value;
                     }
                     _ => warnings.push("keyboard.font_size".to_string()),
+                }
+            }
+            if keyboard.contains_key("key_width") {
+                match field::<u32>(keyboard, "key_width") {
+                    Some(value) if (KEY_WIDTH_MIN..=KEY_WIDTH_MAX).contains(&value) => {
+                        config.keyboard.key_width = value;
+                    }
+                    _ => warnings.push("keyboard.key_width".to_string()),
                 }
             }
             if keyboard.contains_key("key_height") {
@@ -216,7 +240,7 @@ impl Config {
                 }
             }
             type KeyboardFlag = (&'static str, fn(&mut KeyboardConfig, bool));
-            let flags: [KeyboardFlag; 10] = [
+            let flags: [KeyboardFlag; 11] = [
                 ("key_sounds", |c, v| c.key_sounds = v),
                 ("split_keyboard", |c, v| c.split_keyboard = v),
                 ("rtl_ui", |c, v| c.rtl_ui = v),
@@ -226,6 +250,7 @@ impl Config {
                 ("haptics", |c, v| c.haptics = v),
                 ("gamepad", |c, v| c.gamepad = v),
                 ("newline_key", |c, v| c.newline_key = v),
+                ("emoji_button", |c, v| c.emoji_button = v),
                 ("language_beside_space", |c, v| c.language_beside_space = v),
             ];
             for (name, setter) in flags {

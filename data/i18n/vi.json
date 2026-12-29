@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Không khả dụng",
  "private_mode": "Riêng tư",
  "private_mode_tooltip": "Chế độ riêng tư: không học, gợi ý, bộ nhớ tạm, mạng hay âm thanh",
- "private_mode_blocked": "Chế độ riêng tư chặn hành động này"
+ "private_mode_blocked": "Chế độ riêng tư chặn hành động này",
+ "settings_keyboard_width": "Chiều rộng bàn phím (px)",
+ "settings_keyboard_height": "Chiều cao bàn phím (px)",
+ "settings_key_width": "Chiều rộng phím (%)",
+ "settings_emoji_button": "Hiện nút emoji",
+ "translate_input_translation": "Bản dịch",
+ "translate_input_app": "Ứng dụng chính",
+ "translate_input_tooltip": "Chuyển nhập liệu giữa ô dịch và cửa sổ ứng dụng chính"
 }

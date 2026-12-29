@@ -86,24 +86,47 @@ pub(crate) struct BottomRowInput<'a> {
     pub(crate) digits_arabic: bool,
     pub(crate) space_label: &'a str,
     pub(crate) enter_label: &'a str,
-    pub(crate) language_beside_space: bool,
-    pub(crate) language_label: &'a str,
 }
 
-/// Bottom row shared by the letters and symbols pages: comma, wide Space,
-/// period, Enter. When `keyboard.language_beside_space` is on, only the
-/// language-switch key is added directly beside Space; no extra keys appear.
-pub(crate) fn bottom_row(st: &KeyboardApp, language_label: &str) -> Vec<KeySpec> {
+/// Native language name shown inside the Space bar, like Gboard's
+/// "Deutsch" / "العربية" space label.
+pub(crate) fn space_language_label(st: &KeyboardApp) -> String {
+    match st.layout.id().input_code() {
+        "ara" => "العربية".to_string(),
+        "de" => "Deutsch".to_string(),
+        "us" | "gb" => "English".to_string(),
+        other => {
+            let name = st.layout_name.trim();
+            if name.is_empty() {
+                other.to_string()
+            } else {
+                name.to_string()
+            }
+        }
+    }
+}
+
+/// Letters label on the symbols pages: Arabic "أ ب ج" or Latin "abc".
+pub(crate) fn letters_toggle_label(arabic_script: bool) -> &'static str {
+    if arabic_script { "أ ب ج" } else { "abc" }
+}
+
+fn emoji_comma_key(arabic_script: bool, digits_arabic: bool) -> KeySpec {
+    let comma = if arabic_script { "،" } else { "," };
+    let mut key = styled_key(digits_arabic, comma);
+    key.label = format!("☺\n{comma}");
+    key
+}
+
+/// Gboard-style letters bottom row: ?123, emoji/comma, globe, wide Space,
+/// period, Enter. Every key stays on one compact row.
+pub(crate) fn bottom_row(st: &KeyboardApp) -> Vec<KeySpec> {
+    let space_label = space_language_label(st);
     bottom_row_specs(BottomRowInput {
         arabic_script: st.layout.id().is_arabic_script(),
         digits_arabic: st.digits_are_arabic(),
-        space_label: st.strings.space,
+        space_label: &space_label,
         enter_label: st.strings.enter,
-        language_beside_space: uses_bottom_language_key(
-            st.page(),
-            st.config.keyboard.language_beside_space,
-        ),
-        language_label,
     })
 }
 
@@ -113,24 +136,58 @@ pub(crate) fn bottom_row_specs(input: BottomRowInput<'_>) -> Vec<KeySpec> {
         digits_arabic,
         space_label,
         enter_label,
-        language_beside_space,
-        language_label,
     } = input;
-    let comma = if arabic_script { "،" } else { "," };
-    let space = KeySpec {
-        kind: KeyKind::Text(" ".into()),
-        label: space_label.to_string(),
-    };
-    let mut keys = vec![styled_key(digits_arabic, comma)];
-    if language_beside_space {
-        keys.push(KeySpec {
+    vec![
+        KeySpec {
+            kind: KeyKind::SymbolsPage(0),
+            label: "?123".into(),
+        },
+        emoji_comma_key(arabic_script, digits_arabic),
+        KeySpec {
             kind: KeyKind::SwitchLayout,
-            label: language_label.to_string(),
+            label: "🌐".into(),
+        },
+        KeySpec {
+            kind: KeyKind::Text(" ".into()),
+            label: space_label.to_string(),
+        },
+        styled_key(digits_arabic, "."),
+        control_key(ControlKey::Enter, enter_label),
+    ]
+}
+
+/// Bottom row for the two Gboard-style symbols pages. Page 1 keeps the
+/// emoji/comma and period keys; page 2 swaps them for « and ».
+pub(crate) fn symbols_bottom_row(st: &KeyboardApp, page: usize) -> Vec<KeySpec> {
+    let arabic_script = st.layout.id().is_arabic_script();
+    let digits_arabic = st.digits_are_arabic();
+    let space_label = space_language_label(st);
+    let mut keys = vec![KeySpec {
+        kind: KeyKind::LettersPage,
+        label: letters_toggle_label(arabic_script).into(),
+    }];
+    let page_key = KeySpec {
+        kind: KeyKind::SymbolsPage(1),
+        label: "12\n34".into(),
+    };
+    if page == 0 {
+        keys.push(emoji_comma_key(arabic_script, digits_arabic));
+        keys.push(page_key);
+        keys.push(KeySpec {
+            kind: KeyKind::Text(" ".into()),
+            label: space_label,
         });
+        keys.push(styled_key(digits_arabic, "."));
+    } else {
+        keys.push(styled_key(digits_arabic, "«"));
+        keys.push(page_key);
+        keys.push(KeySpec {
+            kind: KeyKind::Text(" ".into()),
+            label: space_label,
+        });
+        keys.push(styled_key(digits_arabic, "»"));
     }
-    keys.push(space);
-    keys.push(styled_key(digits_arabic, "."));
-    keys.push(control_key(ControlKey::Enter, enter_label));
+    keys.push(control_key(ControlKey::Enter, st.strings.enter));
     keys
 }
 
@@ -173,10 +230,12 @@ pub(crate) fn normalize_key_positions(rows: &mut [Vec<KeySpec>]) {
 
 /// Insert the optional new-line key directly to the left of Enter in the same
 /// row. Enter stays the rightmost key.
-pub(crate) fn insert_newline_key(rows: &mut [Vec<KeySpec>], label: &str) {
+pub(crate) fn insert_newline_key(rows: &mut [Vec<KeySpec>], _label: &str) {
+    // A compact return symbol replaces the wide localized wording so the key
+    // stays one key wide; the tooltip keeps the localized explanation.
     let spec = KeySpec {
         kind: KeyKind::NewLine,
-        label: label.to_string(),
+        label: "↵".to_string(),
     };
     for row in rows.iter_mut() {
         if let Some(index) = row
@@ -220,7 +279,13 @@ pub(crate) fn custom_key(st: &KeyboardApp, label: String, text: String) -> KeySp
     }
 }
 
-pub(crate) fn letters_rows(st: &KeyboardApp, language_label: &str) -> Vec<Vec<KeySpec>> {
+pub(crate) fn letters_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
+    let custom = st.custom_layout.is_some();
+    let gboard = if custom {
+        None
+    } else {
+        gboard_letter_texts(st)
+    };
     let mut rows: Vec<Vec<KeySpec>> = if let Some(custom) = &st.custom_layout {
         domain::layout_json::key_rows(custom, st.shift_active())
             .into_iter()
@@ -229,6 +294,11 @@ pub(crate) fn letters_rows(st: &KeyboardApp, language_label: &str) -> Vec<Vec<Ke
                     .map(|(label, text)| custom_key(st, label, text))
                     .collect()
             })
+            .collect()
+    } else if let Some(texts) = gboard {
+        texts
+            .into_iter()
+            .map(|row| row.into_iter().map(|text| text_key(st, &text)).collect())
             .collect()
     } else {
         let mut texts = st.layout.row_texts(st.shift_active());
@@ -241,7 +311,8 @@ pub(crate) fn letters_rows(st: &KeyboardApp, language_label: &str) -> Vec<Vec<Ke
             .map(|row| row.into_iter().map(|text| text_key(st, &text)).collect())
             .collect()
     };
-    if st.config.keyboard.number_row {
+    // Gboard always shows the 1-0 number row above the letters.
+    if !custom || st.config.keyboard.number_row {
         rows.insert(0, number_row(st));
     }
     if rows.is_empty() {
@@ -254,19 +325,22 @@ pub(crate) fn letters_rows(st: &KeyboardApp, language_label: &str) -> Vec<Vec<Ke
     // Esc, Tab, Delete, Home/End, PageUp/PageDown and the arrows live on the
     // Fn page (top bar shortcut), the arrows also on the Edit page.
     let home = rows.len() - 1;
-    rows[home].insert(
-        0,
-        KeySpec {
-            kind: KeyKind::Shift,
-            label: st.strings.shift.to_string(),
-        },
-    );
+    // The reference Arabic row is ten letters plus Backspace, without Shift.
+    if custom || !st.layout.id().is_arabic_script() {
+        rows[home].insert(
+            0,
+            KeySpec {
+                kind: KeyKind::Shift,
+                label: st.strings.shift.to_string(),
+            },
+        );
+    }
     rows[home].push(control_key(ControlKey::Backspace, st.strings.backspace));
     // Optional: keep Super and the arrows on the main page (customization).
     if st.config.keyboard.extra_keys {
         rows.push(extra_keys_row());
     }
-    rows.push(bottom_row(st, language_label));
+    rows.push(bottom_row(st));
     rows
 }
 
@@ -362,31 +436,27 @@ pub(crate) fn edit_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     ]
 }
 
-pub(crate) fn symbols_rows(st: &KeyboardApp, language_label: &str) -> Vec<Vec<KeySpec>> {
-    let mut rows: Vec<Vec<KeySpec>> = SYMBOL_ROWS
-        .iter()
-        .enumerate()
-        .map(|(index, row)| {
-            let mut keys: Vec<KeySpec> = row.iter().map(|text| text_key(st, text)).collect();
-            // Only the last symbol row has the side keys, like the letter rows.
-            if index + 1 == SYMBOL_ROWS.len() {
-                keys.insert(
-                    0,
-                    KeySpec {
-                        kind: KeyKind::Shift,
-                        label: st.strings.shift.to_string(),
-                    },
-                );
-                keys.push(control_key(ControlKey::Backspace, st.strings.backspace));
-            }
-            keys
-        })
-        .collect();
-    // Optional: the same permanent Super/arrow row as on the letters page.
+pub(crate) fn symbols_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
+    let page = st.symbol_page.min(1);
+    let page_rows = if page == 0 {
+        &GBOARD_SYMBOLS_PAGE1
+    } else {
+        &GBOARD_SYMBOLS_PAGE2
+    };
+    let mut rows: Vec<Vec<KeySpec>> = Vec::with_capacity(5);
+    rows.push(number_row(st));
+    rows.push(page_rows[1].iter().map(|text| text_key(st, text)).collect());
+    let mut third: Vec<KeySpec> = vec![KeySpec {
+        kind: KeyKind::SymbolsPage(if page == 0 { 1 } else { 0 }),
+        label: if page == 0 { "=\\<" } else { "?123" }.into(),
+    }];
+    third.extend(page_rows[2].iter().map(|text| text_key(st, text)));
+    third.push(control_key(ControlKey::Backspace, st.strings.backspace));
+    rows.push(third);
     if st.config.keyboard.extra_keys {
         rows.push(extra_keys_row());
     }
-    rows.push(bottom_row(st, language_label));
+    rows.push(symbols_bottom_row(st, page));
     rows
 }
 

@@ -5,7 +5,7 @@ fn dynamic_css_applies_clamped_hint_size_and_validated_color() {
     let mut config = KeyboardConfig::default();
     let css = dynamic_css(&config);
     assert!(
-        css.contains(".vk-alt-hint { font-size: 10px; color: #e0a030; }"),
+        css.contains(".vk-alt-hint { font-size: 13px; color: #e0a030; }"),
         "{css}"
     );
     assert!(
@@ -16,14 +16,14 @@ fn dynamic_css_applies_clamped_hint_size_and_validated_color() {
     config.hint_color = "#12ab34".into();
     let css = dynamic_css(&config);
     assert!(
-        css.contains(".vk-alt-hint { font-size: 28px; color: #12ab34; }"),
+        css.contains(".vk-alt-hint { font-size: 64px; color: #12ab34; }"),
         "{css}"
     );
     config.hint_size = 1;
     config.hint_color = "red".into();
     let css = dynamic_css(&config);
     assert!(
-        css.contains(".vk-alt-hint { font-size: 7px; color: #e0a030; }"),
+        css.contains(".vk-alt-hint { font-size: 5px; color: #e0a030; }"),
         "{css}"
     );
 }
@@ -32,16 +32,16 @@ fn dynamic_css_applies_clamped_hint_size_and_validated_color() {
 fn dynamic_css_scales_and_clamps_language_key_font() {
     let mut config = KeyboardConfig::default();
     let css = dynamic_css(&config);
-    // Default 17 px * 0.62 = 10.54 -> clamped to 11 px.
+    // Default 22 px * 0.62 = 13.64 -> 14 px.
     assert!(
-        css.contains(".vk-key.vk-lang-key { font-size: 11px; padding: 0 4px; }"),
+        css.contains(".vk-key.vk-lang-key { font-size: 14px; padding: 0 2px; }"),
         "{css}"
     );
     config.font_size = 32;
     let css = dynamic_css(&config);
     // 32 px * 0.62 = 19.84 -> 20 px.
     assert!(
-        css.contains(".vk-key.vk-lang-key { font-size: 20px; padding: 0 4px; }"),
+        css.contains(".vk-key.vk-lang-key { font-size: 20px; padding: 0 2px; }"),
         "{css}"
     );
 }

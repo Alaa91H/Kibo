@@ -218,6 +218,7 @@ impl KeyboardApp {
             self.emit("VKBD voice pending page_change=1");
         }
         self.engine.set_page(page);
+        self.symbol_page = 0;
         // A page switch ends the word being tracked for suggestions.
         self.break_word();
         // Ctrl, Alt and Super live on the Fn page; keep their one-shot state

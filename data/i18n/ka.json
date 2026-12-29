@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "მიუწვდომელია",
  "private_mode": "პირადი",
  "private_mode_tooltip": "პირადი რეჟიმი: სწავლა, შემოთავაზებები, ბუფერი, ქსელი ან ხმები არ არის",
- "private_mode_blocked": "პირადი რეჟიმი ბლოკავს ამ მოქმედებას"
+ "private_mode_blocked": "პირადი რეჟიმი ბლოკავს ამ მოქმედებას",
+ "settings_keyboard_width": "კლავიატურის სიგანე",
+ "settings_keyboard_height": "კლავიატურის სიმაღლე",
+ "settings_key_width": "გასაღების სიგანე",
+ "settings_emoji_button": "ემოჯის ღილაკის ჩვენება",
+ "translate_input_translation": "თარგმანი",
+ "translate_input_app": "მთავარი ფანჯარა",
+ "translate_input_tooltip": "აკრეფის გადართვა თარგმანსა და მთავარ ფანჯარას შორის"
 }

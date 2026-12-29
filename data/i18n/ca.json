@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "No disponible",
  "private_mode": "Privat",
  "private_mode_tooltip": "Mode privat: sense aprenentatge, suggeriments, porta-retalls, xarxa ni sons",
- "private_mode_blocked": "El mode privat bloqueja aquesta acció"
+ "private_mode_blocked": "El mode privat bloqueja aquesta acció",
+ "settings_keyboard_width": "Amplada del teclat (px)",
+ "settings_keyboard_height": "Alçada del teclat (px)",
+ "settings_key_width": "Amplada de la tecla (%)",
+ "settings_emoji_button": "Mostra el botó d'emojis",
+ "translate_input_translation": "Traducció",
+ "translate_input_app": "Aplicació principal",
+ "translate_input_tooltip": "Canvia l'escriptura entre el quadre de traducció i la finestra de l'aplicació principal"
 }

@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "ບໍ່ສາມາດໃຊ້ໄດ້",
  "private_mode": "ສ່ວນຕົວ",
  "private_mode_tooltip": "ໂໝດສ່ວນຕົວ: ບໍ່ມີການຮຽນຮູ້, ຂໍ້ສະເໜີ, ຄລິບບອດ, ເຄືອຂ່າຍ ຫຼື ສຽງ",
- "private_mode_blocked": "ໂໝດສ່ວນຕົວບລັອກການກະທຳນີ້"
+ "private_mode_blocked": "ໂໝດສ່ວນຕົວບລັອກການກະທຳນີ້",
+ "settings_keyboard_width": "ຄວາມກວ້າງແປ້ນພິມ",
+ "settings_keyboard_height": "ຄວາມສູງແປ້ນພິມ",
+ "settings_key_width": "ຄວາມກວ້າງຂອງກະແຈ",
+ "settings_emoji_button": "ສະແດງປຸ່ມອີໂມຈິ",
+ "translate_input_translation": "ການແປພາສາ",
+ "translate_input_app": "ໜ້າຕ່າງຫຼັກ",
+ "translate_input_tooltip": "ສະຫຼັບການພິມລະຫວ່າງການແປພາສາ ແລະ ໜ້າຕ່າງຫຼັກ"
 }

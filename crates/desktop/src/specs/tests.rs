@@ -45,9 +45,9 @@ fn number_row_is_latin_by_default_and_arabic_when_selected() {
 fn bottom_language_key_policy_covers_only_letters_and_symbols() {
     for page in [Page::Letters, Page::Symbols] {
         assert!(uses_bottom_language_key(page, true), "{page:?}");
+        assert!(uses_bottom_language_key(page, false), "{page:?}");
         assert!(!shows_toolbar_language_key(page, true), "{page:?}");
-        assert!(!uses_bottom_language_key(page, false), "{page:?}");
-        assert!(shows_toolbar_language_key(page, false), "{page:?}");
+        assert!(!shows_toolbar_language_key(page, false), "{page:?}");
     }
     for page in [
         Page::Emoji,
@@ -58,8 +58,8 @@ fn bottom_language_key_policy_covers_only_letters_and_symbols() {
         Page::Phone,
     ] {
         assert!(!uses_bottom_language_key(page, true), "{page:?}");
-        assert!(shows_toolbar_language_key(page, true), "{page:?}");
         assert!(!uses_bottom_language_key(page, false), "{page:?}");
+        assert!(shows_toolbar_language_key(page, true), "{page:?}");
         assert!(shows_toolbar_language_key(page, false), "{page:?}");
     }
 }
@@ -67,42 +67,46 @@ fn bottom_language_key_policy_covers_only_letters_and_symbols() {
 fn bottom_row_for(
     arabic_script: bool,
     digits_arabic: bool,
-    language_beside_space: bool,
-    language_label: &str,
+    space_label: &str,
+    enter_label: &str,
 ) -> Vec<KeySpec> {
     bottom_row_specs(BottomRowInput {
         arabic_script,
         digits_arabic,
-        space_label: if arabic_script { "مسافة" } else { "Space" },
-        enter_label: if arabic_script { "إنتر" } else { "Enter" },
-        language_beside_space,
-        language_label,
+        space_label,
+        enter_label,
     })
 }
 
 #[test]
-fn language_beside_space_adds_only_the_language_key() {
-    let off = bottom_row_for(false, false, false, "EN ⇄");
-    let labels: Vec<&str> = off.iter().map(|key| key.label.as_str()).collect();
-    assert_eq!(labels, [",", "Space", ".", "Enter"]);
+fn gboard_bottom_row_has_six_compact_keys() {
+    let english = bottom_row_for(false, false, "Space", "Enter");
+    let labels: Vec<&str> = english.iter().map(|key| key.label.as_str()).collect();
+    assert_eq!(labels, ["?123", "☺\n,", "🌐", "Space", ".", "Enter"]);
+    assert!(matches!(english[0].kind, KeyKind::SymbolsPage(0)));
+    assert!(matches!(&english[1].kind, KeyKind::Text(text) if text == ","));
+    assert!(matches!(english[2].kind, KeyKind::SwitchLayout));
+    assert!(matches!(&english[3].kind, KeyKind::Text(text) if text == " "));
+    assert!(matches!(&english[4].kind, KeyKind::Text(text) if text == "."));
+    assert!(matches!(
+        english[5].kind,
+        KeyKind::Control(ControlKey::Enter)
+    ));
     for variant in [
-        bottom_row_for(true, false, true, "AR ⇄"),
-        bottom_row_for(false, true, true, "EN ⇄"),
+        bottom_row_for(true, false, "مسافة", "إنتر"),
+        bottom_row_for(false, true, "Space", "Enter"),
     ] {
         let labels: Vec<&str> = variant.iter().map(|key| key.label.as_str()).collect();
-        assert_eq!(labels.len(), 5, "{labels:?}");
-        assert!(matches!(variant[1].kind, KeyKind::SwitchLayout));
-        assert!(matches!(&variant[2].kind, KeyKind::Text(text) if text == " "));
+        assert_eq!(labels.len(), 6, "{labels:?}");
+        assert!(matches!(variant[2].kind, KeyKind::SwitchLayout));
         assert!(matches!(
-            variant[4].kind,
+            variant[5].kind,
             KeyKind::Control(ControlKey::Enter)
         ));
     }
-    let arabic = bottom_row_for(true, false, true, "AR ⇄");
+    let arabic = bottom_row_for(true, false, "مسافة", "إنتر");
     let labels: Vec<&str> = arabic.iter().map(|key| key.label.as_str()).collect();
-    assert_eq!(labels, ["،", "AR ⇄", "مسافة", ".", "إنتر"]);
-    let custom = bottom_row_for(false, false, true, "Custom");
-    assert_eq!(custom[1].label, "Custom");
+    assert_eq!(labels, ["?123", "☺\n،", "🌐", "مسافة", ".", "إنتر"]);
 }
 
 #[test]
@@ -132,14 +136,14 @@ fn normalize_key_positions_keeps_shift_left_and_backspace_enter_right() {
 
 #[test]
 fn newline_key_sits_beside_enter_in_the_same_row() {
-    let mut rows = vec![bottom_row_for(true, false, true, "AR ⇄")];
+    let mut rows = vec![bottom_row_for(true, false, "مسافة", "إنتر")];
     insert_newline_key(&mut rows, "سطر جديد");
     assert_eq!(rows.len(), 1);
     let labels: Vec<&str> = rows[0].iter().map(|key| key.label.as_str()).collect();
-    assert_eq!(labels, ["،", "AR ⇄", "مسافة", ".", "سطر جديد", "إنتر"]);
-    assert!(matches!(rows[0][4].kind, KeyKind::NewLine));
+    assert_eq!(labels, ["?123", "☺\n،", "🌐", "مسافة", ".", "↵", "إنتر"]);
+    assert!(matches!(rows[0][5].kind, KeyKind::NewLine));
     assert!(matches!(
-        rows[0][5].kind,
+        rows[0][6].kind,
         KeyKind::Control(ControlKey::Enter)
     ));
     let mut no_enter = vec![vec![text_key_for_test("a")]];

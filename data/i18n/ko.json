@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "사용 불가",
  "private_mode": "비공개",
  "private_mode_tooltip": "비공개 모드: 학습, 추천, 클립보드, 네트워크, 소리 없음",
- "private_mode_blocked": "비공개 모드는 이 작업을 차단합니다"
+ "private_mode_blocked": "비공개 모드는 이 작업을 차단합니다",
+ "settings_keyboard_width": "건반 너비",
+ "settings_keyboard_height": "건반 높이",
+ "settings_key_width": "키 너비",
+ "settings_emoji_button": "이모티콘 버튼 표시",
+ "translate_input_translation": "번역",
+ "translate_input_app": "기본 창",
+ "translate_input_tooltip": "번역과 기본 창 사이에서 입력 전환"
 }

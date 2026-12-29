@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Haipatikani",
  "private_mode": "Faragha",
  "private_mode_tooltip": "Hali ya faragha: hakuna kujifunza, mapendekezo, ubao wa kunakili, mtandao au sauti",
- "private_mode_blocked": "Hali ya faragha huzuia kitendo hiki"
+ "private_mode_blocked": "Hali ya faragha huzuia kitendo hiki",
+ "settings_keyboard_width": "Upana wa kibodi (px)",
+ "settings_keyboard_height": "Urefu wa kibodi (px)",
+ "settings_key_width": "Upana wa kitufe (%)",
+ "settings_emoji_button": "Onyesha kitufe cha emoji",
+ "translate_input_translation": "Tafsiri",
+ "translate_input_app": "Programu kuu",
+ "translate_input_tooltip": "Badilisha uandishi kati ya kisanduku cha tafsiri na dirisha la programu kuu"
 }

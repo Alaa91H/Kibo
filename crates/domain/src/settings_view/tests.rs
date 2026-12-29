@@ -70,7 +70,7 @@ fn modified_marker_lists_changed_keys_against_defaults() {
     config.keyboard.gamepad = false;
     config.keyboard.language_beside_space = false;
     config.translation.mozhi_url = None;
-    config.keyboard.font_size = 17;
+    config.keyboard.font_size = 22;
     config.typing.punctuation_spacing = true;
     config.long_press.delay_ms = 400;
     assert!(!is_modified(&config));

@@ -92,4 +92,6 @@ define_strings! {
     drag_tooltip, tray_description, tray_toggle, tray_quit, emoji_group_smileys, emoji_group_people, emoji_group_animals, emoji_group_food,
     emoji_group_travel, emoji_group_activities, emoji_group_objects, emoji_group_symbols, emoji_group_flags,
     private_mode, private_mode_tooltip, private_mode_blocked,
+    settings_keyboard_width, settings_keyboard_height, settings_key_width, settings_emoji_button,
+    translate_input_translation, translate_input_app, translate_input_tooltip,
 }

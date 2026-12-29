@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Ekki tiltækt",
  "private_mode": "Einkamál",
  "private_mode_tooltip": "Einkamál: engin læring, tillögur, klippiborð, net eða hljóð",
- "private_mode_blocked": "Einkamál blokkar þessa aðgerð"
+ "private_mode_blocked": "Einkamál blokkar þessa aðgerð",
+ "settings_keyboard_width": "Breidd lyklaborðs (px)",
+ "settings_keyboard_height": "Hæð lyklaborðs (px)",
+ "settings_key_width": "Breidd lykils (%)",
+ "settings_emoji_button": "Sýna emoji-hnapp",
+ "translate_input_translation": "Þýðing",
+ "translate_input_app": "Aðalforrit",
+ "translate_input_tooltip": "Skipta um innslátt milli þýðingarreits og glugga aðalforrits"
 }

@@ -3,7 +3,7 @@
 
 use domain::history::summarize;
 use domain::keys::display_label;
-use domain::pages::{PHONE_ROWS, SYMBOL_ROWS};
+use domain::pages::{GBOARD_SYMBOLS_PAGE1, GBOARD_SYMBOLS_PAGE2, PHONE_ROWS};
 use platform::inject::{ControlKey, Modifier};
 
 use crate::app::{KeyKind, KeySpec, KeyboardApp};
@@ -34,14 +34,14 @@ pub use engine::Page;
 /// `keyboard.language_beside_space` is on. Utility pages (emoji, clipboard,
 /// function, edit, phone) keep their own tailored rows and the toolbar
 /// language chip.
-pub(crate) fn uses_bottom_language_key(page: Page, language_beside_space: bool) -> bool {
-    language_beside_space && matches!(page, Page::Letters | Page::Symbols)
+pub(crate) fn uses_bottom_language_key(page: Page, _language_beside_space: bool) -> bool {
+    matches!(page, Page::Letters | Page::Symbols)
 }
 
-/// Visibility of the toolbar language chip: it is hidden only on pages where
-/// the bottom-row language key replaces it.
-pub(crate) fn shows_toolbar_language_key(page: Page, language_beside_space: bool) -> bool {
-    !uses_bottom_language_key(page, language_beside_space)
+/// Visibility of the toolbar language chip: the Gboard-style toolbar keeps
+/// the language switch on the bottom row's globe key, never in the top bar.
+pub(crate) fn shows_toolbar_language_key(page: Page, _language_beside_space: bool) -> bool {
+    !uses_bottom_language_key(page, false)
 }
 
 mod builders;

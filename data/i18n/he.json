@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "לא זמין",
  "private_mode": "פרטי",
  "private_mode_tooltip": "מצב פרטי: בלי למידה, הצעות, לוח גזירה, רשת או צלילים",
- "private_mode_blocked": "מצב פרטי חוסם פעולה זו"
+ "private_mode_blocked": "מצב פרטי חוסם פעולה זו",
+ "settings_keyboard_width": "רוחב המקלדת",
+ "settings_keyboard_height": "גובה המקלדת",
+ "settings_key_width": "רוחב מקש",
+ "settings_emoji_button": "הצג כפתור אימוג'י",
+ "translate_input_translation": "תרגום",
+ "translate_input_app": "החלון הראשי",
+ "translate_input_tooltip": "החלפת הקלדה בין התרגום לחלון הראשי"
 }

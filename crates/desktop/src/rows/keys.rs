@@ -242,6 +242,22 @@ pub(crate) fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
         KeyKind::ClipPagePrev => click_clip_page(state, false),
         KeyKind::ClipPageNext => click_clip_page(state, true),
         KeyKind::ClipPageIndicator => {}
+        KeyKind::SymbolsPage(page) => {
+            let mut st = state.borrow_mut();
+            if st.page() != Page::Symbols {
+                let _ = st.set_page(Page::Symbols);
+            }
+            st.symbol_page = (*page).min(1);
+            drop(st);
+            request_rebuild(state);
+        }
+        KeyKind::LettersPage => {
+            let mut st = state.borrow_mut();
+            let _ = st.set_page(Page::Letters);
+            st.symbol_page = 0;
+            drop(st);
+            request_rebuild(state);
+        }
         KeyKind::Emoji(action) => crate::emoji_ui::handle_action(state, action.clone()),
         KeyKind::Text(raw) => {
             // With Ctrl, Alt or Super held, a letter key becomes a chord
@@ -366,5 +382,78 @@ pub(crate) fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
                 request_rebuild(state);
             }
         }
+    }
+}
+
+/// Add the short CSS ripple highlight on every key press (KBoard K3).
+pub(crate) fn attach_ripple(button: &Button) {
+    let ripple = button.clone();
+    button.connect_clicked(move |_| {
+        ripple.remove_css_class("vk-key-ripple");
+        ripple.add_css_class("vk-key-ripple");
+        let target = ripple.clone();
+        glib::timeout_add_local_once(Duration::from_millis(200), move || {
+            target.remove_css_class("vk-key-ripple");
+        });
+    });
+}
+
+/// Store the new key widgets and refresh toolbar visibility and active chips.
+pub(crate) fn sync_toolbar_state(
+    state: &Rc<RefCell<KeyboardApp>>,
+    widgets: Vec<KeyWidget>,
+    lang_label: &str,
+    lang_tooltip: &str,
+    show_toolbar_lang: bool,
+) {
+    let mut st = state.borrow_mut();
+    st.key_widgets = widgets;
+    let lang_tip = if lang_label.trim().is_empty() {
+        lang_tooltip.to_string()
+    } else {
+        format!("{lang_tooltip} ({lang_label})")
+    };
+    st.lang_button.set_tooltip_text(Some(&lang_tip));
+    st.lang_button.set_visible(show_toolbar_lang);
+    // The Arabic reference mirrors the toolbar: Settings on the left, Grid on
+    // the right, like Gboard in right-to-left locales.
+    if let Some(toolbar) = st.mode_button.parent() {
+        let direction = if st.layout.id().is_arabic_script() {
+            gtk::TextDirection::Rtl
+        } else {
+            gtk::TextDirection::Ltr
+        };
+        toolbar.set_direction(direction);
+    }
+    st.emoji_button.set_visible(st.config.keyboard.emoji_button);
+    for (button, active) in [
+        (&st.mode_button, st.page() == Page::Symbols),
+        (&st.emoji_button, st.page() == Page::Emoji),
+        (&st.clip_button, st.page() == Page::Clipboard),
+        (&st.fn_button, st.page() == Page::Function),
+        (&st.edit_button, st.page() == Page::Edit),
+        (&st.phone_button, st.page() == Page::Phone),
+    ] {
+        if active {
+            button.add_css_class("vk-chip-active");
+        } else {
+            button.remove_css_class("vk-chip-active");
+        }
+    }
+    crate::app::refresh_private_button(&mut st);
+    let hide_tooltip = st.strings.hide_tooltip;
+    st.hide_button.set_tooltip_text(Some(hide_tooltip));
+    crate::assist::refresh(&mut st);
+}
+
+/// Keep a key label inside its button: long text ends with an ellipsis
+/// instead of widening the keyboard window.
+pub(crate) fn ellipsize_button_label(button: &Button, max_width_chars: i32) {
+    if let Some(label) = button
+        .child()
+        .and_then(|child| child.downcast::<gtk::Label>().ok())
+    {
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        label.set_max_width_chars(max_width_chars);
     }
 }

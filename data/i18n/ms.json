@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Tidak tersedia",
  "private_mode": "Peribadi",
  "private_mode_tooltip": "Mod peribadi: tiada pembelajaran, cadangan, papan keratan, rangkaian atau bunyi",
- "private_mode_blocked": "Mod peribadi menyekat tindakan ini"
+ "private_mode_blocked": "Mod peribadi menyekat tindakan ini",
+ "settings_keyboard_width": "Lebar papan kekunci (px)",
+ "settings_keyboard_height": "Tinggi papan kekunci (px)",
+ "settings_key_width": "Lebar kekunci (%)",
+ "settings_emoji_button": "Tunjukkan butang emoji",
+ "translate_input_translation": "Terjemahan",
+ "translate_input_app": "Aplikasi utama",
+ "translate_input_tooltip": "Tukar menaip antara kotak terjemahan dan tetingkap aplikasi utama"
 }

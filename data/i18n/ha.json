@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Babu",
  "private_mode": "Sirri",
  "private_mode_tooltip": "Yanayin sirri: babu koyo, shawarwari, allo, cibiyar sadarwa ko sauti",
- "private_mode_blocked": "Yanayin sirri yana hana wannan aikin"
+ "private_mode_blocked": "Yanayin sirri yana hana wannan aikin",
+ "settings_keyboard_width": "Faɗin madannai (px)",
+ "settings_keyboard_height": "Tsawon madannai (px)",
+ "settings_key_width": "Faɗin maɓalli (%)",
+ "settings_emoji_button": "Nuna maɓallin emoji",
+ "translate_input_translation": "Fassara",
+ "translate_input_app": "Babbar manhaja",
+ "translate_input_tooltip": "Canza rubutu tsakanin akwatin fassara da tagar babbar manhaja"
 }

@@ -74,7 +74,13 @@ fn read_from_keeps_manual_edits_for_the_next_save() {
             .expect("lenient")
             .keyboard
             .key_height,
-        44
+        20
+    );
+    assert_eq!(
+        Config::from_json(r#"{"keyboard":{"key_height":1,"window_width":99999,"window_height":1,"key_width":1,"emoji_button":"maybe"}}"#)
+            .expect("lenient clamping")
+            .keyboard,
+        KeyboardConfig::default()
     );
     let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
     let _ = std::fs::remove_dir_all(missing.parent().expect("dir"));
@@ -83,11 +89,15 @@ fn read_from_keeps_manual_edits_for_the_next_save() {
 #[test]
 fn phase1_settings_defaults_and_lenient_values() {
     let config = Config::default();
-    assert!(!config.keyboard.number_row);
-    assert_eq!(config.keyboard.theme, "system");
+    assert!(config.keyboard.number_row);
+    assert_eq!(config.keyboard.theme, "dark");
     assert_eq!(config.keyboard.language, "system");
-    assert_eq!(config.keyboard.font_size, 17);
-    assert_eq!(config.keyboard.key_height, 44);
+    assert_eq!(config.keyboard.font_size, 22);
+    assert_eq!(config.keyboard.key_height, 34);
+    assert_eq!(config.keyboard.window_width, 461);
+    assert_eq!(config.keyboard.window_height, 212);
+    assert_eq!(config.keyboard.key_width, 100);
+    assert!(config.keyboard.emoji_button);
     assert_eq!(config.keyboard.opacity, 100);
     assert!(config.long_press.enabled);
     assert_eq!(config.long_press.delay_ms, 400);
@@ -206,9 +216,9 @@ fn corner_radius_and_system_theme_are_validated() {
 }
 
 #[test]
-fn language_and_theme_follow_the_system_by_default_and_validate_codes() {
+fn language_and_theme_defaults_are_dark_and_validate_codes() {
     let config = Config::default();
-    assert_eq!(config.keyboard.theme, "system");
+    assert_eq!(config.keyboard.theme, "dark");
     assert_eq!(config.keyboard.language, "system");
     let (parsed, warnings) =
         Config::from_json_report(r#"{"keyboard":{"language":"ar","theme":"dark"}}"#)
@@ -236,7 +246,7 @@ fn language_and_theme_follow_the_system_by_default_and_validate_codes() {
 fn customization_fields_default_and_validate() {
     let config = Config::default();
     assert_eq!(config.keyboard.digit_style, "latin");
-    assert!(config.keyboard.newline_key);
+    assert!(!config.keyboard.newline_key);
     assert!(!config.keyboard.language_beside_space);
     assert!(config.keyboard.key_text_color.is_none());
     assert!(config.keyboard.input_languages.is_empty());

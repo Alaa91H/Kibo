@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "មិនអាចប្រើបាន",
  "private_mode": "ឯកជន",
  "private_mode_tooltip": "របៀបឯកជន៖ គ្មានការរៀន ការណែនាំ ក្តារតម្បៀតខ្ទាស់ បណ្តាញ ឬសំឡេង",
- "private_mode_blocked": "របៀបឯកជនរារាំងសកម្មភាពនេះ"
+ "private_mode_blocked": "របៀបឯកជនរារាំងសកម្មភាពនេះ",
+ "settings_keyboard_width": "ទទឹងក្ដារចុច",
+ "settings_keyboard_height": "កម្ពស់ក្ដារចុច",
+ "settings_key_width": "ទទឹងគន្លឹះ",
+ "settings_emoji_button": "បង្ហាញប៊ូតុងរូបអារម្មណ៍",
+ "translate_input_translation": "ការបកប្រែ",
+ "translate_input_app": "វិនដូមេ",
+ "translate_input_tooltip": "ប្ដូរការវាយអក្សររវាងការបកប្រែ និងវិនដូមេ"
 }

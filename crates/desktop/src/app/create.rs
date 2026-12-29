@@ -34,7 +34,7 @@ impl KeyboardApp {
         let strings = strings(lang);
         let (layout, layout_name, active_input_language) = resolve_initial_layout(&config)?;
 
-        let shell = ui::build_shell(application, &strings);
+        let shell = ui::build_shell(application, &strings, &config.keyboard);
         let input_source = InputSource::detect();
         let (tray_tx, tray_rx) = mpsc::channel();
         let tray_labels = TrayLabels {
@@ -119,12 +119,14 @@ impl KeyboardApp {
         let input_languages_applied = config.keyboard.input_languages.clone();
         let state = Rc::new(RefCell::new(KeyboardApp {
             window: shell.window,
+            root: shell.root,
             rows_box: shell.rows_box,
             mode_button: shell.mode_button,
             emoji_button: shell.emoji_button,
             clip_button: shell.clip_button,
             private_button: shell.private_button,
             quick_button: shell.quick_button,
+            quick_label: shell.quick_label,
             quick_clear_button: shell.quick_clear_button,
             fn_button: shell.fn_button,
             edit_button: shell.edit_button,
@@ -135,11 +137,13 @@ impl KeyboardApp {
             bubble_buttons: Vec::new(),
             bubble_anchor: None,
             translate_window: shell.translate_window,
+            translate_root: shell.translate_root,
             translate_target: shell.translate_target,
             translate_source: shell.translate_source,
             translate_swap: shell.translate_swap,
             translate_consent: shell.translate_consent,
-            translate_entry: shell.translate_entry,
+            translate_input: shell.translate_input,
+            translate_focus: shell.translate_focus,
             translate_run: shell.translate_run,
             translate_undo: shell.translate_undo,
             translate_close: shell.translate_close,
@@ -181,6 +185,7 @@ impl KeyboardApp {
             started: std::time::Instant::now(),
             edit_select_mode: false,
             edit_terminal_mode: false,
+            symbol_page: 0,
             bubble_visible: false,
             bubble_key: String::new(),
             bubble_options: Vec::new(),
@@ -211,6 +216,7 @@ impl KeyboardApp {
             translate_placed: false,
             x11_hidden: false,
             x11_restore_focus: previous_active,
+            overlay_restore_focus: None,
             wayland_side: margins.0,
             wayland_bottom: margins.1,
             tray_active,
@@ -221,6 +227,7 @@ impl KeyboardApp {
             clipboard_status: None,
             clipboard_rx,
             translator_open: false,
+            translator_input_active: true,
             language_pick_source: false,
             language_page: 0,
             transient: TransientState::new(),
@@ -304,7 +311,14 @@ impl KeyboardApp {
             let st_bar_realize = Rc::clone(&state);
             state.borrow().translate_window.connect_realize(move |win| {
                 match x11::x11_window_id(win) {
-                    Ok(xid) => st_bar_realize.borrow_mut().translate_xid = Some(xid),
+                    Ok(xid) => {
+                        st_bar_realize.borrow_mut().translate_xid = Some(xid);
+                        // DOCK type and no-focus hints before the first map so
+                        // the bar never takes keyboard focus from the app.
+                        if let Err(err) = x11::apply_overlay_x11_hints(xid, true, true) {
+                            eprintln!("vkbd: translation bar X11 hints failed: {err:#}");
+                        }
+                    }
                     Err(err) => eprintln!("vkbd: cannot read the translation bar X11 id: {err:#}"),
                 }
             });
@@ -316,7 +330,14 @@ impl KeyboardApp {
             let st_suggest_realize = Rc::clone(&state);
             state.borrow().suggest_window.connect_realize(move |win| {
                 match x11::x11_window_id(win) {
-                    Ok(xid) => st_suggest_realize.borrow_mut().suggest_xid = Some(xid),
+                    Ok(xid) => {
+                        st_suggest_realize.borrow_mut().suggest_xid = Some(xid);
+                        // DOCK type and no-focus hints before the first map;
+                        // the strip must never take keyboard focus from the app.
+                        if let Err(err) = x11::apply_overlay_x11_hints(xid, true, true) {
+                            eprintln!("vkbd: suggestion window X11 hints failed: {err:#}");
+                        }
+                    }
                     Err(err) => {
                         eprintln!("vkbd: cannot read the suggestion window X11 id: {err:#}")
                     }
@@ -336,6 +357,35 @@ impl KeyboardApp {
 
         window::spawn_tray_poller(&state, application);
         crate::clipboard::spawn_expiry_timer(&state);
+        #[cfg(not(target_os = "linux"))]
+        {
+            // Windows/macOS: keep the visible keyboard and its overlay bars in
+            // the topmost band while always-on-top is enabled, in case another
+            // topmost or fullscreen window changes the Z order.
+            let guard_state = Rc::clone(&state);
+            gtk::glib::timeout_add_seconds_local(1, move || {
+                let (keyboard, bar, strip, above, bar_open) = {
+                    let s = guard_state.borrow();
+                    (
+                        s.window.clone(),
+                        s.translate_window.clone(),
+                        s.suggest_window.clone(),
+                        s.config.keyboard.always_on_top,
+                        s.translator_open,
+                    )
+                };
+                if keyboard.is_visible() && above {
+                    crate::desktop::reassert_above(&keyboard);
+                }
+                if bar_open && bar.is_visible() {
+                    crate::desktop::reassert_above(&bar);
+                }
+                if strip.is_visible() && (above || bar_open) {
+                    crate::desktop::reassert_above(&strip);
+                }
+                gtk::glib::ControlFlow::Continue
+            });
+        }
         crate::gamepad_ui::start(&state);
         if test_io {
             window::spawn_stdin_poller(&state, application);

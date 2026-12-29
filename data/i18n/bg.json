@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Недостъпен",
  "private_mode": "Личен",
  "private_mode_tooltip": "Личен режим: без обучение, предложения, клипборд, мрежа или звуци",
- "private_mode_blocked": "Личният режим блокира това действие"
+ "private_mode_blocked": "Личният режим блокира това действие",
+ "settings_keyboard_width": "Ширина на клавиатурата",
+ "settings_keyboard_height": "Височина на клавиатурата",
+ "settings_key_width": "Ширина на ключа",
+ "settings_emoji_button": "Показване на бутона за емотикони",
+ "translate_input_translation": "Превод",
+ "translate_input_app": "Основен прозорец",
+ "translate_input_tooltip": "Превключване на писане между превода и основния прозорец"
 }

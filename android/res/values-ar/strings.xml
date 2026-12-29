@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kibo</string>
+    <string name="ime_name">لوحة مفاتيح Kibo</string>
+    <string name="main_tagline">لوحة مفاتيح عربية وإنجليزية لأندرويد</string>
+    <string name="status_title">حالة لوحة المفاتيح</string>
+    <string name="status_enabled">لوحة مفاتيح Kibo مفعّلة</string>
+    <string name="status_disabled">لوحة مفاتيح Kibo غير مفعّلة بعد</string>
+    <string name="status_selected">لوحة مفاتيح Kibo هي الكيبورد الحالي</string>
+    <string name="status_not_selected">لوحة مفاتيح Kibo ليست الكيبورد المحدد</string>
+    <string name="hint_settings">شغّل «لوحة مفاتيح Kibo» من قائمة لوحات المفاتيح، ثم ارجع إلى هنا.</string>
+    <string name="hint_picker">اختر «لوحة مفاتيح Kibo» من قائمة لوحات المفاتيح.</string>
+    <string name="hint_ready">جاهز للكتابة. جرّب الحقل أدناه.</string>
+    <string name="step_enable">١. فعّل لوحة المفاتيح</string>
+    <string name="step_select">٢. اختر لوحة المفاتيح</string>
+    <string name="step_test">٣. جرّب الكتابة</string>
+    <string name="action_enable">تفعيل لوحة المفاتيح</string>
+    <string name="action_select">اختيار لوحة المفاتيح</string>
+    <string name="action_test">إظهار الكيبورد</string>
+    <string name="test_hint">اضغط هنا واكتب بلوحة مفاتيح Kibo…</string>
+    <string name="footer_privacy">لا يحفظ Kibo ما تكتبه.</string>
+    <string name="key_space_arabic">العربية</string>
+    <string name="key_space">English</string>
+    <string name="key_symbols">\?123</string>
+    <string name="key_symbols_more">=\\&lt;</string>
+    <string name="key_letters">abc</string>
+    <string name="key_letters_arabic">أ ب ج</string>
+    <string name="key_language">ع/EN</string>
+</resources>

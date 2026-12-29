@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Ikke tilgængelig",
  "private_mode": "Privat",
  "private_mode_tooltip": "Privat tilstand: ingen læring, forslag, udklipsholder, netværk eller lyde",
- "private_mode_blocked": "Privat tilstand blokerer denne handling"
+ "private_mode_blocked": "Privat tilstand blokerer denne handling",
+ "settings_keyboard_width": "Tastaturbredde (px)",
+ "settings_keyboard_height": "Tastaturhøjde (px)",
+ "settings_key_width": "Tastebredde (%)",
+ "settings_emoji_button": "Vis emoji-knap",
+ "translate_input_translation": "Oversættelse",
+ "translate_input_app": "Hovedapp",
+ "translate_input_tooltip": "Skift skrivning mellem oversættelsesfeltet og hovedappvinduet"
 }

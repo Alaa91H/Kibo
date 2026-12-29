@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "မရနိုင်ပါ",
  "private_mode": "ကိုယ်ပိုင်",
  "private_mode_tooltip": "ကိုယ်ပိုင်မုဒ်- သင်ယူခြင်း၊ အကြံပြုချက်များ၊ ကလစ်ဘုတ်၊ ကွန်ရက် သို့မဟုတ် အသံများ မရှိပါ",
- "private_mode_blocked": "ကိုယ်ပိုင်မုဒ်သည် ဤလုပ်ဆောင်ချက်ကို ပိတ်ဆို့သည်"
+ "private_mode_blocked": "ကိုယ်ပိုင်မုဒ်သည် ဤလုပ်ဆောင်ချက်ကို ပိတ်ဆို့သည်",
+ "settings_keyboard_width": "ကီးဘုတ်အကျယ်",
+ "settings_keyboard_height": "ကီးဘုတ်အမြင့်",
+ "settings_key_width": "သော့အကျယ်",
+ "settings_emoji_button": "အီမိုဂျီခလုတ်ပြပါ",
+ "translate_input_translation": "ဘာသာပြန်ခြင်း",
+ "translate_input_app": "ပင်မဝင်းဒိုး",
+ "translate_input_tooltip": "ဘာသာပြန်ခြင်းနှင့် ပင်မဝင်းဒိုးကြား စာရိုက်ခြင်းကို ပြောင်းပါ"
 }

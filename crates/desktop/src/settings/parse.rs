@@ -30,6 +30,7 @@ pub(crate) enum FlagSetting {
     Haptics,
     Gamepad,
     NewlineKey,
+    EmojiButton,
     LanguageBesideSpace,
 }
 
@@ -48,7 +49,10 @@ pub(crate) enum NumberSetting {
     HintSize,
     KeySpacing,
     CornerRadius,
+    WindowWidth,
+    WindowHeight,
     FontSize,
+    KeyWidth,
     KeyHeight,
     Opacity,
     PositionX,
@@ -85,7 +89,13 @@ impl SettingValue {
             Self::Margin(..)
                 | Self::Position(..)
                 | Self::Text(TextSetting::PositionMode, _)
-                | Self::Number(NumberSetting::PositionX | NumberSetting::PositionY, _)
+                | Self::Number(
+                    NumberSetting::PositionX
+                        | NumberSetting::PositionY
+                        | NumberSetting::WindowWidth
+                        | NumberSetting::WindowHeight,
+                    _,
+                )
         )
     }
 
@@ -316,6 +326,15 @@ pub(crate) fn parse_setting(key: &str, value: &str) -> Result<SettingValue, &'st
         "font_size" => parse_u32(value, FONT_SIZE_MIN, FONT_SIZE_MAX)
             .map(|v| SettingValue::Number(NumberSetting::FontSize, v))
             .ok_or("invalid font_size"),
+        "window_width" => parse_u32(value, WINDOW_WIDTH_MIN, WINDOW_WIDTH_MAX)
+            .map(|v| SettingValue::Number(NumberSetting::WindowWidth, v))
+            .ok_or("invalid window_width"),
+        "window_height" => parse_u32(value, WINDOW_HEIGHT_MIN, WINDOW_HEIGHT_MAX)
+            .map(|v| SettingValue::Number(NumberSetting::WindowHeight, v))
+            .ok_or("invalid window_height"),
+        "key_width" => parse_u32(value, KEY_WIDTH_MIN, KEY_WIDTH_MAX)
+            .map(|v| SettingValue::Number(NumberSetting::KeyWidth, v))
+            .ok_or("invalid key_width"),
         "key_height" => parse_u32(value, KEY_HEIGHT_MIN, KEY_HEIGHT_MAX)
             .map(|v| SettingValue::Number(NumberSetting::KeyHeight, v))
             .ok_or("invalid key_height"),
@@ -338,6 +357,9 @@ pub(crate) fn parse_setting(key: &str, value: &str) -> Result<SettingValue, &'st
         "newline_key" => parse_bool(value)
             .map(|v| SettingValue::Flag(FlagSetting::NewlineKey, v))
             .ok_or("invalid newline_key"),
+        "emoji_button" => parse_bool(value)
+            .map(|v| SettingValue::Flag(FlagSetting::EmojiButton, v))
+            .ok_or("invalid emoji_button"),
         "language_beside_space" => parse_bool(value)
             .map(|v| SettingValue::Flag(FlagSetting::LanguageBesideSpace, v))
             .ok_or("invalid language_beside_space"),

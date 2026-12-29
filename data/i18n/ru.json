@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Недоступен",
  "private_mode": "Приватный",
  "private_mode_tooltip": "Приватный режим: без обучения, подсказок, буфера обмена, сети и звуков",
- "private_mode_blocked": "Приватный режим блокирует это действие"
+ "private_mode_blocked": "Приватный режим блокирует это действие",
+ "settings_keyboard_width": "Ширина клавиатуры",
+ "settings_keyboard_height": "Высота клавиатуры",
+ "settings_key_width": "Ширина ключа",
+ "settings_emoji_button": "Показать кнопку эмодзи",
+ "translate_input_translation": "Перевод",
+ "translate_input_app": "Основное окно",
+ "translate_input_tooltip": "Переключение ввода между переводом и основным окном"
 }

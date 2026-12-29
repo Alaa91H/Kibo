@@ -21,7 +21,7 @@ const REPEAT_DELAY_MS: u64 = 450;
 /// Interval between repeated key taps.
 const REPEAT_INTERVAL_MS: u64 = 70;
 /// Extra gap in the middle of each key row for the split layout (KBoard K3).
-const SPLIT_GAP_PX: i32 = 36;
+pub(crate) const SPLIT_GAP_PX: i32 = 36;
 
 fn is_repeatable(kind: &KeyKind) -> bool {
     matches!(kind, KeyKind::Text(text) if text == " ")

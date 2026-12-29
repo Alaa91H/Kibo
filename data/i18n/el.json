@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Μη διαθέσιμος",
  "private_mode": "Ιδιωτικό",
  "private_mode_tooltip": "Ιδιωτική λειτουργία: χωρίς μάθηση, προτάσεις, πρόχειρο, δίκτυο ή ήχους",
- "private_mode_blocked": "Η ιδιωτική λειτουργία μπλοκάρει αυτή την ενέργεια"
+ "private_mode_blocked": "Η ιδιωτική λειτουργία μπλοκάρει αυτή την ενέργεια",
+ "settings_keyboard_width": "Πλάτος πληκτρολογίου",
+ "settings_keyboard_height": "Ύψος πληκτρολογίου",
+ "settings_key_width": "Πλάτος κλειδιού",
+ "settings_emoji_button": "Εμφάνιση κουμπιού εικονιδίων",
+ "translate_input_translation": "Μετάφραση",
+ "translate_input_app": "Κύριο παράθυρο",
+ "translate_input_tooltip": "Εναλλαγή πληκτρολόγησης μεταξύ μετάφρασης και κύριου παραθύρου"
 }

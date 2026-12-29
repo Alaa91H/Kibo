@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Indisponible",
  "private_mode": "Privé",
  "private_mode_tooltip": "Mode privé : sans apprentissage, suggestions, presse-papiers, réseau ni sons",
- "private_mode_blocked": "Le mode privé bloque cette action"
+ "private_mode_blocked": "Le mode privé bloque cette action",
+ "settings_keyboard_width": "Largeur du clavier (px)",
+ "settings_keyboard_height": "Hauteur du clavier (px)",
+ "settings_key_width": "Largeur de touche (%)",
+ "settings_emoji_button": "Afficher le bouton emoji",
+ "translate_input_translation": "Traduction",
+ "translate_input_app": "Application principale",
+ "translate_input_tooltip": "Basculer la saisie entre le champ de traduction et la fenêtre de l'application principale"
 }

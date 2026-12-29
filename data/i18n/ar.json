@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "غير متوفر",
  "private_mode": "الوضع الخاص",
  "private_mode_tooltip": "الوضع الخاص: بلا تعلّم أو اقتراحات أو حافظة أو شبكة أو أصوات",
- "private_mode_blocked": "الوضع الخاص يمنع هذا الإجراء"
+ "private_mode_blocked": "الوضع الخاص يمنع هذا الإجراء",
+ "settings_keyboard_width": "عرض لوحة المفاتيح",
+ "settings_keyboard_height": "ارتفاع لوحة المفاتيح",
+ "settings_key_width": "عرض المفاتيح",
+ "settings_emoji_button": "إظهار زر الرموز التعبيرية",
+ "translate_input_translation": "الترجمة",
+ "translate_input_app": "النافذة الرئيسية",
+ "translate_input_tooltip": "التبديل بين الكتابة في الترجمة والنافذة الرئيسية"
 }

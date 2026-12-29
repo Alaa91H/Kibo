@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Inte tillgänglig",
  "private_mode": "Privat",
  "private_mode_tooltip": "Privatläge: ingen inlärning, förslag, urklipp, nätverk eller ljud",
- "private_mode_blocked": "Privatläget blockerar denna åtgärd"
+ "private_mode_blocked": "Privatläget blockerar denna åtgärd",
+ "settings_keyboard_width": "Tangentbordsbredd (px)",
+ "settings_keyboard_height": "Tangentbordshöjd (px)",
+ "settings_key_width": "Tangentbredd (%)",
+ "settings_emoji_button": "Visa emoji-knapp",
+ "translate_input_translation": "Översättning",
+ "translate_input_app": "Huvudapp",
+ "translate_input_tooltip": "Växla skrivande mellan översättningsrutan och huvudappens fönster"
 }

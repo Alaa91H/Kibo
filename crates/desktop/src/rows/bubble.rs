@@ -102,7 +102,14 @@ pub(crate) fn show_bubble(
         bubble.remove(&child);
     }
     let mut buttons = Vec::new();
-    for option in options {
+    // Gboard punctuation popup: 8 columns by 2 rows. Shorter lists (Arabic
+    // letter forms, skin tones) keep one tidy row above the key.
+    let columns = options.len().clamp(1, 8);
+    let grid = gtk::Grid::new();
+    grid.set_row_spacing(6);
+    grid.set_column_spacing(4);
+    grid.set_halign(gtk::Align::Center);
+    for (index, option) in options.iter().enumerate() {
         let button = Button::with_label(&display_label(option));
         button.set_focus_on_click(false);
         button.set_can_focus(false);
@@ -115,9 +122,16 @@ pub(crate) fn show_bubble(
             button.add_css_class("vk-emoji-glyph");
             crate::emoji_font::apply_button_font(&button);
         }
-        bubble.append(&button);
+        grid.attach(
+            &button,
+            (index % columns) as i32,
+            (index / columns) as i32,
+            1,
+            1,
+        );
         buttons.push(button);
     }
+    bubble.append(&grid);
     open_popover(state, anchor, false);
     {
         let mut st = state.borrow_mut();

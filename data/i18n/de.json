@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Nicht verfügbar",
  "private_mode": "Privat",
  "private_mode_tooltip": "Privatmodus: kein Lernen, keine Vorschläge, Zwischenablage, Netzwerk oder Töne",
- "private_mode_blocked": "Der Privatmodus blockiert diese Aktion"
+ "private_mode_blocked": "Der Privatmodus blockiert diese Aktion",
+ "settings_keyboard_width": "Tastaturbreite (px)",
+ "settings_keyboard_height": "Tastaturhöhe (px)",
+ "settings_key_width": "Tastenbreite (%)",
+ "settings_emoji_button": "Emoji-Schaltfläche anzeigen",
+ "translate_input_translation": "Übersetzung",
+ "translate_input_app": "Hauptanwendung",
+ "translate_input_tooltip": "Eingabe zwischen Übersetzungsfeld und Hauptfenster der Anwendung wechseln"
 }

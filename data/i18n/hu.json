@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Nem elérhető",
  "private_mode": "Privát",
  "private_mode_tooltip": "Privát mód: nincs tanulás, javaslat, vágólap, hálózat vagy hang",
- "private_mode_blocked": "A privát mód blokkolja ezt a műveletet"
+ "private_mode_blocked": "A privát mód blokkolja ezt a műveletet",
+ "settings_keyboard_width": "Billentyűzet szélessége (px)",
+ "settings_keyboard_height": "Billentyűzet magassága (px)",
+ "settings_key_width": "Billentyű szélessége (%)",
+ "settings_emoji_button": "Emoji gomb megjelenítése",
+ "translate_input_translation": "Fordítás",
+ "translate_input_app": "Fő alkalmazás",
+ "translate_input_tooltip": "Gépelés váltása a fordítás mező és a fő alkalmazás ablaka között"
 }

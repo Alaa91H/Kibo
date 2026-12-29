@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "கிடைக்கவில்லை",
  "private_mode": "தனிப்பட்ட",
  "private_mode_tooltip": "தனிப்பட்ட பயன்முறை: கற்றல், பரிந்துரைகள், ஒட்டுபலகை, வலைப்பிணைப்பு அல்லது ஒலிகள் இல்லை",
- "private_mode_blocked": "தனிப்பட்ட பயன்முறை இந்தச் செயலைத் தடுக்கிறது"
+ "private_mode_blocked": "தனிப்பட்ட பயன்முறை இந்தச் செயலைத் தடுக்கிறது",
+ "settings_keyboard_width": "விசைப்பலகை அகலம்",
+ "settings_keyboard_height": "விசைப்பலகை உயரம்",
+ "settings_key_width": "முக்கிய அகலம்",
+ "settings_emoji_button": "ஈமோஜி பொத்தானைக் காட்டு",
+ "translate_input_translation": "மொழிபெயர்ப்பு",
+ "translate_input_app": "பிரதான சாளரம்",
+ "translate_input_tooltip": "மொழிபெயர்ப்புக்கும் பிரதான சாளரத்திற்கும் இடையே தட்டச்சு மாற்றம்"
 }

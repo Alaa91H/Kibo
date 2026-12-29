@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "ไม่พร้อมใช้งาน",
  "private_mode": "ส่วนตัว",
  "private_mode_tooltip": "โหมดส่วนตัว: ไม่มีการเรียนรู้ คำแนะนำ คลิปบอร์ด เครือข่าย หรือเสียง",
- "private_mode_blocked": "โหมดส่วนตัวบล็อกการกระทำนี้"
+ "private_mode_blocked": "โหมดส่วนตัวบล็อกการกระทำนี้",
+ "settings_keyboard_width": "ความกว้างคีย์บอร์ด",
+ "settings_keyboard_height": "ความสูงคีย์บอร์ด",
+ "settings_key_width": "ความกว้างของคีย์",
+ "settings_emoji_button": "แสดงปุ่มอีโมจิ",
+ "translate_input_translation": "การแปล",
+ "translate_input_app": "หน้าต่างหลัก",
+ "translate_input_tooltip": "สลับการพิมพ์ระหว่างการแปลกับหน้าต่างหลัก"
 }

@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Kullanılamıyor",
  "private_mode": "Özel",
  "private_mode_tooltip": "Özel mod: öğrenme, öneri, pano, ağ veya ses yok",
- "private_mode_blocked": "Özel mod bu işlemi engeller"
+ "private_mode_blocked": "Özel mod bu işlemi engeller",
+ "settings_keyboard_width": "Klavye genişliği (px)",
+ "settings_keyboard_height": "Klavye yüksekliği (px)",
+ "settings_key_width": "Tuş genişliği (%)",
+ "settings_emoji_button": "Emoji düğmesini göster",
+ "translate_input_translation": "Çeviri",
+ "translate_input_app": "Ana uygulama",
+ "translate_input_tooltip": "Yazmayı çeviri kutusu ile ana uygulama penceresi arasında değiştir"
 }

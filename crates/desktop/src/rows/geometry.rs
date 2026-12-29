@@ -140,11 +140,17 @@ pub(crate) fn emit_geometry(
         }
     }
     if st.translator_open {
-        buttons.push(("tr_target", &st.translate_target));
-        buttons.push(("tr_source", &st.translate_source));
-        buttons.push(("tr_swap", &st.translate_swap));
-        buttons.push(("tr_run", &st.translate_run));
-        buttons.push(("tr_close", &st.translate_close));
+        for (name, button) in [
+            ("tr_target", &st.translate_target),
+            ("tr_source", &st.translate_source),
+            ("tr_swap", &st.translate_swap),
+            ("tr_run", &st.translate_run),
+            ("tr_close", &st.translate_close),
+        ] {
+            if let Some((x, y)) = crate::ui::translate_bar::button_point_in_keyboard(&st, button) {
+                extra.push(format!("VKBD button name={name} x={x:.0} y={y:.0}"));
+            }
+        }
     }
     for (name, button) in buttons {
         if let Some(bounds) = button.compute_bounds(window) {
@@ -176,16 +182,15 @@ pub(crate) fn emit_geometry(
     }
 }
 
-/// Side keys (Shift, Backspace) take 1.5 key units on a Gboard-style row.
+/// Root content width shared with the window metrics helper.
+pub(crate) use crate::window_metrics::content_width;
+
+/// Side keys (Shift, Backspace) take 1.5 key units on a key row.
 pub(crate) const SIDE_KEY_RATIO: f32 = 1.5;
-/// Width of the punctuation and period keys in the bottom row.
-pub(crate) const PUNCT_KEY_WIDTH: i32 = 62;
-/// Width of the Enter key in the bottom row.
-pub(crate) const ENTER_KEY_WIDTH: i32 = 82;
-
-/// Content width of the window (768 px minus the two 8 px side margins).
-pub(crate) const ROW_WIDTH_PX: f32 = 752.0;
-
+/// Bottom-row punctuation width as a fraction of the keyboard content width.
+const PUNCT_RATIO: f32 = 62.0 / 752.0;
+/// Bottom-row outer pills (?123 and Enter) are wider than normal keys.
+const SIDE_PILL_RATIO: f32 = 98.0 / 752.0;
 /// How one key row is laid out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RowStyle {
@@ -195,7 +200,7 @@ pub(crate) enum RowStyle {
     Sided { left: bool, right: bool },
     /// Gboard equal-width key grid that fills the window width.
     Grid,
-    /// Natural-width keys centered in the row (emoji, clipboard, panels).
+    /// Natural-width keys centered in the row (non-Gboard custom layouts).
     Centered,
 }
 
@@ -208,25 +213,6 @@ pub(crate) fn row_style(row: &[KeySpec], gboard: bool) -> RowStyle {
         .any(|key| matches!(key.kind, KeyKind::Control(ControlKey::Enter)));
     if gboard && has_space && has_enter {
         return RowStyle::Bottom;
-    }
-    // Clipboard controls (including the page controls) use their natural
-    // widths instead of an equal-width grid: seven equal keys with long
-    // labels would otherwise push the keyboard wider than the screen.
-    if gboard
-        && row.iter().any(|key| {
-            matches!(
-                key.kind,
-                KeyKind::ClipPause
-                    | KeyKind::ClipClear
-                    | KeyKind::ClipManage
-                    | KeyKind::ClipFilter
-                    | KeyKind::ClipPagePrev
-                    | KeyKind::ClipPageIndicator
-                    | KeyKind::ClipPageNext
-            )
-        })
-    {
-        return RowStyle::Centered;
     }
     if gboard {
         let left = matches!(row.first().map(|key| &key.kind), Some(KeyKind::Shift));
@@ -242,177 +228,136 @@ pub(crate) fn row_style(row: &[KeySpec], gboard: bool) -> RowStyle {
     RowStyle::Centered
 }
 
-/// True when `row` is the staggered second letter row: all plain text keys and
-/// one key shorter than a plain previous row. Returns the inset in pixels.
-pub(crate) fn stagger_inset(row: &[KeySpec], prev: Option<&[KeySpec]>) -> Option<i32> {
-    let plain = |keys: &[KeySpec]| {
-        !keys.is_empty()
-            && keys
-                .iter()
-                .all(|key| matches!(key.kind, KeyKind::Text(_)) && key.label != " ")
-    };
-    if !plain(row) {
-        return None;
+/// Convert `keyboard.key_width` percent into a layout multiplier.
+pub(crate) fn key_scale(percent: u32) -> f32 {
+    percent as f32 / 100.0
+}
+
+/// Extra width reserved for the split-keyboard center gap on a row.
+fn split_extra(split_keyboard: bool, total_keys: usize) -> f32 {
+    if split_keyboard && total_keys >= 4 {
+        super::SPLIT_GAP_PX as f32
+    } else {
+        0.0
     }
-    let prev = prev?;
-    if !plain(prev) || prev.len() != row.len() + 1 {
-        return None;
-    }
-    Some((ROW_WIDTH_PX / prev.len() as f32 / 2.0).round() as i32)
 }
 
 pub(crate) fn split_gap() -> gtk::Box {
     let gap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    gap.set_size_request(SPLIT_GAP_PX, 1);
+    gap.set_size_request(super::SPLIT_GAP_PX, 1);
     gap
-}
-
-/// Equal-width cells that share the width they are given.
-pub(crate) fn filled_cells(cells: &[gtk::Widget], key_spacing: i32) -> gtk::Box {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, key_spacing);
-    row.set_homogeneous(true);
-    for cell in cells {
-        cell.set_hexpand(true);
-        cell.set_halign(gtk::Align::Fill);
-        cell.set_valign(gtk::Align::Fill);
-        row.append(cell);
-    }
-    row
-}
-
-/// Two clusters around the split-keyboard center gap.
-pub(crate) fn split_fill(cells: &[gtk::Widget], split: usize, key_spacing: i32) -> gtk::Widget {
-    let left = filled_cells(&cells[..split], key_spacing);
-    let right = filled_cells(&cells[split..], key_spacing);
-    left.set_hexpand(true);
-    right.set_hexpand(true);
-    let outer = gtk::Box::new(gtk::Orientation::Horizontal, key_spacing);
-    outer.set_halign(gtk::Align::Fill);
-    outer.set_hexpand(true);
-    outer.append(&left);
-    outer.append(&split_gap());
-    outer.append(&right);
-    outer.upcast()
-}
-
-/// Cells that fill the available width; with a split keyboard they form two
-/// equal halves around the center gap.
-pub(crate) fn fill_area(
-    cells: &[gtk::Widget],
-    key_spacing: i32,
-    split_keyboard: bool,
-) -> gtk::Widget {
-    if split_keyboard && cells.len() >= 4 {
-        split_fill(cells, cells.len() / 2, key_spacing)
-    } else {
-        filled_cells(cells, key_spacing).upcast()
-    }
 }
 
 /// Build one key row in the style chosen by [`row_style`].
 pub(crate) fn assemble_row(
-    row: &[KeySpec],
     cells: &[gtk::Widget],
-    style: RowStyle,
+    _style: RowStyle,
     key_spacing: i32,
     split_keyboard: bool,
 ) -> gtk::Widget {
-    match style {
-        RowStyle::Centered => {
-            let row_box = gtk::Box::new(gtk::Orientation::Horizontal, key_spacing);
-            row_box.set_halign(gtk::Align::Center);
-            let split = (split_keyboard && cells.len() >= 4).then_some(cells.len() / 2);
-            for (index, cell) in cells.iter().enumerate() {
-                if split == Some(index) {
-                    row_box.append(&split_gap());
-                }
-                row_box.append(cell);
-            }
-            row_box.upcast()
+    let row_box = gtk::Box::new(gtk::Orientation::Horizontal, key_spacing);
+    row_box.set_halign(gtk::Align::Center);
+    row_box.set_valign(gtk::Align::Fill);
+    row_box.set_vexpand(true);
+    let split = (split_keyboard && cells.len() >= 4).then_some(cells.len() / 2);
+    for (index, cell) in cells.iter().enumerate() {
+        if split == Some(index) {
+            row_box.append(&split_gap());
         }
-        RowStyle::Grid => fill_area(cells, key_spacing, split_keyboard),
-        RowStyle::Bottom => {
-            let row_box = gtk::Box::new(gtk::Orientation::Horizontal, key_spacing);
-            row_box.set_halign(gtk::Align::Fill);
-            row_box.set_hexpand(true);
-            let space = row
-                .iter()
-                .position(|key| matches!(&key.kind, KeyKind::Text(text) if text == " "));
-            for (index, cell) in cells.iter().enumerate() {
-                if Some(index) == space {
-                    cell.set_hexpand(true);
-                    cell.set_halign(gtk::Align::Fill);
-                }
-                row_box.append(cell);
-            }
-            row_box.upcast()
-        }
-        RowStyle::Sided { left, right } => {
-            let row_box = gtk::Box::new(gtk::Orientation::Horizontal, key_spacing);
-            row_box.set_halign(gtk::Align::Fill);
-            row_box.set_hexpand(true);
-            let start = usize::from(left);
-            let end = cells.len().saturating_sub(usize::from(right));
-            if left && let Some(cell) = cells.first() {
-                cell.set_valign(gtk::Align::Fill);
-                row_box.append(cell);
-            }
-            let inner = cells.get(start..end).unwrap_or(&[]);
-            if !inner.is_empty() {
-                let middle = fill_area(inner, key_spacing, split_keyboard);
-                middle.set_hexpand(true);
-                row_box.append(&middle);
-            }
-            if right && let Some(cell) = cells.last() {
-                cell.set_valign(gtk::Align::Fill);
-                row_box.append(cell);
-            }
-            row_box.upcast()
-        }
+        row_box.append(cell);
     }
+    row_box.upcast()
 }
 
-/// Width available to the keys of one row after the gaps between them.
-pub(crate) fn row_budget(total_keys: usize, key_spacing: i32) -> f32 {
-    ROW_WIDTH_PX - total_keys.saturating_sub(1) as f32 * key_spacing as f32
+/// Width of one Gboard-style key for a row of `total_keys` keys.
+///
+/// `content_px` is the width inside the window margins, `scale` is the
+/// `keyboard.key_width` multiplier and `split` reserves the split-keyboard
+/// center gap. The row always fits the keyboard at 100%; smaller values make
+/// smaller keys centered in the keyboard and larger values grow the window
+/// (or push the row) as requested.
+#[derive(Clone, Copy)]
+pub(crate) struct RowMetrics {
+    pub key_spacing: i32,
+    pub content_px: f32,
+    pub scale: f32,
+    pub split_keyboard: bool,
 }
 
-/// Width of one side key (Shift/Backspace), solved from the row budget so
-/// side keys take 1.5 key units and the inner keys share the remainder. The
-/// two side keys of the 13-key Arabic home row and of the 9-key English row
-/// both leave the inner keys above the 48 px minimum key width.
-pub(crate) fn side_key_width(total_keys: usize, sides: usize, key_spacing: i32) -> i32 {
-    if sides == 0 || total_keys <= sides {
-        return 0;
-    }
-    let inner = (total_keys - sides) as f32;
-    let width = row_budget(total_keys, key_spacing) * SIDE_KEY_RATIO
-        / (inner + SIDE_KEY_RATIO * sides as f32);
-    width.floor().max(0.0) as i32
-}
-
-/// Width of a Gboard-style key, or `None` when the row layout decides.
 pub(crate) fn gboard_width(
     spec: &KeySpec,
     col: usize,
     row: &[KeySpec],
     style: RowStyle,
-    key_spacing: i32,
+    metrics: RowMetrics,
 ) -> Option<i32> {
+    if style == RowStyle::Centered {
+        return None;
+    }
+    let RowMetrics {
+        key_spacing,
+        content_px,
+        scale,
+        split_keyboard,
+    } = metrics;
+    let gaps = row.len().saturating_sub(1) as f32 * key_spacing as f32;
+    let extra = split_extra(split_keyboard, row.len());
+    let target = (content_px * scale - extra).max(1.0);
     match style {
-        RowStyle::Bottom => match &spec.kind {
-            KeyKind::Control(ControlKey::Enter) => Some(ENTER_KEY_WIDTH),
-            KeyKind::Text(text) if text == " " => None,
-            _ => Some(PUNCT_KEY_WIDTH),
-        },
+        RowStyle::Bottom => {
+            let punct = (((content_px * PUNCT_RATIO) * scale).round().max(1.0)) as i32;
+            let side = (((content_px * SIDE_PILL_RATIO) * scale).round().max(1.0)) as i32;
+            let is_side = |index: usize, key: &KeySpec| {
+                index == 0 || matches!(key.kind, KeyKind::Control(ControlKey::Enter))
+            };
+            if matches!(&spec.kind, KeyKind::Text(text) if text == " ") {
+                let budget = (target - gaps).floor().max(1.0) as i32;
+                let fixed: i32 = row
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, key)| !matches!(&key.kind, KeyKind::Text(text) if text == " "))
+                    .map(|(index, key)| if is_side(index, key) { side } else { punct })
+                    .sum();
+                Some((budget - fixed).max(1))
+            } else if is_side(col, spec) {
+                Some(side)
+            } else {
+                Some(punct)
+            }
+        }
         RowStyle::Sided { left, right } => {
             let sides = usize::from(left) + usize::from(right);
-            let side = side_key_width(row.len(), sides, key_spacing);
-            let left_key = col == 0 && matches!(spec.kind, KeyKind::Shift);
-            let right_key = col + 1 == row.len()
-                && matches!(spec.kind, KeyKind::Control(ControlKey::Backspace));
-            (left_key || right_key).then_some(side)
+            let budget = (target - gaps).floor().max(1.0) as i32;
+            if sides == 0 || row.len() <= sides {
+                let base = budget / row.len().max(1) as i32;
+                let rem = budget % row.len().max(1) as i32;
+                return Some((base + i32::from((col as i32) < rem)).max(1));
+            }
+            let inner = (row.len() - sides) as f32;
+            let unit = budget as f32 / (inner + SIDE_KEY_RATIO * sides as f32);
+            let side_width = (unit * SIDE_KEY_RATIO).round().max(1.0) as i32;
+            let is_side = (col == 0 && left)
+                || (col + 1 == row.len()
+                    && matches!(spec.kind, KeyKind::Control(ControlKey::Backspace)));
+            if is_side {
+                return Some(side_width);
+            }
+            // Distribute the remaining whole pixels across inner keys so the
+            // complete row (with gaps) always fits the keyboard width exactly.
+            let inner_count = row.len() - sides;
+            let remaining = (budget - side_width * sides as i32).max(inner_count as i32);
+            let base = remaining / inner_count as i32;
+            let rem = remaining % inner_count as i32;
+            let inner_index = col.saturating_sub(usize::from(left)) as i32;
+            Some((base + i32::from(inner_index < rem)).max(1))
         }
-        RowStyle::Grid | RowStyle::Centered => None,
+        RowStyle::Grid => {
+            let n = row.len().max(1) as i32;
+            let budget = (target - gaps).floor().max(1.0) as i32;
+            let base = budget / n;
+            let rem = budget % n;
+            Some((base + i32::from((col as i32) < rem)).max(1))
+        }
+        RowStyle::Centered => None,
     }
 }

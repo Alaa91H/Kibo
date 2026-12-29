@@ -53,6 +53,12 @@ fn new_setting_values_reach_the_config() {
     for value in [
         SettingValue::Text(TextSetting::DigitStyle, "arabic".into()),
         SettingValue::Flag(FlagSetting::NewlineKey, true),
+        SettingValue::Flag(FlagSetting::EmojiButton, false),
+        SettingValue::Number(NumberSetting::WindowWidth, 700),
+        SettingValue::Number(NumberSetting::WindowHeight, 240),
+        SettingValue::Number(NumberSetting::KeyWidth, 125),
+        SettingValue::Number(NumberSetting::KeyHeight, 34),
+        SettingValue::Number(NumberSetting::FontSize, 24),
         SettingValue::Flag(FlagSetting::LanguageBesideSpace, true),
         SettingValue::KeyTextColor(Some("#aabbcc".into())),
         SettingValue::InputLanguages(vec!["ara".into(), "us".into()]),
@@ -67,6 +73,12 @@ fn new_setting_values_reach_the_config() {
     assert_eq!(cfg.keyboard.digit_style, "arabic");
     assert!(cfg.keyboard.newline_key);
     assert!(cfg.keyboard.language_beside_space);
+    assert!(!cfg.keyboard.emoji_button);
+    assert_eq!(cfg.keyboard.window_width, 700);
+    assert_eq!(cfg.keyboard.window_height, 240);
+    assert_eq!(cfg.keyboard.key_width, 125);
+    assert_eq!(cfg.keyboard.key_height, 34);
+    assert_eq!(cfg.keyboard.font_size, 24);
     assert_eq!(cfg.keyboard.key_text_color, None);
     assert_eq!(cfg.keyboard.input_languages, vec!["ara", "us"]);
     assert_eq!(cfg.keyboard.position_mode, "custom");
@@ -93,7 +105,7 @@ fn every_setting_key_parses_and_changes_config() {
         ("side_margin", "40"),
         ("bottom_margin", "40"),
         ("always_on_top", "off"),
-        ("number_row", "on"),
+        ("number_row", "off"),
         ("suggestions", "off"),
         ("learning", "off"),
         ("autocorrect", "on"),
@@ -120,15 +132,19 @@ fn every_setting_key_parses_and_changes_config() {
         ("layout_file", "/tmp/layout.json"),
         ("key_spacing", "8"),
         ("corner_radius", "12"),
-        ("theme", "dark"),
+        ("theme", "light"),
         ("language", "ar"),
         ("font_size", "20"),
+        ("window_width", "700"),
+        ("window_height", "240"),
+        ("key_width", "120"),
         ("key_height", "50"),
+        ("emoji_button", "off"),
         ("opacity", "90"),
         ("long_press", "off"),
         ("long_press_delay", "600"),
         ("digit_style", "arabic"),
-        ("newline_key", "off"),
+        ("newline_key", "on"),
         ("language_beside_space", "on"),
         ("key_text_color", "#aabbcc"),
         ("input_languages", "ara,us"),
@@ -137,7 +153,7 @@ fn every_setting_key_parses_and_changes_config() {
         ("position_x", "40"),
         ("position_y", "60"),
     ];
-    assert_eq!(entries.len(), 46);
+    assert_eq!(entries.len(), 50);
     for (key, value) in entries {
         let expected_position = matches!(
             key,
@@ -147,6 +163,8 @@ fn every_setting_key_parses_and_changes_config() {
                 | "position_y"
                 | "bottom_margin"
                 | "side_margin"
+                | "window_width"
+                | "window_height"
         );
         match parse_setting(key, value) {
             Ok(parsed) => {

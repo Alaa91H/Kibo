@@ -18,6 +18,23 @@ use x11rb::wrapper::ConnectionExt as _;
 /// window crashes Openbox 3.6.1 (SIGSEGV). The WM_TAKE_FOCUS removal and EWMH
 /// state are still applied.
 pub(crate) fn apply_x11_hints(xid: u32, keep_above: bool, set_wm_hints: bool) -> Result<()> {
+    apply_hints(xid, keep_above, set_wm_hints, "_NET_WM_WINDOW_TYPE_UTILITY")
+}
+
+/// Hints for overlay windows (suggestion strip, translation bar). They are
+/// DOCK windows so window managers keep them above and never give them focus
+/// on map or click, even though GTK rewrites WM_HINTS (input=True) when it maps
+/// them. As with `apply_x11_hints`, `set_wm_hints` must stay false after the
+/// first map (changing WM_HINTS on a managed window crashes Openbox 3.6.1).
+pub(crate) fn apply_overlay_x11_hints(
+    xid: u32,
+    keep_above: bool,
+    set_wm_hints: bool,
+) -> Result<()> {
+    apply_hints(xid, keep_above, set_wm_hints, "_NET_WM_WINDOW_TYPE_DOCK")
+}
+
+fn apply_hints(xid: u32, keep_above: bool, set_wm_hints: bool, window_type: &str) -> Result<()> {
     let (conn, screen) = x11rb::connect(None).context("x11rb connect")?;
     let root = conn.setup().roots[screen].root;
     let intern = |name: &str| -> Result<u32> {
@@ -62,13 +79,13 @@ pub(crate) fn apply_x11_hints(xid: u32, keep_above: bool, set_wm_hints: bool) ->
     .context("set _NET_WM_STATE")?;
 
     let net_wm_window_type = intern("_NET_WM_WINDOW_TYPE")?;
-    let utility = intern("_NET_WM_WINDOW_TYPE_UTILITY")?;
+    let kind = intern(window_type)?;
     conn.change_property32(
         PropMode::REPLACE,
         xid,
         net_wm_window_type,
         AtomEnum::ATOM,
-        &[utility],
+        &[kind],
     )?
     .check()
     .context("set _NET_WM_WINDOW_TYPE")?;

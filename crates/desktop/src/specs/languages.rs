@@ -86,18 +86,13 @@ pub(crate) fn language_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     rows
 }
 
-/// Key rows for the page currently selected in `st`, using a language badge
-/// already computed by the caller (the rebuild path formats the badge once
-/// and reuses it for the toolbar chip). When the new-line key option is on, a
-/// new-line key is inserted directly to the left of Enter in every row that
-/// has an Enter key.
-pub(crate) fn key_specs_for_with_label(
-    st: &KeyboardApp,
-    language_label: &str,
-) -> Vec<Vec<KeySpec>> {
+/// Key rows for the page currently selected in `st`. When the new-line key
+/// option is on, a new-line key is inserted directly to the left of Enter in
+/// every row that has an Enter key.
+pub(crate) fn key_specs_for(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     let mut rows = match st.page() {
-        Page::Letters => letters_rows(st, language_label),
-        Page::Symbols => symbols_rows(st, language_label),
+        Page::Letters => letters_rows(st),
+        Page::Symbols => symbols_rows(st),
         Page::Emoji => emoji_rows(st),
         Page::Clipboard => clipboard_rows(st),
         Page::Languages => language_rows(st),
@@ -114,9 +109,79 @@ pub(crate) fn key_specs_for_with_label(
 
 /// Effective long-press alternates for the active layout and config.
 pub(crate) fn alternate_map(st: &KeyboardApp) -> domain::alternates::AlternateMap {
-    domain::alternates::effective(
+    // The Gboard number row is always visible, so top-row letters never need
+    // digit alternates.
+    let mut map = domain::alternates::effective(
         st.layout.id().name.as_str(),
-        st.config.keyboard.number_row,
+        true,
         &st.config.keyboard.alternates,
-    )
+    );
+    // Gboard punctuation popup: two rows of eight symbols on comma/period.
+    const PUNCT_GRID: [&str; 16] = [
+        "&", "%", "+", "\"", "-", ":", "'", "@", ";", "/", "(", ")", "#", "!", "؟", "?",
+    ];
+    for key in [",", "،"] {
+        map.entry(key.to_string())
+            .or_insert_with(|| PUNCT_GRID.iter().map(|s| (*s).to_string()).collect());
+    }
+    // German QWERTZ keeps the umlauts and eszett on long-press.
+    let is_de = st.layout.id().input_code() == "de"
+        || (st.layout.id().name == "de" && st.layout.id().variant.is_empty());
+    if is_de {
+        for (key, extra) in [
+            ("a", "ä"),
+            ("o", "ö"),
+            ("u", "ü"),
+            ("s", "ß"),
+            ("A", "Ä"),
+            ("O", "Ö"),
+            ("U", "Ü"),
+        ] {
+            map.entry(key.to_string())
+                .or_insert_with(|| vec![extra.to_string()]);
+        }
+    }
+    map
+}
+
+/// Built-in Gboard rows for the three reference layouts: compact QWERTZ
+/// (de), QWERTY (us/gb) and the 11/11/10 Arabic rows. Returns `None` for
+/// other layouts and custom layout files, which keep their own rows.
+pub(crate) fn gboard_letter_texts(st: &KeyboardApp) -> Option<[Vec<String>; 3]> {
+    let id = st.layout.id();
+    let code = id.input_code();
+    let shifted = st.shift_active();
+    let rows = |top: &str, home: &str, bottom: &str| -> [Vec<String>; 3] {
+        let cast = |text: &str| -> Vec<String> {
+            text.chars()
+                .map(|ch| {
+                    if shifted {
+                        ch.to_uppercase().collect::<String>()
+                    } else {
+                        ch.to_string()
+                    }
+                })
+                .collect()
+        };
+        [cast(top), cast(home), cast(bottom)]
+    };
+    if code == "ara" || (id.name == "ara" && id.variant.is_empty()) {
+        let cast = |chars: &[&str]| -> Vec<String> {
+            chars.iter().map(|text| (*text).to_string()).collect()
+        };
+        return Some([
+            cast(&["ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"]),
+            cast(&["ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"]),
+            cast(&["ذ", "ء", "ؤ", "ر", "ى", "ة", "و", "ز", "ظ", "د"]),
+        ]);
+    }
+    if code == "de" || (id.name == "de" && id.variant.is_empty()) {
+        return Some(rows("qwertzuiop", "asdfghjkl", "yxcvbnm"));
+    }
+    if matches!(code, "us" | "gb")
+        || (matches!(id.name.as_str(), "us" | "gb") && id.variant.is_empty())
+    {
+        return Some(rows("qwertyuiop", "asdfghjkl", "zxcvbnm"));
+    }
+    None
 }

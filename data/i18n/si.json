@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "ලබා ගත නොහැක",
  "private_mode": "පෞද්ගලික",
  "private_mode_tooltip": "පෞද්ගලික ප්රකාරය: ඉගෙනීම, යෝජනා, පසුරු පුවරුව, ජාලය හෝ ශබ්ද නැත",
- "private_mode_blocked": "පෞද්ගලික ප්රකාරය මෙම ක්රියාව අවහිර කරයි"
+ "private_mode_blocked": "පෞද්ගලික ප්රකාරය මෙම ක්රියාව අවහිර කරයි",
+ "settings_keyboard_width": "යතුරු පුවරු පළල",
+ "settings_keyboard_height": "යතුරු පුවරු උස",
+ "settings_key_width": "යතුරු පළල",
+ "settings_emoji_button": "ඉමොජි බොත්තම පෙන්වන්න",
+ "translate_input_translation": "පරිවර්තනය",
+ "translate_input_app": "ප්රධාන කවුළුව",
+ "translate_input_tooltip": "පරිවර්තනය සහ ප්රධාන කවුළුව අතර ටයිප් කිරීම මාරු කරන්න"
 }

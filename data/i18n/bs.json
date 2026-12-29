@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Nedostupno",
  "private_mode": "Privatni",
  "private_mode_tooltip": "Privatni režim: bez učenja, prijedloga, međuspremnika, mreže ili zvukova",
- "private_mode_blocked": "Privatni režim blokira ovu radnju"
+ "private_mode_blocked": "Privatni režim blokira ovu radnju",
+ "settings_keyboard_width": "Širina tastature (px)",
+ "settings_keyboard_height": "Visina tastature (px)",
+ "settings_key_width": "Širina tipke (%)",
+ "settings_emoji_button": "Prikaži emoji dugme",
+ "translate_input_translation": "Prijevod",
+ "translate_input_app": "Glavna aplikacija",
+ "translate_input_tooltip": "Prebaci unos između polja prijevoda i glavnog prozora aplikacije"
 }

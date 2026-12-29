@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Əlçatan deyil",
  "private_mode": "Şəxsi",
  "private_mode_tooltip": "Şəxsi rejim: öyrənmə, təkliflər, bufer, şəbəkə və ya səslər yoxdur",
- "private_mode_blocked": "Şəxsi rejim bu əməliyyatı bloklayır"
+ "private_mode_blocked": "Şəxsi rejim bu əməliyyatı bloklayır",
+ "settings_keyboard_width": "Klaviatura eni (px)",
+ "settings_keyboard_height": "Klaviatura hündürlüyü (px)",
+ "settings_key_width": "Klaviş eni (%)",
+ "settings_emoji_button": "Emoji düyməsini göstər",
+ "translate_input_translation": "Tərcümə",
+ "translate_input_app": "Əsas proqram",
+ "translate_input_tooltip": "Yazmanı tərcümə sahəsi ilə əsas proqram pəncərəsi arasında dəyiş"
 }

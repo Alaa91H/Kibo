@@ -155,3 +155,36 @@ fn translation_events_are_dropped_when_stale_closed_or_private() {
     assert!(!translation_event_current(4, 4, false, false));
     assert!(!translation_event_current(4, 4, true, true));
 }
+
+#[test]
+fn translator_cursor_edits_in_the_middle_of_the_buffer() {
+    let mut text = crate::app::SessionText::default();
+    text.set_translator_input("abcd".to_string());
+    assert_eq!(text.translator_cursor(), 4);
+    text.move_translator_cursor_left();
+    text.move_translator_cursor_left();
+    assert_eq!(text.translator_cursor(), 2);
+    text.append_translator_text("XY");
+    assert_eq!(text.translator_text(), "abXYcd");
+    assert_eq!(text.translator_cursor(), 4);
+    text.backspace_translator_text();
+    assert_eq!(text.translator_text(), "abXcd");
+    assert_eq!(text.translator_cursor(), 3);
+    text.delete_translator_text();
+    assert_eq!(text.translator_text(), "abXd");
+    text.move_translator_cursor_home();
+    text.delete_translator_text();
+    assert_eq!(text.translator_text(), "bXd");
+    text.move_translator_cursor_end();
+    text.append_translator_text("!");
+    assert_eq!(text.translator_text(), "bXd!");
+    // A multi-byte character must be inserted and removed as one scalar.
+    text.move_translator_cursor_home();
+    text.append_translator_text("مر");
+    assert_eq!(text.translator_text(), "مرbXd!");
+    text.move_translator_cursor_end();
+    text.move_translator_cursor_left();
+    text.move_translator_cursor_left();
+    text.backspace_translator_text();
+    assert_eq!(text.translator_text(), "مرbd!");
+}

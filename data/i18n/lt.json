@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Nepasiekiamas",
  "private_mode": "Privatus",
  "private_mode_tooltip": "Privatus režimas: be mokymosi, pasiūlymų, iškarpinės, tinklo ar garsų",
- "private_mode_blocked": "Privatus režimas blokuoja šį veiksmą"
+ "private_mode_blocked": "Privatus režimas blokuoja šį veiksmą",
+ "settings_keyboard_width": "Klaviatūros plotis (px)",
+ "settings_keyboard_height": "Klaviatūros aukštis (px)",
+ "settings_key_width": "Klavišo plotis (%)",
+ "settings_emoji_button": "Rodyti emoji mygtuką",
+ "translate_input_translation": "Vertimas",
+ "translate_input_app": "Pagrindinė programa",
+ "translate_input_tooltip": "Perjungti rašymą tarp vertimo lauko ir pagrindinės programos lango"
 }

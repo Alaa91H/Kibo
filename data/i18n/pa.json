@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "ਅਣਉਪਲਬਧ",
  "private_mode": "ਨਿੱਜੀ",
  "private_mode_tooltip": "ਨਿੱਜੀ ਮੋਡ: ਸਿੱਖਣਾ, ਸੁਝਾਅ, ਕਲਿੱਪਬੋਰਡ, ਨੈੱਟਵਰਕ ਜਾਂ ਆਵਾਜ਼ਾਂ ਨਹੀਂ",
- "private_mode_blocked": "ਨਿੱਜੀ ਮੋਡ ਇਸ ਕਿਰਿਆ ਨੂੰ ਰੋਕਦਾ ਹੈ"
+ "private_mode_blocked": "ਨਿੱਜੀ ਮੋਡ ਇਸ ਕਿਰਿਆ ਨੂੰ ਰੋਕਦਾ ਹੈ",
+ "settings_keyboard_width": "ਕੀਬੋਰਡ ਚੌੜਾਈ",
+ "settings_keyboard_height": "ਕੀਬੋਰਡ ਉਚਾਈ",
+ "settings_key_width": "ਕੁੰਜੀ ਚੌੜਾਈ",
+ "settings_emoji_button": "ਇਮੋਜੀ ਬਟਨ ਦਿਖਾਓ",
+ "translate_input_translation": "ਅਨੁਵਾਦ",
+ "translate_input_app": "ਮੁੱਖ ਵਿੰਡੋ",
+ "translate_input_tooltip": "ਅਨੁਵਾਦ ਅਤੇ ਮੁੱਖ ਵਿੰਡੋ ਵਿਚਕਾਰ ਟਾਈਪਿੰਗ ਬਦਲੋ"
 }

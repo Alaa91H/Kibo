@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Utilgjengelig",
  "private_mode": "Privat",
  "private_mode_tooltip": "Privat modus: ingen læring, forslag, utklippstavle, nettverk eller lyder",
- "private_mode_blocked": "Privat modus blokkerer denne handlingen"
+ "private_mode_blocked": "Privat modus blokkerer denne handlingen",
+ "settings_keyboard_width": "Tastaturbredde (px)",
+ "settings_keyboard_height": "Tastaturhøyde (px)",
+ "settings_key_width": "Tastebredde (%)",
+ "settings_emoji_button": "Vis emoji-knapp",
+ "translate_input_translation": "Oversettelse",
+ "translate_input_app": "Hovedapp",
+ "translate_input_tooltip": "Bytt skriving mellom oversettelsesfeltet og hovedappvinduet"
 }

@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Боломжгүй",
  "private_mode": "Хувийн",
  "private_mode_tooltip": "Хувийн горим: сурах, санал, санах ойн самбар, сүлжээ эсвэл дуу авиагүй",
- "private_mode_blocked": "Хувийн горим энэ үйлдлийг блоколно"
+ "private_mode_blocked": "Хувийн горим энэ үйлдлийг блоколно",
+ "settings_keyboard_width": "Гарны өргөн",
+ "settings_keyboard_height": "Гарны өндөр",
+ "settings_key_width": "Түлхүүрийн өргөн",
+ "settings_emoji_button": "Эможи товчийг харуулах",
+ "translate_input_translation": "Орчуулга",
+ "translate_input_app": "Үндсэн цонх",
+ "translate_input_tooltip": "Орчуулга ба үндсэн цонхны хооронд бичих солих"
 }

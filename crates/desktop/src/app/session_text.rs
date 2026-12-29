@@ -10,6 +10,8 @@ use domain::translate_ext::{TranslationCache, TranslationPreview};
 /// pieces may also clear earlier for their own flows.
 pub struct SessionText {
     translator_text: String,
+    /// Caret position in the translator buffer, counted in Unicode chars.
+    translator_cursor: usize,
     /// Last translations (LRU, memory only).
     translator_cache: TranslationCache,
     /// Last inserted translation as (input, result), for the undo button.
@@ -27,6 +29,7 @@ impl Default for SessionText {
     fn default() -> Self {
         Self {
             translator_text: String::new(),
+            translator_cursor: 0,
             translator_cache: TranslationCache::with_default_capacity(),
             translator_preview: TranslationPreview::default(),
             translator_preview_at: None,
@@ -54,26 +57,88 @@ impl SessionText {
         &self.translator_text
     }
 
-    /// Append typed text to the panel buffer, capped at `MAX_INPUT_CHARS`
-    /// chars. Arabic digits become Latin digits (ADR-0015).
-    pub(crate) fn append_translator_text(&mut self, text: &str) {
-        let text = domain::digits::latin_digits(text);
-        let room = Self::MAX_INPUT_CHARS.saturating_sub(self.translator_text.chars().count());
-        for ch in text.chars().take(room) {
-            self.translator_text.push(ch);
-        }
+    /// Caret position in Unicode chars (`0..=char_count`).
+    pub(crate) fn translator_cursor(&self) -> usize {
+        self.translator_cursor
+            .min(self.translator_text.chars().count())
     }
 
-    /// Remove the last character (a full Unicode scalar) from the buffer.
+    fn translator_byte_index(&self, char_index: usize) -> usize {
+        self.translator_text
+            .char_indices()
+            .nth(char_index)
+            .map(|(index, _)| index)
+            .unwrap_or(self.translator_text.len())
+    }
+
+    pub(crate) fn set_translator_cursor(&mut self, cursor: usize) {
+        self.translator_cursor = cursor.min(self.translator_text.chars().count());
+    }
+
+    pub(crate) fn move_translator_cursor_left(&mut self) {
+        self.translator_cursor = self.translator_cursor().saturating_sub(1);
+    }
+
+    pub(crate) fn move_translator_cursor_right(&mut self) {
+        let count = self.translator_text.chars().count();
+        self.translator_cursor = (self.translator_cursor() + 1).min(count);
+    }
+
+    pub(crate) fn move_translator_cursor_home(&mut self) {
+        self.translator_cursor = 0;
+    }
+
+    pub(crate) fn move_translator_cursor_end(&mut self) {
+        self.translator_cursor = self.translator_text.chars().count();
+    }
+
+    /// Insert typed text at the caret, capped at `MAX_INPUT_CHARS` chars.
+    /// Arabic digits become Latin digits (ADR-0015).
+    pub(crate) fn append_translator_text(&mut self, text: &str) {
+        let text = domain::digits::latin_digits(text);
+        let count = self.translator_text.chars().count();
+        let cursor = self.translator_cursor().min(count);
+        let room = Self::MAX_INPUT_CHARS.saturating_sub(count);
+        let insert: String = text.chars().take(room).collect();
+        if insert.is_empty() {
+            return;
+        }
+        let byte = self.translator_byte_index(cursor);
+        self.translator_text.insert_str(byte, &insert);
+        self.translator_cursor = cursor + insert.chars().count();
+    }
+
+    /// Remove the character before the caret (a full Unicode scalar).
     pub(crate) fn backspace_translator_text(&mut self) {
-        self.translator_text.pop();
+        let cursor = self.translator_cursor();
+        if cursor == 0 {
+            return;
+        }
+        let start = self.translator_byte_index(cursor - 1);
+        let end = self.translator_byte_index(cursor);
+        self.translator_text.replace_range(start..end, "");
+        self.translator_cursor = cursor - 1;
+    }
+
+    /// Remove the character at the caret (forward Delete).
+    pub(crate) fn delete_translator_text(&mut self) {
+        let count = self.translator_text.chars().count();
+        let cursor = self.translator_cursor();
+        if cursor >= count {
+            return;
+        }
+        let start = self.translator_byte_index(cursor);
+        let end = self.translator_byte_index(cursor + 1);
+        self.translator_text.replace_range(start..end, "");
     }
 
     pub(crate) fn clear_translator_input(&mut self) {
         self.translator_text.clear();
+        self.translator_cursor = 0;
     }
 
     pub(crate) fn set_translator_input(&mut self, text: String) {
+        self.translator_cursor = text.chars().count();
         self.translator_text = text;
     }
 

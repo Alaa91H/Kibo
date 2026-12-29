@@ -15,6 +15,14 @@ fn drag_offsets_map_to_backends() {
 }
 
 #[test]
+fn clamped_x_keeps_a_free_window_inside_the_monitor() {
+    assert_eq!(clamped_x(100, 400, 0, 1920), 100);
+    assert_eq!(clamped_x(1700, 400, 0, 1920), 1520);
+    assert_eq!(clamped_x(100, 3000, 0, 1920), 0);
+    assert_eq!(clamped_x(-50, 400, 0, 1920), 0);
+}
+
+#[test]
 fn anchored_y_keeps_the_bottom_edge_and_clamps_to_the_monitor() {
     // Letter page 260 px at y=416; the emoji page grows to 364 px:
     // the bottom edge 676 stays, so the window rises to y=312.

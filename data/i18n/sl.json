@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Ni na voljo",
  "private_mode": "Zasebni",
  "private_mode_tooltip": "Zasebni način: brez učenja, predlogov, odložišča, omrežja ali zvokov",
- "private_mode_blocked": "Zasebni način blokira to dejanje"
+ "private_mode_blocked": "Zasebni način blokira to dejanje",
+ "settings_keyboard_width": "Širina tipkovnice (px)",
+ "settings_keyboard_height": "Višina tipkovnice (px)",
+ "settings_key_width": "Širina tipke (%)",
+ "settings_emoji_button": "Prikaži gumb za emoji",
+ "translate_input_translation": "Prevod",
+ "translate_input_app": "Glavna aplikacija",
+ "translate_input_tooltip": "Preklopite tipkanje med poljem prevoda in oknom glavne aplikacije"
 }

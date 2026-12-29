@@ -1,4 +1,4 @@
-//! Embedded JSON catalogs for every interface language (75 locales, 238
+//! Embedded JSON catalogs for every interface language (75 locales, 245
 //! strings each) with a once-per-language cache and English fallback.
 
 use std::sync::OnceLock;

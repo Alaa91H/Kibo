@@ -1,179 +1,136 @@
 use super::*;
 
-pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell {
+pub(crate) fn build_shell(
+    application: &Application,
+    strings: &Strings,
+    keyboard: &domain::config::KeyboardConfig,
+) -> Shell {
     let window = ApplicationWindow::builder()
         .application(application)
-        .title("Kibo")
+        .title(strings.app_title)
         .decorated(false)
         .resizable(false)
         .build();
     window.add_css_class("vk-window");
     install_css();
+    // Compact, even margins on all four sides and one small gap between
+    // blocks: no reserved status strip, no empty suggestion boxes and no
+    // bottom bar, so the keyboard sits tight against the bottom edge.
+    let margin = crate::window_metrics::WINDOW_MARGIN;
+    let root = GtkBox::new(Orientation::Vertical, 3);
+    root.set_margin_top(margin);
+    root.set_margin_bottom(margin);
+    root.set_margin_start(margin);
+    root.set_margin_end(margin);
+    root.set_vexpand(true);
 
-    // Equal 8 px margins on all four sides and one small gap between blocks:
-    // no reserved status strip, no empty suggestion boxes and no bottom bar.
-    let root = GtkBox::new(Orientation::Vertical, 4);
-    root.set_margin_top(8);
-    root.set_margin_bottom(8);
-    root.set_margin_start(8);
-    root.set_margin_end(8);
-    // Keep the window width stable across pages (letters is the widest page;
-    // emoji and clipboard pages must not shrink the window sideways).
-    root.set_size_request(768, -1);
-
-    // Toolbar: title, language switch button, hide button. The toolbar is
-    // also the drag area for moving the keyboard window.
-    let toolbar = GtkBox::new(Orientation::Horizontal, 6);
+    // Gboard toolbar: exactly six evenly spaced line icons — grid, clipboard,
+    // text cursor, translate, emoji, settings. Empty toolbar space drags the
+    // window; the extra tool buttons stay built for utility pages but are not
+    // shown here, so the bar stays compact and uniform.
+    let toolbar = GtkBox::new(Orientation::Horizontal, 0);
     toolbar.add_css_class("vk-toolbar");
     toolbar.set_halign(Align::Fill);
     toolbar.set_hexpand(true);
     toolbar.set_tooltip_text(Some(strings.drag_tooltip));
-    // Quick-paste chip(s) for a fresh copy: hidden unless a new copy arrives.
-    // They sit before the title so showing them only shrinks the flexible
-    // title; the other toolbar buttons keep their exact positions.
-    let quick_button = Button::with_label("⇩");
+    let toolbar_items = GtkBox::new(Orientation::Horizontal, 0);
+    toolbar_items.set_halign(Align::Fill);
+    toolbar_items.set_hexpand(true);
+    toolbar_items.set_homogeneous(true);
+    toolbar.append(&toolbar_items);
+
+    let mode_button = crate::toolbar_icons::icon_button(
+        crate::toolbar_icons::ToolbarIcon::Keypad,
+        strings.symbols_tooltip,
+    );
+    toolbar_items.append(&mode_button);
+
+    let clip_button = crate::toolbar_icons::icon_button(
+        crate::toolbar_icons::ToolbarIcon::Clipboard,
+        strings.clipboard_tooltip,
+    );
+    toolbar_items.append(&clip_button);
+
+    let edit_button = crate::toolbar_icons::icon_button(
+        crate::toolbar_icons::ToolbarIcon::Edit,
+        strings.edit_tooltip,
+    );
+    toolbar_items.append(&edit_button);
+
+    let translate_button = crate::toolbar_icons::icon_button(
+        crate::toolbar_icons::ToolbarIcon::Translate,
+        strings.translate_tooltip,
+    );
+    toolbar_items.append(&translate_button);
+
+    let emoji_button = crate::toolbar_icons::icon_button(
+        crate::toolbar_icons::ToolbarIcon::Emoji,
+        strings.emoji_tooltip,
+    );
+    emoji_button.set_visible(keyboard.emoji_button);
+    toolbar_items.append(&emoji_button);
+
+    let settings_button = crate::toolbar_icons::icon_button(
+        crate::toolbar_icons::ToolbarIcon::Settings,
+        strings.settings_tooltip,
+    );
+    toolbar_items.append(&settings_button);
+
+    // Secondary tools remain constructed for wiring and utility pages but are
+    // intentionally not part of the six-icon toolbar.
+    let private_button = crate::toolbar_icons::icon_button(
+        crate::toolbar_icons::ToolbarIcon::Private,
+        strings.private_mode_tooltip,
+    );
+    private_button.update_property(&[gtk::accessible::Property::Label(strings.private_mode)]);
+    private_button.set_visible(false);
+    let fn_button = crate::toolbar_icons::icon_button(
+        crate::toolbar_icons::ToolbarIcon::Function,
+        strings.fn_tooltip,
+    );
+    fn_button.set_visible(false);
+    let phone_button = crate::toolbar_icons::icon_button(
+        crate::toolbar_icons::ToolbarIcon::Phone,
+        strings.phone_tooltip,
+    );
+    phone_button.set_visible(false);
+    let lang_button = crate::toolbar_icons::icon_button(
+        crate::toolbar_icons::ToolbarIcon::Language,
+        strings.switch_layout,
+    );
+    lang_button.set_visible(false);
+    let hide_button = crate::toolbar_icons::icon_button(
+        crate::toolbar_icons::ToolbarIcon::Hide,
+        strings.hide_tooltip,
+    );
+    hide_button.update_property(&[gtk::accessible::Property::Label(strings.hide)]);
+    hide_button.set_visible(false);
+
+    // Quick-paste chip for a fresh copy: hidden unless a new copy arrives.
+    let quick_button = Button::new();
     quick_button.set_focus_on_click(false);
     quick_button.set_can_focus(false);
     quick_button.add_css_class("vk-chip");
     quick_button.add_css_class("vk-quick");
+    quick_button.add_css_class("vk-quick-chip");
     quick_button.set_tooltip_text(Some(strings.quick_paste_tooltip));
     quick_button.set_visible(false);
-    if let Some(label) = quick_button
-        .child()
-        .and_then(|child| child.downcast::<Label>().ok())
-    {
-        label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-        label.set_max_width_chars(16);
-    }
-    toolbar.append(&quick_button);
-    let quick_clear_button = Button::with_label("✕");
-    quick_clear_button.set_focus_on_click(false);
-    quick_clear_button.set_can_focus(false);
-    quick_clear_button.add_css_class("vk-chip");
-    quick_clear_button.set_tooltip_text(Some(strings.quick_dismiss_tooltip));
+    let quick_box = GtkBox::new(Orientation::Horizontal, 3);
+    quick_box.set_valign(Align::Center);
+    quick_box.append(&crate::toolbar_icons::icon(
+        crate::toolbar_icons::ToolbarIcon::QuickPaste,
+    ));
+    let quick_label = Label::new(None);
+    quick_label.add_css_class("vk-quick-label");
+    quick_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    quick_label.set_max_width_chars(8);
+    quick_box.append(&quick_label);
+    quick_button.set_child(Some(&quick_box));
+    let quick_clear_button = crate::toolbar_icons::icon_button(
+        crate::toolbar_icons::ToolbarIcon::QuickClear,
+        strings.quick_dismiss_tooltip,
+    );
     quick_clear_button.set_visible(false);
-    toolbar.append(&quick_clear_button);
-    let drag_hint = Label::new(Some("⠿"));
-    drag_hint.add_css_class("vk-toolbar-drag");
-    drag_hint.set_can_target(false);
-    toolbar.append(&drag_hint);
-    let title = Label::new(Some(strings.app_title));
-    title.add_css_class("vk-title");
-    // The title keeps its natural width; every toolbar button below expands
-    // equally so the bar spans the whole keyboard width.
-    title.set_hexpand(false);
-    title.set_halign(Align::Start);
-    title.set_can_target(false);
-    toolbar.append(&title);
-
-    let mode_button = Button::with_label("123");
-    mode_button.set_focus_on_click(false);
-    mode_button.set_can_focus(false);
-    mode_button.add_css_class("vk-chip");
-    mode_button.set_tooltip_text(Some(strings.symbols_tooltip));
-    toolbar.append(&mode_button);
-
-    let emoji_button = Button::with_label("😀");
-    emoji_button.set_focus_on_click(false);
-    emoji_button.set_can_focus(false);
-    emoji_button.add_css_class("vk-chip");
-    emoji_button.add_css_class("vk-emoji-chip");
-    if crate::emoji_font::glyph_supported(&emoji_button, "😀") {
-        crate::emoji_font::apply_button_font(&emoji_button);
-    } else {
-        // Never draw a tofu box or a text symbol in place of an emoji: hide
-        // the emoji picker entry when the bundled color font is unavailable.
-        emoji_button.set_visible(false);
-    }
-    emoji_button.set_tooltip_text(Some(strings.emoji_tooltip));
-    toolbar.append(&emoji_button);
-
-    let clip_button = Button::with_label("📋");
-    clip_button.set_focus_on_click(false);
-    clip_button.set_can_focus(false);
-    clip_button.add_css_class("vk-chip");
-    clip_button.add_css_class("vk-emoji-chip");
-    if crate::emoji_font::glyph_supported(&clip_button, "📋") {
-        crate::emoji_font::apply_button_font(&clip_button);
-    } else {
-        clip_button.remove_css_class("vk-emoji-chip");
-        clip_button.set_label("Clip");
-    }
-    clip_button.set_tooltip_text(Some(strings.clipboard_tooltip));
-    toolbar.append(&clip_button);
-
-    let private_button = Button::with_label(strings.private_mode);
-    private_button.set_focus_on_click(false);
-    private_button.set_can_focus(false);
-    private_button.add_css_class("vk-chip");
-    private_button.set_tooltip_text(Some(strings.private_mode_tooltip));
-    toolbar.append(&private_button);
-
-    let fn_button = Button::with_label("Fn");
-    fn_button.set_focus_on_click(false);
-    fn_button.set_can_focus(false);
-    fn_button.add_css_class("vk-chip");
-    fn_button.set_tooltip_text(Some(strings.fn_tooltip));
-    toolbar.append(&fn_button);
-
-    let edit_button = Button::with_label("✏");
-    edit_button.set_focus_on_click(false);
-    edit_button.set_can_focus(false);
-    edit_button.add_css_class("vk-chip");
-    edit_button.set_tooltip_text(Some(strings.edit_tooltip));
-    toolbar.append(&edit_button);
-    let phone_button = Button::with_label("☎");
-    phone_button.set_focus_on_click(false);
-    phone_button.set_can_focus(false);
-    phone_button.add_css_class("vk-chip");
-    phone_button.set_tooltip_text(Some(strings.phone_tooltip));
-    toolbar.append(&phone_button);
-
-    let translate_button = Button::with_label("🌐");
-    translate_button.set_focus_on_click(false);
-    translate_button.set_can_focus(false);
-    translate_button.add_css_class("vk-chip");
-    translate_button.add_css_class("vk-emoji-chip");
-    if crate::emoji_font::glyph_supported(&translate_button, "🌐") {
-        crate::emoji_font::apply_button_font(&translate_button);
-    } else {
-        translate_button.remove_css_class("vk-emoji-chip");
-        translate_button.set_label("Tr");
-    }
-    translate_button.set_tooltip_text(Some(strings.translate_tooltip));
-    toolbar.append(&translate_button);
-
-    let settings_button = Button::with_label("⚙");
-    settings_button.set_focus_on_click(false);
-    settings_button.set_can_focus(false);
-    settings_button.add_css_class("vk-chip");
-    settings_button.set_tooltip_text(Some(strings.settings_tooltip));
-    toolbar.append(&settings_button);
-
-    let lang_button = Button::with_label("EN ⇄");
-    lang_button.set_focus_on_click(false);
-    lang_button.set_can_focus(false);
-    lang_button.add_css_class("vk-chip");
-    lang_button.set_tooltip_text(Some(strings.switch_layout));
-    toolbar.append(&lang_button);
-
-    let hide_button = Button::with_label(strings.hide);
-    hide_button.set_focus_on_click(false);
-    hide_button.set_can_focus(false);
-    hide_button.add_css_class("vk-chip");
-    hide_button.set_tooltip_text(Some(strings.hide_tooltip));
-    toolbar.append(&hide_button);
-    // Stretch every toolbar button across the bar so it reaches the keyboard
-    // edges on both sides (buttons share the free width equally).
-    let mut child = toolbar.first_child();
-    while let Some(widget) = child {
-        let next = widget.next_sibling();
-        if widget.is::<Button>() {
-            widget.set_hexpand(true);
-            widget.set_halign(Align::Fill);
-        }
-        child = next;
-    }
 
     root.append(&toolbar);
 
@@ -228,6 +185,9 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     let rows_box = GtkBox::new(Orientation::Vertical, 4);
     rows_box.set_halign(Align::Fill);
     rows_box.set_hexpand(true);
+    rows_box.set_vexpand(true);
+    rows_box.set_valign(Align::Fill);
+    rows_box.set_homogeneous(true);
     root.append(&rows_box);
 
     // The keyboard content fills the window; only the swipe trail is an
@@ -243,15 +203,26 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
     let bubble_box = GtkBox::new(Orientation::Horizontal, 4);
     bubble_box.add_css_class("vk-bubble");
     window.set_child(Some(&overlay));
-    let bar = build_translate_bar(application, strings);
+    let bar = build_translate_bar(application, strings, keyboard.window_width);
+    // The shared helper applies the configured content size to the root, the
+    // translation bar and the outer window with one margin on every side.
+    crate::window_metrics::apply_keyboard_size(
+        &window,
+        &root,
+        &bar.root,
+        keyboard.window_width,
+        keyboard.window_height,
+    );
     Shell {
         window,
+        root,
         rows_box,
         mode_button,
         emoji_button,
         clip_button,
         private_button,
         quick_button,
+        quick_label,
         quick_clear_button,
         fn_button,
         edit_button,
@@ -260,11 +231,13 @@ pub(crate) fn build_shell(application: &Application, strings: &Strings) -> Shell
         bubble_box,
         swipe_trail,
         translate_window: bar.window,
+        translate_root: bar.root,
         translate_target: bar.target,
         translate_source: bar.source,
         translate_swap: bar.swap,
         translate_consent: bar.consent,
-        translate_entry: bar.entry,
+        translate_input: bar.input,
+        translate_focus: bar.focus,
         translate_run: bar.run,
         translate_undo: bar.undo,
         translate_close: bar.close,

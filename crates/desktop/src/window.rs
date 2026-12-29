@@ -28,6 +28,7 @@ mod drag;
 mod height;
 mod lifecycle;
 mod position;
+mod theme;
 
 #[allow(unused_imports)]
 pub(crate) use drag::*;
@@ -37,6 +38,7 @@ pub(crate) use height::*;
 pub(crate) use lifecycle::*;
 #[allow(unused_imports)]
 pub(crate) use position::*;
+pub(crate) use theme::*;
 
 #[cfg(test)]
 mod tests;

@@ -23,13 +23,15 @@ pub(crate) fn cancel_in_flight(st: &mut KeyboardApp) {
 /// Update the translation bar text box and labels from the current state
 /// (buffer, source and target language, consent card).
 pub(crate) fn refresh(st: &mut KeyboardApp) {
-    let text = st.transient.session_text().translator_text().to_string();
-    if text.is_empty() {
-        st.translate_entry.set_text("");
-    } else {
-        st.translate_entry.set_text(&text);
-        st.translate_entry.set_position(-1);
-    }
+    let (text, cursor) = {
+        let session = st.transient.session_text();
+        (
+            session.translator_text().to_string(),
+            session.translator_cursor(),
+        )
+    };
+    let input_active = st.translator_open && st.translator_input_active;
+    st.translate_input.update(&text, cursor, input_active);
     let target = st.config.translation.target.to_uppercase();
     st.translate_target.set_label(&format!("→ {target}"));
     let source = st.config.translation.source.clone();
@@ -37,7 +39,7 @@ pub(crate) fn refresh(st: &mut KeyboardApp) {
         // TL-09: show the locally detected language while typing so the user
         // can correct it with the source picker before translating.
         let auto = st.strings.language_auto;
-        match domain::translate::detect(st.transient.session_text().translator_text()) {
+        match domain::translate::detect(&text) {
             Some(lang) => format!("{auto} ({})", lang.code.to_uppercase()),
             None => auto.to_string(),
         }
@@ -45,6 +47,28 @@ pub(crate) fn refresh(st: &mut KeyboardApp) {
         source.to_uppercase()
     };
     st.translate_source.set_label(&format!("{source_label} →"));
+    // Typing-target switch: amber when keys edit the translation buffer,
+    // green when keys go to the focused main app window for corrections.
+    let (focus_label, focus_tip) = if st.translator_input_active {
+        (
+            st.strings.translate_input_translation,
+            st.strings.translate_input_tooltip,
+        )
+    } else {
+        (
+            st.strings.translate_input_app,
+            st.strings.translate_input_tooltip,
+        )
+    };
+    st.translate_focus.set_label(focus_label);
+    st.translate_focus.set_tooltip_text(Some(focus_tip));
+    if st.translator_input_active {
+        st.translate_focus.add_css_class("vk-chip-active");
+        st.translate_focus.remove_css_class("vk-input-app-active");
+    } else {
+        st.translate_focus.remove_css_class("vk-chip-active");
+        st.translate_focus.add_css_class("vk-input-app-active");
+    }
     // First-use consent card: shown while the user has not yet allowed
     // network translation (TL-17); hidden once consent is granted.
     st.translate_consent
@@ -68,8 +92,9 @@ pub(crate) fn refresh_strings(st: &mut KeyboardApp) {
     st.translate_undo
         .set_tooltip_text(Some(s.translate_undo_tooltip));
     st.translate_close.set_tooltip_text(Some(s.translate_close));
-    st.translate_entry
-        .set_placeholder_text(Some(s.translate_placeholder));
+    st.translate_input.set_placeholder(s.translate_placeholder);
+    st.translate_focus
+        .set_tooltip_text(Some(s.translate_input_tooltip));
     st.translate_provider
         .set_tooltip_text(Some(s.translate_provider));
     st.translate_provider_title.set_label(s.translate_provider);
@@ -176,28 +201,38 @@ pub(crate) fn sync_bar(st: &mut KeyboardApp) {
     }
 }
 
+/// Hide the translation bar and invalidate its placement cache so the next
+/// open places it above the keyboard again.
+pub(crate) fn hide_bar_window(st: &mut KeyboardApp) {
+    st.translate_window.set_visible(false);
+    st.translate_pos = (i32::MIN, i32::MIN);
+}
+
 /// X11 map handler for the translation bar: make it a no-focus, above window
 /// and place it above the keyboard.
 #[cfg(target_os = "linux")]
 pub(crate) fn on_bar_map(state: &Rc<RefCell<KeyboardApp>>) {
     let st = Rc::clone(state);
     glib::timeout_add_local_once(Duration::from_millis(120), move || {
-        let (xid, hints_done) = {
-            let s = st.borrow();
-            (s.translate_xid, s.translate_placed)
-        };
+        let xid = st.borrow().translate_xid;
         let Some(xid) = xid else { return };
-        if let Err(err) = x11::apply_x11_hints(xid, true, !hints_done) {
+        // The bar is a DOCK window, so never touch WM_HINTS after it is
+        // mapped (that crashes Openbox 3.6.1); only re-apply the DOCK type,
+        // EWMH state and WM_TAKE_FOCUS removal.
+        if let Err(err) = x11::apply_overlay_x11_hints(xid, true, false) {
             eprintln!("vkbd: translate bar X11 hints failed: {err:#}");
         } else {
             st.borrow_mut().translate_placed = true;
         }
         sync_bar(&mut st.borrow_mut());
+        if let Ok(mut s) = st.try_borrow_mut() {
+            crate::suggest_window::restore_overlay_focus(&mut s, xid);
+        }
         let st2 = Rc::clone(&st);
         glib::timeout_add_local_once(Duration::from_millis(300), move || {
             let xid = st2.borrow().translate_xid;
             if let Some(xid) = xid {
-                if let Err(err) = x11::apply_x11_hints(xid, true, false) {
+                if let Err(err) = x11::apply_overlay_x11_hints(xid, true, false) {
                     eprintln!("vkbd: translate bar X11 hints failed: {err:#}");
                 }
                 sync_bar(&mut st2.borrow_mut());
@@ -246,6 +281,8 @@ pub(crate) fn set_open(state: &Rc<RefCell<KeyboardApp>>, open: bool) {
         if open {
             st.language_pick_source = false;
             st.language_page = 0;
+            st.translator_input_active = true;
+            st.translate_input.reset_blink();
             // Opening translation cancels an unfinished emoji search so keys
             // go to the translation panel again.
             st.transient.session_text_mut().clear_emoji_query();
@@ -276,14 +313,26 @@ pub(crate) fn set_open(state: &Rc<RefCell<KeyboardApp>>, open: bool) {
         if open {
             Some(st.translate_window.clone())
         } else {
-            st.translate_window.set_visible(false);
+            hide_bar_window(&mut st);
             None
         }
     };
     if let Some(bar) = bar {
-        bar.set_visible(true);
         #[cfg(target_os = "linux")]
-        bar.present();
+        {
+            let x11 = state.borrow().backend == platform::inject::BackendKind::X11Xtest;
+            if x11 {
+                // X11: remember the focused app and map without `present()` so
+                // the no-focus bar never takes keyboard focus from it.
+                if let Ok(mut s) = state.try_borrow_mut() {
+                    crate::suggest_window::remember_overlay_focus(&mut s);
+                }
+                bar.set_visible(true);
+            } else {
+                bar.set_visible(true);
+                bar.present();
+            }
+        }
         #[cfg(not(target_os = "linux"))]
         crate::desktop::show_no_focus(&bar, true);
         sync_bar(&mut state.borrow_mut());
@@ -295,7 +344,7 @@ pub(crate) fn set_open(state: &Rc<RefCell<KeyboardApp>>, open: bool) {
 pub(crate) fn wire(state: &Rc<RefCell<KeyboardApp>>) {
     type Action = fn(&Rc<RefCell<KeyboardApp>>);
     let (buttons, provider_button, popover, rows, check): (
-        [(Button, Action); 8],
+        [(Button, Action); 9],
         Button,
         gtk4::Popover,
         Vec<Button>,
@@ -312,6 +361,7 @@ pub(crate) fn wire(state: &Rc<RefCell<KeyboardApp>>) {
                 (s.translate_swap.clone(), swap),
                 (s.translate_undo.clone(), undo_last),
                 (s.translate_consent.clone(), allow_network),
+                (s.translate_focus.clone(), toggle_input_target),
             ],
             s.translate_provider.clone(),
             s.translate_provider_popover.clone(),
@@ -362,6 +412,41 @@ pub(crate) fn wire(state: &Rc<RefCell<KeyboardApp>>) {
     let bar_window = state.borrow().translate_window.clone();
     install_popover_dismiss_gesture(&keyboard_window, state);
     install_popover_dismiss_gesture(&bar_window, state);
+
+    // Clicking inside the translation text box places the caret there and
+    // switches typing back to the translation input.
+    let input_area = state.borrow().translate_input.area.clone();
+    let input_helper = state.borrow().translate_input.clone();
+    let click = gtk4::GestureClick::new();
+    let click_state = Rc::clone(state);
+    click.connect_pressed(move |gesture, _, x, _| {
+        if click_state.borrow().translate_provider_popover.is_visible() {
+            return;
+        }
+        let char_index = input_helper.index_at(x);
+        let mut st = click_state.borrow_mut();
+        if !st.translator_open {
+            return;
+        }
+        st.translator_input_active = true;
+        st.transient
+            .session_text_mut()
+            .set_translator_cursor(char_index);
+        refresh(&mut st);
+        st.emit(&format!(
+            "VKBD translate cursor={char_index} target=translation"
+        ));
+        gesture.set_state(gtk4::EventSequenceState::Claimed);
+    });
+    input_area.add_controller(click);
+
+    // Caret blink timer: cheap, always running at ~2 Hz, only redraws while
+    // the translation input is the active typing target.
+    let timer_state = Rc::clone(state);
+    gtk4::glib::timeout_add_local(Duration::from_millis(530), move || {
+        caret_tick(&timer_state);
+        gtk4::glib::ControlFlow::Continue
+    });
 }
 
 /// Close the provider popover on a click in `window` while it is visible and

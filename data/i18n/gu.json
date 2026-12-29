@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "અનુપલબ્ધ",
  "private_mode": "ખાનગી",
  "private_mode_tooltip": "ખાનગી મોડ: શીખવું, સૂચનો, ક્લિપબોર્ડ, નેટવર્ક કે અવાજ નથી",
- "private_mode_blocked": "ખાનગી મોડ આ ક્રિયા અટકાવે છે"
+ "private_mode_blocked": "ખાનગી મોડ આ ક્રિયા અટકાવે છે",
+ "settings_keyboard_width": "કીબોર્ડ પહોળાઈ",
+ "settings_keyboard_height": "કીબોર્ડ ઊંચાઈ",
+ "settings_key_width": "કી પહોળાઈ",
+ "settings_emoji_button": "ઇમોજી બટન બતાવો",
+ "translate_input_translation": "અનુવાદ",
+ "translate_input_app": "મુખ્ય વિન્ડો",
+ "translate_input_tooltip": "અનુવાદ અને મુખ્ય વિન્ડો વચ્ચે ટાઇપિંગ બદલો"
 }

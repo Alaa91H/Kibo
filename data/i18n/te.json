@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "అందుబాటులో లేదు",
  "private_mode": "వ్యక్తిగత",
  "private_mode_tooltip": "వ్యక్తిగత మోడ్: నేర్చుకోవడం, సూచనలు, క్లిప్బోర్డ్, నెట్వర్క్ లేదా శబ్దాలు లేవు",
- "private_mode_blocked": "వ్యక్తిగత మోడ్ ఈ చర్యను నిరోధిస్తుంది"
+ "private_mode_blocked": "వ్యక్తిగత మోడ్ ఈ చర్యను నిరోధిస్తుంది",
+ "settings_keyboard_width": "కీబోర్డ్ వెడల్పు",
+ "settings_keyboard_height": "కీబోర్డ్ ఎత్తు",
+ "settings_key_width": "కీ వెడల్పు",
+ "settings_emoji_button": "ఎమోజి బటన్ను చూపించు",
+ "translate_input_translation": "అనువాదం",
+ "translate_input_app": "ప్రధాన విండో",
+ "translate_input_tooltip": "అనువాదం మరియు ప్రధాన విండో మధ్య టైపింగ్ మార్చండి"
 }

@@ -34,8 +34,10 @@ mod sound;
 mod specs;
 mod suggest_window;
 mod swipe_ui;
+mod toolbar_icons;
 mod translate_cli;
 mod translator;
+mod translator_input;
 mod ui;
 mod ui_events;
 mod voice_cli;
@@ -44,6 +46,7 @@ mod watch;
 #[cfg(target_os = "windows")]
 mod win_instance;
 mod window;
+mod window_metrics;
 #[cfg(target_os = "linux")]
 mod x11;
 

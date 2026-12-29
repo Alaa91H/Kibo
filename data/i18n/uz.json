@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Mavjud emas",
  "private_mode": "Shaxsiy",
  "private_mode_tooltip": "Shaxsiy rejim: o'rganish, takliflar, almashinuv buferi, tarmoq yoki tovushlar yo'q",
- "private_mode_blocked": "Shaxsiy rejim bu amalni bloklaydi"
+ "private_mode_blocked": "Shaxsiy rejim bu amalni bloklaydi",
+ "settings_keyboard_width": "Klaviatura kengligi (px)",
+ "settings_keyboard_height": "Klaviatura balandligi (px)",
+ "settings_key_width": "Klaviatura tugmasi kengligi (%)",
+ "settings_emoji_button": "Emoji tugmasini ko'rsatish",
+ "translate_input_translation": "Tarjima",
+ "translate_input_app": "Asosiy ilova",
+ "translate_input_tooltip": "Yozishni tarjima maydoni va asosiy ilova oynasi o'rtasida almashtirish"
 }

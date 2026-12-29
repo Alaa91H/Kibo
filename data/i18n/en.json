@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Unavailable",
  "private_mode": "Private",
  "private_mode_tooltip": "Private mode: no learning, suggestions, clipboard, network or sounds",
- "private_mode_blocked": "Private mode blocks this action"
+ "private_mode_blocked": "Private mode blocks this action",
+ "settings_keyboard_width": "Keyboard width (px)",
+ "settings_keyboard_height": "Keyboard height (px)",
+ "settings_key_width": "Key width (%)",
+ "settings_emoji_button": "Show emoji button",
+ "translate_input_translation": "Translation",
+ "translate_input_app": "Main app",
+ "translate_input_tooltip": "Switch typing between the translation box and the main app window"
 }

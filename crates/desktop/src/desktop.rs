@@ -55,6 +55,13 @@ pub(crate) fn set_always_on_top(window: &gtk::ApplicationWindow, above: bool) {
     apply_style(window, above);
 }
 
+/// Put an overlay window back into the topmost band without moving,
+/// resizing or activating it. Used by the periodic always-on-top guard so the
+/// keyboard and its bars stay above other topmost/fullscreen windows.
+pub(crate) fn reassert_above(window: &gtk::ApplicationWindow) {
+    apply_style(window, true);
+}
+
 /// Move and resize the window to the given logical screen rectangle.
 pub(crate) fn place_window(
     window: &gtk::ApplicationWindow,
@@ -112,9 +119,9 @@ fn apply_style(window: &gtk::ApplicationWindow, above: bool) {
     #[cfg(target_os = "windows")]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            GWL_EXSTYLE, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-            SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-            WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+            GWL_EXSTYLE, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST, SWP_FRAMECHANGED,
+            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowLongPtrW,
+            SetWindowPos, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
         };
         let Some(hwnd) = hwnd_of(window) else {
             return;
@@ -129,14 +136,18 @@ fn apply_style(window: &gtk::ApplicationWindow, above: bool) {
                 style &= !(WS_EX_TOPMOST as isize);
             }
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style);
+            // SetWindowPos must receive HWND_TOPMOST / HWND_NOTOPMOST: a null
+            // insert-after (the old code) did not actually promote the window
+            // into the topmost band, so other topmost windows covered it.
+            let insert_after = if above { HWND_TOPMOST } else { HWND_NOTOPMOST };
             SetWindowPos(
                 hwnd,
-                std::ptr::null_mut(),
+                insert_after,
                 0,
                 0,
                 0,
                 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED,
             );
         }
     }

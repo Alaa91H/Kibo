@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Hindi magagamit",
  "private_mode": "Pribado",
  "private_mode_tooltip": "Pribadong mode: walang pagkatuto, mungkahi, clipboard, network o tunog",
- "private_mode_blocked": "Hinaharangan ng pribadong mode ang aksyong ito"
+ "private_mode_blocked": "Hinaharangan ng pribadong mode ang aksyong ito",
+ "settings_keyboard_width": "Lapad ng keyboard (px)",
+ "settings_keyboard_height": "Taas ng keyboard (px)",
+ "settings_key_width": "Lapad ng key (%)",
+ "settings_emoji_button": "Ipakita ang emoji button",
+ "translate_input_translation": "Pagsasalin",
+ "translate_input_app": "Pangunahing app",
+ "translate_input_tooltip": "Ilipat ang pag-type sa pagitan ng kahon ng pagsasalin at ng pangunahing window ng app"
 }

@@ -58,6 +58,9 @@ pub(crate) fn update_visibility(st: &mut KeyboardApp, visible: bool) {
     st.suggest_bar.set_visible(visible);
     if !visible {
         st.suggest_window.set_visible(false);
+        // Force the next show to place the strip again: the window manager
+        // may map it at a new default position after it was hidden.
+        st.suggest_placed = false;
         return;
     }
     if !st.suggest_window.is_visible() {
@@ -69,8 +72,8 @@ pub(crate) fn update_visibility(st: &mut KeyboardApp, visible: bool) {
 fn schedule_show() {
     glib::idle_add_local_once(|| {
         crate::ui_events::with_app(|state| {
-            let window = {
-                let Ok(st) = state.try_borrow() else {
+            let (window, activate_x11) = {
+                let Ok(mut st) = state.try_borrow_mut() else {
                     schedule_show();
                     return;
                 };
@@ -81,15 +84,28 @@ fn schedule_show() {
                 if st.engine.suggestions().is_empty() || st.suggest_window.is_visible() {
                     return;
                 }
-                st.suggest_window.clone()
+                #[cfg(target_os = "linux")]
+                let wayland = st.backend == BackendKind::WaylandVkbd;
+                #[cfg(target_os = "linux")]
+                if !wayland {
+                    remember_overlay_focus(&mut st);
+                }
+                #[cfg(not(target_os = "linux"))]
+                let wayland = true;
+                (st.suggest_window.clone(), wayland)
             };
             #[cfg(target_os = "linux")]
             {
+                // X11: map without `present()`, which asks the window manager
+                // to focus the strip and steals focus from the focused app.
                 window.set_visible(true);
-                window.present();
+                if activate_x11 {
+                    window.present();
+                }
             }
             #[cfg(not(target_os = "linux"))]
             {
+                let _ = activate_x11;
                 crate::desktop::show_no_focus(&window, true);
             }
             // The realize handler has run by now; place and schedule a second
@@ -293,24 +309,59 @@ pub(crate) fn button_point_in_keyboard(
     }
 }
 
+/// Remember which foreign window had focus before an overlay (suggestion
+/// strip or translation bar) is mapped, so it can be activated again if the
+/// window manager still gives the overlay focus.
+#[cfg(target_os = "linux")]
+pub(crate) fn remember_overlay_focus(st: &mut KeyboardApp) {
+    let Some(active) = crate::x11::active_window() else {
+        return;
+    };
+    if ![st.xid, st.translate_xid, st.suggest_xid].contains(&Some(active)) {
+        st.overlay_restore_focus = Some(active);
+    }
+}
+
+/// Put focus back on the app that had it before the overlay mapped, but only
+/// when the overlay itself is still the active window (never steal focus from
+/// a window the user chose in the meantime).
+#[cfg(target_os = "linux")]
+pub(crate) fn restore_overlay_focus(st: &mut KeyboardApp, overlay_xid: u32) {
+    let Some(previous) = st.overlay_restore_focus.take() else {
+        return;
+    };
+    if crate::x11::active_window() != Some(overlay_xid) {
+        return;
+    }
+    match crate::x11::activate_window(previous) {
+        Ok(()) => st.emit(&format!(
+            "VKBD x11 overlay_focus_restored window={previous}"
+        )),
+        Err(err) => eprintln!("vkbd: overlay focus restore failed: {err:#}"),
+    }
+}
+
 /// X11 map handler for the suggestion strip: no-focus, above window and
 /// placed above the keyboard.
 #[cfg(target_os = "linux")]
 pub(crate) fn on_x11_map(state: &Rc<RefCell<KeyboardApp>>) {
     let st = Rc::clone(state);
     glib::timeout_add_local_once(Duration::from_millis(120), move || {
-        let (xid, placed) = {
-            let s = st.borrow();
-            (s.suggest_xid, s.suggest_placed)
-        };
+        let xid = st.borrow().suggest_xid;
         let Some(xid) = xid else { return };
         if st.borrow().engine.suggestions().is_empty() {
             return;
         }
-        if let Err(err) = crate::x11::apply_x11_hints(xid, true, !placed) {
+        // The strip is a DOCK window, so never touch WM_HINTS after it is
+        // mapped (that crashes Openbox 3.6.1); only re-apply the DOCK type,
+        // EWMH state and WM_TAKE_FOCUS removal.
+        if let Err(err) = crate::x11::apply_overlay_x11_hints(xid, true, false) {
             eprintln!("vkbd: suggestion window X11 hints failed: {err:#}");
         }
         sync_window(&st);
+        if let Ok(mut s) = st.try_borrow_mut() {
+            restore_overlay_focus(&mut s, xid);
+        }
         let st2 = Rc::clone(&st);
         glib::timeout_add_local_once(Duration::from_millis(250), move || {
             if st2.borrow().engine.suggestions().is_empty() {
@@ -318,7 +369,7 @@ pub(crate) fn on_x11_map(state: &Rc<RefCell<KeyboardApp>>) {
             }
             let xid = st2.borrow().suggest_xid;
             if let Some(xid) = xid
-                && let Err(err) = crate::x11::apply_x11_hints(xid, true, false)
+                && let Err(err) = crate::x11::apply_overlay_x11_hints(xid, true, false)
             {
                 eprintln!("vkbd: suggestion window X11 hints failed: {err:#}");
             }

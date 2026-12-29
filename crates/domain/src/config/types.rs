@@ -111,14 +111,32 @@ impl Default for LongPressConfig {
 pub const LONG_PRESS_DELAY_MIN_MS: u32 = 150;
 pub const LONG_PRESS_DELAY_MAX_MS: u32 = 1500;
 /// Lowest and highest accepted keyboard window font size.
-pub const FONT_SIZE_MIN: u32 = 10;
-pub const FONT_SIZE_MAX: u32 = 32;
+pub const FONT_SIZE_MIN: u32 = 6;
+pub const FONT_SIZE_MAX: u32 = 96;
+/// Default key label font size: 30% larger than the old 17 px default.
+pub const FONT_SIZE_DEFAULT: u32 = 22;
 /// Lowest and highest accepted window opacity in percent.
 pub const OPACITY_MIN: u8 = 40;
-/// Lowest and highest accepted key height in pixels (KBoard port Phase K0).
-pub const KEY_HEIGHT_MIN: u32 = 32;
-pub const KEY_HEIGHT_MAX: u32 = 64;
-pub const KEY_HEIGHT_DEFAULT: u32 = 44;
+/// Lowest and highest accepted overall keyboard window width in pixels.
+pub const WINDOW_WIDTH_MIN: u32 = 320;
+pub const WINDOW_WIDTH_MAX: u32 = 8192;
+/// Default keyboard width is 60% of the old 768 px layout (40% smaller).
+pub const WINDOW_WIDTH_DEFAULT: u32 = 461;
+/// Lowest and highest accepted overall keyboard window height in pixels.
+pub const WINDOW_HEIGHT_MIN: u32 = 100;
+pub const WINDOW_HEIGHT_MAX: u32 = 4096;
+/// Default keyboard height, about 40% smaller than the old layout.
+pub const WINDOW_HEIGHT_DEFAULT: u32 = 212;
+/// Lowest and highest accepted key box width as a percent of the keyboard.
+pub const KEY_WIDTH_MIN: u32 = 20;
+pub const KEY_WIDTH_MAX: u32 = 500;
+/// Default key box width scale (100% fills the keyboard width).
+pub const KEY_WIDTH_DEFAULT: u32 = 100;
+/// Lowest and highest accepted key box height in pixels.
+pub const KEY_HEIGHT_MIN: u32 = 12;
+pub const KEY_HEIGHT_MAX: u32 = 512;
+/// Default key box height is 60% of the old 44 px default.
+pub const KEY_HEIGHT_DEFAULT: u32 = 34;
 /// Highest accepted key corner radius in pixels (KBoard port Phase K3).
 pub const CORNER_RADIUS_MAX: u32 = 24;
 /// Default key corner radius in pixels.
@@ -129,10 +147,10 @@ pub const KEY_SPACING_MAX: u32 = 16;
 /// Default spacing between keys in pixels.
 pub const KEY_SPACING_DEFAULT: u32 = 4;
 /// Lowest and highest accepted font size of the shortcut hint shown on keys.
-pub const HINT_SIZE_MIN: u32 = 7;
-pub const HINT_SIZE_MAX: u32 = 28;
-/// Default font size of the shortcut hint on keys in pixels.
-pub const HINT_SIZE_DEFAULT: u32 = 10;
+pub const HINT_SIZE_MIN: u32 = 5;
+pub const HINT_SIZE_MAX: u32 = 64;
+/// Default shortcut hint size: 30% larger than the old 10 px default.
+pub const HINT_SIZE_DEFAULT: u32 = 13;
 /// Default color of the shortcut hint on keys (`#rrggbb`).
 pub const HINT_COLOR_DEFAULT: &str = "#e0a030";
 /// Latin (Western) digits `1234567890`; the default for `keyboard.digit_style`.
@@ -182,9 +200,16 @@ pub struct KeyboardConfig {
     /// Theme for the keyboard and the app windows: `system` (default, follows
     /// the desktop preference), `dark` or `light`.
     pub theme: String,
-    /// Key label font size in pixels (10 to 32).
+    /// Overall keyboard window width in pixels.
+    pub window_width: u32,
+    /// Overall keyboard window height in pixels. Key boxes keep their own
+    /// `key_height`; the rows distribute the remaining height evenly.
+    pub window_height: u32,
+    /// Key label font size in pixels.
     pub font_size: u32,
-    /// Key height in pixels (32 to 64); changes the keyboard height.
+    /// Key box width as a percent of the keyboard width (100 = fill).
+    pub key_width: u32,
+    /// Key box height in pixels.
     pub key_height: u32,
     /// Spacing between keys in pixels (0 to 16).
     pub key_spacing: u32,
@@ -223,6 +248,8 @@ pub struct KeyboardConfig {
     pub digit_style: String,
     /// Show a dedicated new-line key under Enter (sends Shift+Enter); default `false`.
     pub newline_key: bool,
+    /// Show the emoji button in the toolbar (enabled by default).
+    pub emoji_button: bool,
     /// Show the language-switch key beside Space in a compact bottom row
     /// with extra punctuation keys instead of a wide space bar; default `false`.
     pub language_beside_space: bool,
@@ -294,9 +321,12 @@ impl Default for KeyboardConfig {
             suggestions: true,
             learning: true,
             autocorrect: false,
-            number_row: false,
-            theme: "system".into(),
-            font_size: 17,
+            number_row: true,
+            theme: "dark".into(),
+            window_width: WINDOW_WIDTH_DEFAULT,
+            window_height: WINDOW_HEIGHT_DEFAULT,
+            font_size: FONT_SIZE_DEFAULT,
+            key_width: KEY_WIDTH_DEFAULT,
             key_height: KEY_HEIGHT_DEFAULT,
             key_spacing: KEY_SPACING_DEFAULT,
             corner_radius: CORNER_RADIUS_DEFAULT,
@@ -313,7 +343,8 @@ impl Default for KeyboardConfig {
             hint_color: HINT_COLOR_DEFAULT.into(),
             key_text_color: None,
             digit_style: DIGIT_STYLE_LATIN.into(),
-            newline_key: true,
+            newline_key: false,
+            emoji_button: true,
             language_beside_space: false,
             input_languages: Vec::new(),
             position_mode: POSITION_FREE.into(),

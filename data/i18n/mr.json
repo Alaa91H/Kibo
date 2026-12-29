@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "अनुपलब्ध",
  "private_mode": "खाजगी",
  "private_mode_tooltip": "खाजगी मोड: शिकणे, सूचना, क्लिपबोर्ड, नेटवर्क किंवा आवाज नाही",
- "private_mode_blocked": "खाजगी मोड ही क्रिया अडवतो"
+ "private_mode_blocked": "खाजगी मोड ही क्रिया अडवतो",
+ "settings_keyboard_width": "कीबोर्ड रुंदी",
+ "settings_keyboard_height": "कीबोर्ड उंची",
+ "settings_key_width": "की रुंदी",
+ "settings_emoji_button": "इमोजी बटण दाखवा",
+ "translate_input_translation": "भाषांतर",
+ "translate_input_app": "मुख्य विंडो",
+ "translate_input_tooltip": "भाषांतर आणि मुख्य विंडो दरम्यान टाइपिंग बदला"
 }

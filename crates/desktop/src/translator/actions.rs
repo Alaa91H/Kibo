@@ -68,6 +68,11 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
             st.emit("VKBD translate provider_popover=closed reason=outside");
             return true;
         }
+        // When the main-app target is selected, every key goes through the
+        // normal injection path so the focused app can be corrected/edited.
+        if !st.translator_input_active {
+            return false;
+        }
         st.engine.shift_latched()
     };
     match kind {
@@ -78,7 +83,6 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
         | KeyKind::LanguagePageIndicator
         | KeyKind::Shift
         | KeyKind::Modifier(_)
-        | KeyKind::Chord { .. }
         | KeyKind::EditSelect
         | KeyKind::EditTerminal
         | KeyKind::EditPaste
@@ -91,8 +95,9 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
         | KeyKind::ClipPageIndicator
         | KeyKind::ClipPausedBanner
         | KeyKind::Emoji(_)
-        | KeyKind::NewLine
         | KeyKind::SwitchLayout
+        | KeyKind::SymbolsPage(_)
+        | KeyKind::LettersPage
         | KeyKind::Voice => {
             return false;
         }
@@ -108,7 +113,62 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
             st.transient.session_text_mut().backspace_translator_text();
             refresh(&mut st);
         }
-        KeyKind::Control(ControlKey::Enter) => request(state),
+        KeyKind::Control(ControlKey::Delete) => {
+            let mut st = state.borrow_mut();
+            cancel_on_edit(&mut st);
+            st.transient.session_text_mut().delete_translator_text();
+            refresh(&mut st);
+        }
+        KeyKind::Control(ControlKey::Left) => {
+            let mut st = state.borrow_mut();
+            st.transient
+                .session_text_mut()
+                .move_translator_cursor_left();
+            refresh(&mut st);
+            st.emit("VKBD translate cursor_dir=left");
+        }
+        KeyKind::Control(ControlKey::Right) => {
+            let mut st = state.borrow_mut();
+            st.transient
+                .session_text_mut()
+                .move_translator_cursor_right();
+            refresh(&mut st);
+            st.emit("VKBD translate cursor_dir=right");
+        }
+        KeyKind::Control(ControlKey::Home) | KeyKind::Control(ControlKey::Up) => {
+            let mut st = state.borrow_mut();
+            st.transient
+                .session_text_mut()
+                .move_translator_cursor_home();
+            refresh(&mut st);
+            st.emit("VKBD translate cursor_dir=home");
+        }
+        KeyKind::Control(ControlKey::End) | KeyKind::Control(ControlKey::Down) => {
+            let mut st = state.borrow_mut();
+            st.transient.session_text_mut().move_translator_cursor_end();
+            refresh(&mut st);
+            st.emit("VKBD translate cursor_dir=end");
+        }
+        KeyKind::Chord { key, .. } => match key {
+            ControlKey::Left => {
+                let mut st = state.borrow_mut();
+                st.transient
+                    .session_text_mut()
+                    .move_translator_cursor_home();
+                refresh(&mut st);
+            }
+            ControlKey::Right => {
+                let mut st = state.borrow_mut();
+                st.transient.session_text_mut().move_translator_cursor_end();
+                refresh(&mut st);
+            }
+            other => {
+                let st = state.borrow();
+                let name = other.name();
+                st.emit(&format!("VKBD translate chord_key={name} ignored=true"));
+            }
+        },
+        KeyKind::Control(ControlKey::Enter) | KeyKind::NewLine => request(state),
         KeyKind::Control(key) => {
             let st = state.borrow();
             let name = key.name();
@@ -124,6 +184,36 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
         }
     }
     true
+}
+
+/// Switch typing between the translation input and the focused main app.
+pub(crate) fn toggle_input_target(state: &Rc<RefCell<KeyboardApp>>) {
+    let target = !state.borrow().translator_input_active;
+    set_input_target(state, target);
+}
+
+/// Set whether keys edit the translation buffer (`true`) or go to the focused
+/// application window (`false`) for corrections while the bar stays open.
+pub(crate) fn set_input_target(state: &Rc<RefCell<KeyboardApp>>, translation: bool) {
+    let mut st = state.borrow_mut();
+    if !st.translator_open {
+        return;
+    }
+    st.translator_input_active = translation;
+    st.translate_input.reset_blink();
+    refresh(&mut st);
+    st.emit(&format!(
+        "VKBD translate input_target={}",
+        if translation { "translation" } else { "app" }
+    ));
+}
+
+/// Advance the caret blink phase for the active translation input.
+pub(crate) fn caret_tick(state: &Rc<RefCell<KeyboardApp>>) {
+    let st = state.borrow();
+    if st.translator_open && st.translator_input_active {
+        let _ = st.translate_input.tick_blink();
+    }
 }
 
 /// Start a translation request for the current buffer (Enter or Translate).

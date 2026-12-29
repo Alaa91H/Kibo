@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Lama heli karo",
  "private_mode": "Gaar ah",
  "private_mode_tooltip": "Habka gaarka ah: ma jiro barasho, talooyin, clipboard, shabakad ama dhawaaq",
- "private_mode_blocked": "Habka gaarka ah wuxuu xannibayaa ficilkan"
+ "private_mode_blocked": "Habka gaarka ah wuxuu xannibayaa ficilkan",
+ "settings_keyboard_width": "Ballaca kiiboodhka (px)",
+ "settings_keyboard_height": "Dhererka kiiboodhka (px)",
+ "settings_key_width": "Ballaca furaha (%)",
+ "settings_emoji_button": "Muuji badhanka emoji",
+ "translate_input_translation": "Turjumaad",
+ "translate_input_app": "App-ka guud",
+ "translate_input_tooltip": "U beddel qorista inta u dhaxaysa sanduuqa turjumaadda iyo daaqadda app-ka guud"
 }

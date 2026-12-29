@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "دستیاب نہیں",
  "private_mode": "نجی",
  "private_mode_tooltip": "نجی موڈ: کوئی سیکھنا، تجاویز، کلپ بورڈ، نیٹ ورک یا آوازیں نہیں",
- "private_mode_blocked": "نجی موڈ اس عمل کو روکتا ہے"
+ "private_mode_blocked": "نجی موڈ اس عمل کو روکتا ہے",
+ "settings_keyboard_width": "کی بورڈ چوڑائی",
+ "settings_keyboard_height": "کی بورڈ اونچائی",
+ "settings_key_width": "کلید چوڑائی",
+ "settings_emoji_button": "ایموجی بٹن دکھائیں",
+ "translate_input_translation": "ترجمہ",
+ "translate_input_app": "مرکزی ونڈو",
+ "translate_input_tooltip": "ترجمہ اور مرکزی ونڈو کے درمیان ٹائپنگ تبدیل کریں"
 }

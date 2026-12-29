@@ -68,18 +68,60 @@ fn text_spec(label: &str) -> KeySpec {
     }
 }
 
+fn width_at(
+    spec: &KeySpec,
+    col: usize,
+    row: &[KeySpec],
+    style: RowStyle,
+    spacing: i32,
+    window_width: u32,
+    percent: u32,
+) -> Option<i32> {
+    gboard_width(
+        spec,
+        col,
+        row,
+        style,
+        RowMetrics {
+            key_spacing: spacing,
+            content_px: content_width(window_width),
+            scale: key_scale(percent),
+            split_keyboard: false,
+        },
+    )
+}
+
+fn row_total(
+    row: &[KeySpec],
+    style: RowStyle,
+    spacing: i32,
+    window_width: u32,
+    percent: u32,
+) -> i32 {
+    let widths: i32 = row
+        .iter()
+        .enumerate()
+        .map(|(col, spec)| {
+            width_at(spec, col, row, style, spacing, window_width, percent).unwrap_or(0)
+        })
+        .sum();
+    widths + row.len().saturating_sub(1) as i32 * spacing
+}
+
 #[test]
 fn gboard_row_styles_are_chosen_per_row_shape() {
     let plain = |labels: &[&str]| labels.iter().map(|l| text_spec(l)).collect::<Vec<_>>();
     let row = plain(&["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]);
     assert_eq!(row_style(&row, true), RowStyle::Grid);
     assert_eq!(row_style(&row, false), RowStyle::Centered);
-    // Second letter row: one key shorter, all plain text.
+    // Second letter row: one key shorter and all plain text; centered rows
+    // create the stagger automatically through their own width.
     let second = plain(&["a", "s", "d", "f", "g", "h", "j", "k", "l"]);
-    assert_eq!(stagger_inset(&second, Some(&row)), Some(38));
-    assert_eq!(stagger_inset(&row, Some(&second)), None);
-    // Number row on top of a QWERTY row: same length, no stagger.
-    assert_eq!(stagger_inset(&row, Some(&row)), None);
+    assert_eq!(row_style(&second, true), RowStyle::Grid);
+    assert_eq!(
+        row_total(&row, RowStyle::Grid, 4, 461, 100),
+        row_total(&second, RowStyle::Grid, 4, 461, 100)
+    );
     // Row with Shift and Backspace at the ends.
     let mut home = plain(&["z", "x", "c", "v", "b", "n", "m"]);
     home.insert(
@@ -93,29 +135,30 @@ fn gboard_row_styles_are_chosen_per_row_shape() {
         kind: KeyKind::Control(ControlKey::Backspace),
         label: "⌫".into(),
     });
+    let style = row_style(&home, true);
     assert_eq!(
-        row_style(&home, true),
+        style,
         RowStyle::Sided {
             left: true,
             right: true
         }
     );
-    assert_eq!(stagger_inset(&home, Some(&second)), None);
+    let side = width_at(&home[0], 0, &home, style, 4, 461, 100).unwrap_or(0);
+    let inner = width_at(&home[1], 1, &home, style, 4, 461, 100).unwrap_or(0);
+    assert!(side > inner, "side {side} must be wider than inner {inner}");
     assert_eq!(
-        gboard_width(&home[0], 0, &home, row_style(&home, true), 4),
-        Some(108)
-    );
-    assert_eq!(
-        gboard_width(
+        width_at(
             home.last().unwrap_or(&home[0]),
             home.len() - 1,
             &home,
-            row_style(&home, true),
-            4
+            style,
+            4,
+            461,
+            100
         ),
-        Some(108)
+        Some(side)
     );
-    // Bottom row: punctuation, space, period, Enter.
+    // Bottom row: punctuation, wide space, period, Enter.
     let bottom = vec![
         text_spec(","),
         text_spec(" "),
@@ -127,12 +170,13 @@ fn gboard_row_styles_are_chosen_per_row_shape() {
     ];
     let style = row_style(&bottom, true);
     assert_eq!(style, RowStyle::Bottom);
-    assert_eq!(gboard_width(&bottom[0], 0, &bottom, style, 4), Some(62));
-    assert_eq!(gboard_width(&bottom[1], 1, &bottom, style, 4), None);
-    assert_eq!(gboard_width(&bottom[3], 3, &bottom, style, 4), Some(82));
-    // Bottom row with the language key beside Space stays a regular
-    // bottom row: only the language key is added and Space keeps its
-    // flexible width.
+    let side_key = width_at(&bottom[0], 0, &bottom, style, 4, 461, 100).unwrap_or(0);
+    let space = width_at(&bottom[1], 1, &bottom, style, 4, 461, 100).unwrap_or(0);
+    let punct = width_at(&bottom[2], 2, &bottom, style, 4, 461, 100).unwrap_or(0);
+    let enter = width_at(&bottom[3], 3, &bottom, style, 4, 461, 100).unwrap_or(0);
+    assert!(space > enter && enter == side_key && side_key > punct && punct > 0);
+    // Bottom row with the language and new-line keys stays one row with a
+    // flexible space bar; the new-line key uses the compact return symbol.
     let bottom_with_lang = vec![
         text_spec(","),
         KeySpec {
@@ -143,7 +187,7 @@ fn gboard_row_styles_are_chosen_per_row_shape() {
         text_spec("."),
         KeySpec {
             kind: KeyKind::NewLine,
-            label: "New line".into(),
+            label: "↵".into(),
         },
         KeySpec {
             kind: KeyKind::Control(ControlKey::Enter),
@@ -152,72 +196,112 @@ fn gboard_row_styles_are_chosen_per_row_shape() {
     ];
     let style = row_style(&bottom_with_lang, true);
     assert_eq!(style, RowStyle::Bottom);
-    assert_eq!(bottom_with_lang.len(), 6);
-    for col in [0, 1, 3, 4] {
-        assert_eq!(
-            gboard_width(&bottom_with_lang[col], col, &bottom_with_lang, style, 4),
-            Some(62)
-        );
-    }
     assert_eq!(
-        gboard_width(&bottom_with_lang[5], 5, &bottom_with_lang, style, 4),
-        Some(82)
+        width_at(
+            &bottom_with_lang[1],
+            1,
+            &bottom_with_lang,
+            style,
+            4,
+            461,
+            100
+        ),
+        Some(punct)
     );
     assert_eq!(
-        gboard_width(&bottom_with_lang[2], 2, &bottom_with_lang, style, 4),
-        None
+        width_at(
+            &bottom_with_lang[4],
+            4,
+            &bottom_with_lang,
+            style,
+            4,
+            461,
+            100
+        ),
+        Some(punct)
     );
-    // Dense Arabic-style row (Shift + 10 letters + Backspace).
+    let space_lang = width_at(
+        &bottom_with_lang[2],
+        2,
+        &bottom_with_lang,
+        style,
+        4,
+        461,
+        100,
+    )
+    .unwrap_or(0);
+    assert!(space_lang > 100 && space_lang < space);
+}
+
+#[test]
+fn gboard_widths_fit_configured_keyboard_and_scale_freely() {
+    let plain = |labels: &[&str]| labels.iter().map(|l| text_spec(l)).collect::<Vec<_>>();
+    let default_content = content_width(domain::config::WINDOW_WIDTH_DEFAULT).floor() as i32;
+    // US home row: Shift + 7 letters + Backspace fills the content width.
+    let mut home = vec![KeySpec {
+        kind: KeyKind::Shift,
+        label: "⇧".into(),
+    }];
+    home.extend(plain(&["z", "x", "c", "v", "b", "n", "m"]));
+    home.push(KeySpec {
+        kind: KeyKind::Control(ControlKey::Backspace),
+        label: "⌫".into(),
+    });
+    let style = row_style(&home, true);
+    assert_eq!(row_total(&home, style, 4, 461, 100), default_content);
+    // Arabic home row (Shift + 11 letters + Backspace) also fits exactly.
     let mut ara = vec![KeySpec {
         kind: KeyKind::Shift,
         label: "⇧".into(),
     }];
-    ara.extend(plain(&["ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح"]));
+    ara.extend(plain(&[
+        "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج",
+    ]));
     ara.push(KeySpec {
         kind: KeyKind::Control(ControlKey::Backspace),
         label: "⌫".into(),
     });
     let style = row_style(&ara, true);
-    assert_eq!(gboard_width(&ara[0], 0, &ara, style, 4), Some(81));
+    assert_eq!(row_total(&ara, style, 4, 461, 100), default_content);
+    assert!(width_at(&ara[1], 1, &ara, style, 4, 461, 100).unwrap_or(0) > 0);
+    // Bottom row with four and six keys fits the same width.
+    let bottom = vec![
+        text_spec(","),
+        text_spec(" "),
+        text_spec("."),
+        KeySpec {
+            kind: KeyKind::Control(ControlKey::Enter),
+            label: "⏎".into(),
+        },
+    ];
+    assert_eq!(
+        row_total(&bottom, RowStyle::Bottom, 4, 461, 100),
+        default_content
+    );
+    // Equal grids fit every custom keyboard width without overflow.
+    for keys in [10usize, 12, 8] {
+        let row = plain(&vec!["x"; keys]);
+        let style = row_style(&row, true);
+        for window_width in [120u32, 240, 461, 800, 1920] {
+            let total = row_total(&row, style, 4, window_width, 100);
+            let content = content_width(window_width).floor() as i32;
+            assert_eq!(total, content, "{keys} keys at width {window_width}");
+        }
+    }
+    // Key-width percentage shrinks and grows the boxes around the same
+    // keyboard width, without an upper or lower layout cap.
+    let row = plain(&["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]);
+    let style = row_style(&row, true);
+    let at_50 = row_total(&row, style, 4, 461, 50);
+    let at_100 = row_total(&row, style, 4, 461, 100);
+    let at_250 = row_total(&row, style, 4, 461, 250);
+    assert!(at_50 <= (content_width(461) * 0.5).floor() as i32);
+    assert_eq!(at_100, default_content);
+    assert!(at_250 <= (content_width(461) * 2.5).floor() as i32 && at_250 > at_100 * 2);
 }
 
 #[test]
-fn gboard_widths_fit_us_and_arabic_rows() {
-    // US home row: Shift + 7 letters + Backspace -> 72 px letters (same as
-    // the 10-key top row) and 108 px side keys inside the 752 px budget.
-    let budget = row_budget(9, 4);
-    let side = side_key_width(9, 2, 4);
-    let inner = (budget - 2.0 * side as f32) / 7.0;
-    assert_eq!(side, 108);
-    assert!((inner - 72.0).abs() < 0.01, "US letter width {inner}");
-    // Arabic home row: Shift + 11 letters + Backspace must fit 752 px.
-    let budget = row_budget(13, 4);
-    let side = side_key_width(13, 2, 4);
-    let inner = (budget - 2.0 * side as f32) / 11.0;
-    assert_eq!(side, 75);
-    assert!(inner >= 48.0, "Arabic letter width {inner}");
-    assert!(11.0 * inner + 2.0 * side as f32 <= budget + 0.01);
-    // Symbols row: Shift + 10 symbols + Backspace.
-    let side = side_key_width(12, 2, 4);
-    let inner = (row_budget(12, 4) - 2.0 * side as f32) / 10.0;
-    assert_eq!(side, 81);
-    assert!(inner >= 48.0, "symbol width {inner}");
-    // Equal grids: 10-key US and 12-key Arabic top rows.
-    for keys in [10usize, 12] {
-        let cell = row_budget(keys, 4) / keys as f32;
-        assert!(cell >= 48.0, "grid cell {cell} for {keys} keys");
-        assert!(cell * keys as f32 <= ROW_WIDTH_PX);
-    }
-    // Every row (including gaps) stays inside the 752 px content width.
-    let checks = [(9usize, 2usize), (13, 2), (12, 2), (6, 0), (7, 0), (4, 0)];
-    for (keys, sides) in checks {
-        let side = side_key_width(keys, sides, 4);
-        assert!(sides == 0 || side >= 48, "side {side} for {keys} keys");
-    }
-}
-
-#[test]
-fn clipboard_controls_use_centered_natural_widths_that_fit() {
+fn clipboard_controls_share_the_keyboard_width() {
     let controls = vec![
         KeySpec {
             kind: KeyKind::ClipPause,
@@ -248,14 +332,17 @@ fn clipboard_controls_use_centered_natural_widths_that_fit() {
             label: "›".into(),
         },
     ];
-    assert_eq!(row_style(&controls, true), RowStyle::Centered);
-    for key in &controls {
-        assert_eq!(gboard_width(key, 0, &controls, RowStyle::Centered, 6), None);
+    let style = row_style(&controls, true);
+    assert_eq!(style, RowStyle::Grid);
+    // Seven controls fit the default compact width, each box stays visible.
+    assert_eq!(
+        row_total(&controls, style, 4, 461, 100),
+        content_width(461).floor() as i32
+    );
+    for col in 0..controls.len() {
+        let width = width_at(&controls[col], col, &controls, style, 4, 461, 100).unwrap_or(0);
+        assert!(width > 0, "clipboard control {col} lost its width");
     }
-    // Pause 130 + Clear 130 + Manage 130 + Filter 116 + three page keys
-    // 44 + 56 + 44, plus six 6 px gaps, stays inside the 752 px content.
-    let total = 130 + 130 + 130 + 116 + 44 + 56 + 44 + 6 * 6;
-    assert!(total as f32 <= ROW_WIDTH_PX, "clipboard controls {total}px");
 }
 
 #[test]

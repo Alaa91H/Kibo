@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "अनुपलब्ध",
  "private_mode": "निजी",
  "private_mode_tooltip": "निजी मोड: सीखना, सुझाव, क्लिपबोर्ड, नेटवर्क या ध्वनियाँ नहीं",
- "private_mode_blocked": "निजी मोड यह क्रिया रोकता है"
+ "private_mode_blocked": "निजी मोड यह क्रिया रोकता है",
+ "settings_keyboard_width": "कीबोर्ड की चौड़ाई",
+ "settings_keyboard_height": "कीबोर्ड की ऊंचाई",
+ "settings_key_width": "मुख्य चौड़ाई",
+ "settings_emoji_button": "इमोजी बटन दिखाएं",
+ "translate_input_translation": "अनुवाद",
+ "translate_input_app": "मुख्य विंडो",
+ "translate_input_tooltip": "अनुवाद और मुख्य विंडो के बीच टाइपिंग बदलें"
 }

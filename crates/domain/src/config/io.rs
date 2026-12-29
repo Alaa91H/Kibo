@@ -141,8 +141,21 @@ impl Config {
                 UI_LANGUAGES.join(", ")
             );
         }
+        if !(WINDOW_WIDTH_MIN..=WINDOW_WIDTH_MAX).contains(&self.keyboard.window_width) {
+            anyhow::bail!(
+                "keyboard.window_width must be between {WINDOW_WIDTH_MIN} and {WINDOW_WIDTH_MAX}"
+            );
+        }
+        if !(WINDOW_HEIGHT_MIN..=WINDOW_HEIGHT_MAX).contains(&self.keyboard.window_height) {
+            anyhow::bail!(
+                "keyboard.window_height must be between {WINDOW_HEIGHT_MIN} and {WINDOW_HEIGHT_MAX}"
+            );
+        }
         if !(FONT_SIZE_MIN..=FONT_SIZE_MAX).contains(&self.keyboard.font_size) {
             anyhow::bail!("keyboard.font_size must be between {FONT_SIZE_MIN} and {FONT_SIZE_MAX}");
+        }
+        if !(KEY_WIDTH_MIN..=KEY_WIDTH_MAX).contains(&self.keyboard.key_width) {
+            anyhow::bail!("keyboard.key_width must be between {KEY_WIDTH_MIN} and {KEY_WIDTH_MAX}");
         }
         if !(KEY_HEIGHT_MIN..=KEY_HEIGHT_MAX).contains(&self.keyboard.key_height) {
             anyhow::bail!(

@@ -7,7 +7,8 @@
 #   ANDROID_HOME / ANDROID_SDK_ROOT  Android SDK root
 #   KIBO_VERSION, KIBO_VERSION_CODE  override version (default: git tag vX.Y.Z or 0.0.0)
 #   KIBO_ANDROID_KEYSTORE, KIBO_ANDROID_KEY_ALIAS, KIBO_ANDROID_STORE_PASS,
-#   KIBO_ANDROID_KEY_PASS           release signing key (default: local debug key)
+#   KIBO_ANDROID_KEY_PASS           release signing key (default: local debug key at
+#                                   build/android-debug.keystore, kept across rebuilds)
 set -euo pipefail
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -69,7 +70,7 @@ if [ "$VERSION_CODE" -le 0 ]; then VERSION_CODE=1; fi
 
 OUT="$ROOT/build/android"
 rm -rf "$OUT"
-mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex" "$ROOT/dist"
+mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex" "$ROOT/dist" "$ROOT/build"
 
 "$BUILD_TOOLS/aapt2" compile --dir android/res -o "$OUT/res.zip"
 "$BUILD_TOOLS/aapt2" link \
@@ -90,7 +91,7 @@ SOURCES=$(find android/java "$OUT/gen" -name '*.java' | sort)
 (cd "$OUT/dex" && zip -q -X "$OUT/unsigned.apk" classes.dex)
 "$BUILD_TOOLS/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
-KEYSTORE="${KIBO_ANDROID_KEYSTORE:-$OUT/debug.keystore}"
+KEYSTORE="${KIBO_ANDROID_KEYSTORE:-$ROOT/build/android-debug.keystore}"
 ALIAS="${KIBO_ANDROID_KEY_ALIAS:-kibo}"
 STORE_PASS="${KIBO_ANDROID_STORE_PASS:-android}"
 KEY_PASS="${KIBO_ANDROID_KEY_PASS:-android}"

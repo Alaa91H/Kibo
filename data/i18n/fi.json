@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Ei saatavilla",
  "private_mode": "Yksityinen",
  "private_mode_tooltip": "Yksityinen tila: ei oppimista, ehdotuksia, leikepöytää, verkkoa tai ääniä",
- "private_mode_blocked": "Yksityinen tila estää tämän toiminnon"
+ "private_mode_blocked": "Yksityinen tila estää tämän toiminnon",
+ "settings_keyboard_width": "Näppäimistön leveys (px)",
+ "settings_keyboard_height": "Näppäimistön korkeus (px)",
+ "settings_key_width": "Näppäimen leveys (%)",
+ "settings_emoji_button": "Näytä emoji-painike",
+ "translate_input_translation": "Käännös",
+ "translate_input_app": "Pääsovellus",
+ "translate_input_tooltip": "Vaihda kirjoitus käännöskentän ja pääsovelluksen ikkunan välillä"
 }

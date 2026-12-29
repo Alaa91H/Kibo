@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "不可用",
  "private_mode": "私密",
  "private_mode_tooltip": "私密模式：不學習、不提供建議、不使用剪貼簿、網路或聲音",
- "private_mode_blocked": "私密模式會封鎖此操作"
+ "private_mode_blocked": "私密模式會封鎖此操作",
+ "settings_keyboard_width": "鍵盤寬度",
+ "settings_keyboard_height": "鍵盤高度",
+ "settings_key_width": "鍵寬",
+ "settings_emoji_button": "顯示表情符號按鈕",
+ "translate_input_translation": "翻譯",
+ "translate_input_app": "主視窗",
+ "translate_input_tooltip": "在翻譯與主視窗之間切換輸入"
 }

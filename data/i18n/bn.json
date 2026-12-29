@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "অনুপলব্ধ",
  "private_mode": "ব্যক্তিগত",
  "private_mode_tooltip": "ব্যক্তিগত মোড: শেখা, পরামর্শ, ক্লিপবোর্ড, নেটওয়ার্ক বা শব্দ নেই",
- "private_mode_blocked": "ব্যক্তিগত মোড এই কাজটি বন্ধ করে"
+ "private_mode_blocked": "ব্যক্তিগত মোড এই কাজটি বন্ধ করে",
+ "settings_keyboard_width": "কীবোর্ডের প্রস্থ",
+ "settings_keyboard_height": "কীবোর্ডের উচ্চতা",
+ "settings_key_width": "কী প্রস্থ",
+ "settings_emoji_button": "ইমোজি বোতাম দেখান",
+ "translate_input_translation": "অনুবাদ",
+ "translate_input_app": "প্রধান উইন্ডো",
+ "translate_input_tooltip": "অনুবাদ ও প্রধান উইন্ডোর মধ্যে টাইপিং বদলান"
 }

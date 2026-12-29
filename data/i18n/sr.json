@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "Недоступан",
  "private_mode": "Приватни",
  "private_mode_tooltip": "Приватни режим: без учења, предлога, клипборда, мреже или звукова",
- "private_mode_blocked": "Приватни режим блокира ову радњу"
+ "private_mode_blocked": "Приватни режим блокира ову радњу",
+ "settings_keyboard_width": "Ширина тастатуре",
+ "settings_keyboard_height": "Висина тастатуре",
+ "settings_key_width": "Ширина кључа",
+ "settings_emoji_button": "Прикажи дугме емоџија",
+ "translate_input_translation": "Превод",
+ "translate_input_app": "Главни прозор",
+ "translate_input_tooltip": "Превключи писање између превода и главног прозора"
 }

@@ -236,5 +236,12 @@
  "translate_provider_unavailable": "غير موجود",
  "private_mode": "ذاتي",
  "private_mode_tooltip": "ذاتي موڊ: سکڻ، تجويزون، ڪلپ بورڊ، نيٽ ورڪ يا آواز نه",
- "private_mode_blocked": "ذاتي موڊ هي عمل بند ڪري ٿو"
+ "private_mode_blocked": "ذاتي موڊ هي عمل بند ڪري ٿو",
+ "settings_keyboard_width": "ڪيبورڊ ويڪر",
+ "settings_keyboard_height": "ڪيبورڊ اوچائي",
+ "settings_key_width": "اهم ويڪر",
+ "settings_emoji_button": "ايموجي بٽڻ ڏيکاريو",
+ "translate_input_translation": "ترجمو",
+ "translate_input_app": "مکيه ونڊو",
+ "translate_input_tooltip": "ترجمي ۽ مکيه ونڊو جي وچ ۾ ٽائپنگ تبديل ڪريو"
 }
