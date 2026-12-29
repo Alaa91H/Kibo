@@ -2,6 +2,13 @@
 
 Short record of delivered engineering work. Verification entries name the environment used.
 
+## 2026-12-29 — Release asset naming and changelog cleanup
+
+- Standardized Linux package output names as `kibo-linux-<distribution>-<architecture>-<version>.<extension>` across the tarball, Debian, RPM, Arch, Alpine, AppImage and Flatpak build scripts.
+- Removed per-package `.sha256` sidecar generation and excluded sidecars from release publishing; releases keep one `SHA256SUMS` file.
+- Rewrote `CHANGELOG.md` in a clean, scannable Keep a Changelog format, updated release documentation and edited the published `v0.3.0` release assets and notes to match.
+- Verification: shell syntax checks, package output dry runs with the tarball, Debian and Alpine scripts, YAML parse and `git diff --check`.
+
 ## 2026-12-29 — State encapsulation and typed settings
 
 - Made all `TransientState` and `SessionText` fields private and routed session text, provider probe, translation request, channel, voice and translator editing operations through focused methods; `SessionText::MAX_INPUT_CHARS` owns the 1000-character input cap and Arabic-digit conversion.
