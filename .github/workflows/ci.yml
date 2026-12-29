@@ -403,38 +403,52 @@ jobs:
             function Start-Minimized([string]$LogName) {
               $out = Join-Path $env:RUNNER_TEMP "$LogName.out"
               $err = Join-Path $env:RUNNER_TEMP "$LogName.err"
+              $script:trayActive = $false
               $proc = Start-Process -FilePath $exe -ArgumentList '--minimized' -WorkingDirectory $installDir -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
-              $ready = Wait-Condition { (Test-Path $out) -and ((Get-Content $out -Raw) -match 'VKBD minimized tray=registered') } 20
+              $ready = Wait-Condition { (Test-Path $out) -and ((Get-Content $out -Raw) -match 'VKBD minimized tray=registered|tray=unavailable') } 20
               if (-not $ready) {
                 $text = if (Test-Path $out) { Get-Content $out -Raw } else { '' }
                 $errText = if (Test-Path $err) { Get-Content $err -Raw } else { '' }
-                throw "Kibo did not start minimized in the tray. stdout=$text stderr=$errText"
+                throw "Kibo did not start. stdout=$text stderr=$errText"
               }
+              $script:trayActive = (Get-Content $out -Raw) -match 'VKBD minimized tray=registered'
               return $proc
             }
 
             $app = Start-Minimized 'kibo-minimized'
-            if ([KiboWin]::VisibleWindows($app.Id) -ne 0) { throw 'keyboard window is visible after minimized start' }
-            $tray = [KiboWin]::FindWindow('Kibo.TrayWindow', 'Kibo tray')
-            if ($tray -eq [IntPtr]::Zero) { throw 'tray window not found' }
+            if ($script:trayActive) {
+              if ([KiboWin]::VisibleWindows($app.Id) -ne 0) { throw 'keyboard window is visible after minimized start' }
+              $tray = [KiboWin]::FindWindow('Kibo.TrayWindow', 'Kibo tray')
+              if ($tray -eq [IntPtr]::Zero) { throw 'tray window not found' }
 
-            Send-TrayClick $tray
-            if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'tray click did not show the keyboard' }
-            [KiboWin]::CloseVisibleWindows($app.Id)
-            if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -eq 0 } 5)) { throw 'keyboard window did not close' }
-            Start-Sleep -Milliseconds 500
-            if ($app.HasExited) { throw 'Kibo exited instead of staying in the background' }
+              Send-TrayClick $tray
+              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'tray click did not show the keyboard' }
+              [KiboWin]::CloseVisibleWindows($app.Id)
+              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -eq 0 } 5)) { throw 'keyboard window did not close' }
+              Start-Sleep -Milliseconds 500
+              if ($app.HasExited) { throw 'Kibo exited instead of staying in the background' }
 
-            $code = Invoke-Timeout $exe @('show') 15
-            if ($code -ne 0) { throw "show command failed: $code" }
-            if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'show command did not show the keyboard' }
+              $code = Invoke-Timeout $exe @('show') 15
+              if ($code -ne 0) { throw "show command failed: $code" }
+              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'show command did not show the keyboard' }
 
-            Start-Sleep -Milliseconds 600
-            Send-TrayClick $tray
-            if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -eq 0 } 5)) { throw 'tray click did not hide the keyboard' }
-            Start-Sleep -Milliseconds 600
-            Send-TrayClick $tray
-            if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'tray click did not reopen the keyboard' }
+              Start-Sleep -Milliseconds 600
+              Send-TrayClick $tray
+              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -eq 0 } 5)) { throw 'tray click did not hide the keyboard' }
+              Start-Sleep -Milliseconds 600
+              Send-TrayClick $tray
+              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'tray click did not reopen the keyboard' }
+            } else {
+              # The arm64 runner has no notification area; Kibo must fall back
+              # to a visible window and still handle the window commands.
+              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'keyboard window is not visible when the tray is unavailable' }
+              $code = Invoke-Timeout $exe @('hide') 15
+              if ($code -ne 0) { throw "hide command failed: $code" }
+              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -eq 0 } 5)) { throw 'hide command did not hide the keyboard' }
+              $code = Invoke-Timeout $exe @('show') 15
+              if ($code -ne 0) { throw "show command failed: $code" }
+              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'show command did not show the keyboard' }
+            }
 
             $code = Invoke-Timeout $exe @('quit') 15
             if ($code -ne 0) { throw "quit command failed: $code" }
@@ -443,12 +457,22 @@ jobs:
               throw 'gdbus helper process remains after quit'
             }
 
-            # Start again and uninstall while the tray instance is running.
+            # Start again and uninstall while the instance is running. Only
+            # the tray instance can be stopped by the installer; without a
+            # tray, quit first and then verify the uninstaller cleans up.
             $app = Start-Minimized 'kibo-uninstall'
-            if ([KiboWin]::VisibleWindows($app.Id) -ne 0) { throw 'keyboard window is visible before uninstall' }
+            if ($script:trayActive) {
+              if ([KiboWin]::VisibleWindows($app.Id) -ne 0) { throw 'keyboard window is visible before uninstall' }
+            } else {
+              if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'keyboard window is not visible before uninstall' }
+              $code = Invoke-Timeout $exe @('quit') 15
+              if ($code -ne 0) { throw "quit command failed: $code" }
+              if (-not $app.WaitForExit(10000)) { throw 'Kibo did not exit after quit' }
+              $app = $null
+            }
             $code = Invoke-Timeout $uninstaller @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-') 90
             if ($code -ne 0) { throw "uninstaller failed: $code" }
-            if (-not (Wait-Condition { $app.HasExited } 15)) { throw 'uninstaller did not stop the running tray instance' }
+            if ($script:trayActive -and -not (Wait-Condition { $app.HasExited } 15)) { throw 'uninstaller did not stop the running tray instance' }
             if (-not (Wait-Condition { -not (Test-Path $installDir) } 20)) { throw 'install directory remains after uninstall' }
             if (Test-Path $startMenu) { throw 'Start Menu shortcut remains after uninstall' }
             if (Get-ItemProperty -Path $runKey -Name 'Kibo' -ErrorAction SilentlyContinue) { throw 'autostart entry remains after uninstall' }

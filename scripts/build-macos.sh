@@ -84,7 +84,7 @@ rm -rf "$STAGE"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks" "$ROOT/dist"
 
 cp "$BIN" "$APP/Contents/MacOS/kibo-bin"
-cp -R data "$APP/Contents/MacOS/data"
+cp -R data "$APP/Contents/Resources/data"
 cp "$ROOT/packaging/macos/Kibo.icns" "$APP/Contents/Resources/Kibo.icns"
 [ -f LICENSE ] && cp LICENSE "$APP/Contents/Resources/LICENSE"
 bash "$ROOT/scripts/bundle-macos-dylibs.sh" "$APP" "$APP/Contents/MacOS/kibo-bin" "$GTK_PREFIX"
@@ -105,7 +105,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
-  <key>NSHumanReadableCopyright</key><string>Kibo — GPL-3.0-or-later</string>
+  <key>NSHumanReadableCopyright</key><string>Kibo — GPL-3.0-only</string>
 </dict>
 </plist>
 PLIST
@@ -116,6 +116,7 @@ DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 APP="$DIR/.."
 RES="$APP/Resources"
 export XDG_DATA_DIRS="$RES/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export KIBO_DATA_DIR="$RES/data"
 export GSETTINGS_SCHEMA_DIR="$RES/share/glib-2.0/schemas"
 export GTK_DATA_PREFIX="$RES"
 export FONTCONFIG_FILE="$RES/etc/fonts/fonts.conf"
