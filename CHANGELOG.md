@@ -4,7 +4,7 @@ All notable changes to Kibo are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release versions are derived only from git tags named `vMAJOR.MINOR.PATCH`.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-29
 
 ### Added
 
