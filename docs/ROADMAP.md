@@ -29,17 +29,19 @@ Linux desktop injection and focus-free windows require X11, Sway/wlroots or Hypr
 
 | Format | Script | Output |
 |---|---|---|
-| Universal Linux tarball | `scripts/build-tarball.sh` | `kibo-<version>-linux-<arch>.tar.gz` with binary, private library, data, desktop files, docs and `install.sh` |
-| Debian package | `scripts/build-deb.sh` | `kibo_<version>_<deb-arch>.deb` |
-| RPM package | `scripts/build-rpm.sh` | `kibo-<version>-1.<arch>.rpm` built on any host with `rpmbuild` |
-| Arch package | `scripts/build-arch.sh` | `kibo-<version>-1-<arch>.pkg.tar.zst` |
-| Alpine package | `scripts/build-apk.sh` | `kibo-<version>-r0-<arch>.apk` built on Alpine |
-| AppImage | `scripts/build-appimage.sh` | `Kibo-<version>-<arch>.AppImage` |
-| Flatpak bundle | `scripts/build-flatpak.sh` | `Kibo-<version>-<arch>.flatpak` |
+| Universal Linux tarball | `scripts/build-tarball.sh` | `kibo-linux-generic-<arch>-<version>.tar.gz` with binary, private library, data, desktop files, docs and `install.sh` |
+| Debian package | `scripts/build-deb.sh` | `kibo-linux-deb-<arch>-<version>.deb` |
+| RPM package | `scripts/build-rpm.sh` | `kibo-linux-rpm-<arch>-<version>.rpm` built on any host with `rpmbuild` |
+| Arch package | `scripts/build-arch.sh` | `kibo-linux-arch-<arch>-<version>.pkg.tar.zst` |
+| Alpine package | `scripts/build-apk.sh` | `kibo-linux-alpine-<arch>-<version>.apk` built on Alpine |
+| AppImage | `scripts/build-appimage.sh` | `kibo-linux-appimage-<arch>-<version>.AppImage` |
+| Flatpak bundle | `scripts/build-flatpak.sh` | `kibo-linux-flatpak-<arch>-<version>.flatpak` |
 | Windows setup `.exe` | `scripts/build-windows-installer.sh` | `kibo-windows-<arch>-<version>-setup.exe` with per-user install, shortcuts, startup task and uninstaller |
 | Windows portable ZIP | `scripts/build-windows.sh` | `kibo-windows-<arch>-<version>-portable.zip` |
 | macOS DMG and tar.gz | `scripts/build-macos.sh` | `kibo-macos-<arch>-<version>.dmg` and `.tar.gz` |
 | Android universal APK | `scripts/build-android.sh` | `kibo-android-universal-<version>.apk` |
+
+Linux artifacts follow the `<name>-<os>-<distribution>-<architecture>-<version>.<extension>` naming pattern, where `<distribution>` is `deb`, `rpm`, `arch`, `alpine`, `appimage`, `flatpak` or `generic` and `<architecture>` is `x86_64` or `aarch64`. Published releases include a single `SHA256SUMS` file and no per-asset `.sha256` sidecars.
 
 All native Linux packages install the binary to `/usr/bin/kibo`, private libraries to `/usr/lib/kibo`, data (including the bundled `fonts/ColorEmojiFont-Regular.ttf` color emoji font and its OFL license) to `/usr/share/kibo/data`, desktop files to `/usr/share/applications`, the official dark minimal icon to `/usr/share/icons/hicolor/scalable/apps/io.github.alaa91h.Kibo.svg`, AppStream metadata to `/usr/share/metainfo`, the manual page to `/usr/share/man/man1` and documentation to `/usr/share/doc/kibo`. Windows packaging uses `packaging/windows/kibo.ico`, macOS uses `packaging/macos/Kibo.icns`, and Android uses `android/res/drawable/ic_kibo.xml`.
 
@@ -54,7 +56,7 @@ All native Linux packages install the binary to `/usr/bin/kibo`, private librari
 - `windows`: x86_64 UCRT64 and arm64 CLANGARM64 portable ZIP and Inno Setup installer builds, with a silent install/tray/background/command/uninstall smoke test on Windows runners.
 - `macos`: x86_64 and arm64 bundles built against conda-forge GTK4, with dependency and signature verification.
 - `android`: universal APK build with manifest, SDK level and `classes.dex` checks.
-- `release`: tag-gated job that downloads all artifacts, generates `SHA256SUMS` and publishes the GitHub release for a `v*` tag.
+- `release`: tag-gated job that downloads all artifacts, generates a single `SHA256SUMS` file, skips `.sha256` sidecars and publishes the GitHub release for a `v*` tag.
 
 The workflow uses current action releases (`actions/checkout@v7`, `actions/cache@v6`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`, `actions/setup-java@v6`, `EmbarkStudios/cargo-deny-action@v2.1.5`, `Swatinem/rust-cache@v2.9.3`).
 

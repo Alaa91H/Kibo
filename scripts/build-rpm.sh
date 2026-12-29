@@ -9,9 +9,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/package-common.sh"
 usage() {
   cat <<'EOF'
 Usage: scripts/build-rpm.sh [--binary PATH]
-Builds dist/kibo-<version>-1.<arch>.rpm. Set VERSION or create an exact v* tag
-to set the version; otherwise 0.0.0 is used. Needs rpmbuild and a release binary
-built with scripts/build-release.sh.
+Builds dist/kibo-linux-rpm-<arch>-<version>.rpm. Set VERSION or create an exact
+v* tag to set the version; otherwise 0.0.0 is used. Needs rpmbuild and a
+release binary built with scripts/build-release.sh.
 EOF
 }
 
@@ -89,7 +89,6 @@ RPM_FILE="$(find "$TOP/RPMS" -type f -name '*.rpm' | head -n 1)"
 
 OUT_DIR="${OUT_DIR:-$PKG_ROOT/dist}"
 mkdir -p "$OUT_DIR"
-OUT="$OUT_DIR/kibo-${RPM_VERSION}-1.${ARCH}.rpm"
+OUT="$OUT_DIR/$(linux_asset_name rpm "$ARCH" "$VERSION" rpm)"
 cp "$RPM_FILE" "$OUT"
-write_checksum "$OUT"
 echo "built $OUT"

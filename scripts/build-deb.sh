@@ -7,9 +7,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/package-common.sh"
 usage() {
   cat <<'EOF'
 Usage: scripts/build-deb.sh [--binary PATH]
-Builds dist/kibo_<version>_<arch>.deb. Set VERSION or create an exact v* tag to
-set the version; otherwise 0.0.0 is used. Needs dpkg-deb and a release binary
-built with scripts/build-release.sh.
+Builds dist/kibo-linux-deb-<arch>-<version>.deb, where <arch> is x86_64 or
+aarch64. Set VERSION or create an exact v* tag to set the version; otherwise
+0.0.0 is used. Needs dpkg-deb and a release binary built with
+scripts/build-release.sh.
 EOF
 }
 
@@ -20,11 +21,14 @@ command -v gzip >/dev/null 2>&1 || die "gzip is required"
 
 VERSION="$(resolve_version)"
 DEB_VERSION="${VERSION//-/\~}"
-ARCH="$(deb_arch)"
+# Package metadata keeps Debian architecture names; the release file uses
+# the shared Linux architecture names (x86_64 and aarch64).
+ARCH="$(resolve_arch)"
+DEB_ARCH="$(deb_arch)"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-PKG="$WORK/kibo_${DEB_VERSION}_${ARCH}"
+PKG="$WORK/kibo_${DEB_VERSION}_${DEB_ARCH}"
 stage_kibo_tree "$PKG"
 install -m 0644 "$PKG_ROOT/LICENSE" "$PKG/usr/share/doc/kibo/copyright"
 mkdir -p "$PKG/DEBIAN"
@@ -37,7 +41,7 @@ Package: kibo
 Version: ${DEB_VERSION}
 Section: utils
 Priority: optional
-Architecture: ${ARCH}
+Architecture: ${DEB_ARCH}
 Installed-Size: ${INSTALLED_SIZE}
 Depends: libgtk-4-1, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0
 Recommends: wl-clipboard, xclip, xdotool, xdg-desktop-portal
@@ -55,8 +59,7 @@ EOF
 
 OUT_DIR="${OUT_DIR:-$PKG_ROOT/dist}"
 mkdir -p "$OUT_DIR"
-OUT="$OUT_DIR/kibo_${DEB_VERSION}_${ARCH}.deb"
+OUT="$OUT_DIR/$(linux_asset_name deb "$ARCH" "$VERSION" deb)"
 dpkg-deb --root-owner-group -Zxz -b "$PKG" "$OUT" >/dev/null
-write_checksum "$OUT"
 echo "built $OUT"
 dpkg-deb --info "$OUT" | sed -n '1,14p'

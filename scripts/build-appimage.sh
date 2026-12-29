@@ -9,10 +9,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/package-common.sh"
 usage() {
   cat <<'EOF'
 Usage: scripts/build-appimage.sh [--binary PATH]
-Builds dist/Kibo-<version>-<arch>.AppImage. Set VERSION or create an exact v*
-tag to set the version; otherwise 0.0.0 is used. Needs network access to fetch
-linuxdeploy and appimagetool on the first run, plus a release binary built with
-scripts/build-release.sh.
+Builds dist/kibo-linux-appimage-<arch>-<version>.AppImage. Set VERSION or
+create an exact v* tag to set the version; otherwise 0.0.0 is used. Needs
+network access to fetch linuxdeploy and appimagetool on the first run, plus a
+release binary built with scripts/build-release.sh.
 EOF
 }
 
@@ -72,7 +72,6 @@ export LINUXDEPLOY_OUTPUT_VERSION="$VERSION"
 export ARCH
 run_tool "$LINUXDEPLOY" --appdir "$APPROOT" --executable "$APPROOT/usr/bin/kibo" \
   --desktop-file "$APPROOT/kibo.desktop" --icon-file "$APPROOT/kibo.svg"
-OUT="$OUT_DIR/Kibo-${VERSION}-${ARCH}.AppImage"
+OUT="$OUT_DIR/$(linux_asset_name appimage "$ARCH" "$VERSION" AppImage)"
 run_tool "$APPIMAGETOOL" "$APPROOT" "$OUT"
-write_checksum "$OUT"
 echo "built $OUT"

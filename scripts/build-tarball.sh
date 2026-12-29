@@ -9,9 +9,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/package-common.sh"
 usage() {
   cat <<'EOF'
 Usage: scripts/build-tarball.sh [--binary PATH]
-Builds dist/kibo-<version>-linux-<arch>.tar.gz. Set VERSION or create an exact
-v* tag to set the version; otherwise 0.0.0 is used. Needs tar, gzip and a
-release binary built with scripts/build-release.sh.
+Builds dist/kibo-linux-generic-<arch>-<version>.tar.gz. Set VERSION or create
+an exact v* tag to set the version; otherwise 0.0.0 is used. Needs tar, gzip
+and a release binary built with scripts/build-release.sh.
 EOF
 }
 
@@ -26,7 +26,7 @@ ARCH="$(resolve_arch)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 STAGE="$WORK/stage"
-TOP="$WORK/kibo-${VERSION}-linux-${ARCH}"
+TOP="$WORK/kibo-linux-generic-${ARCH}-${VERSION}"
 stage_kibo_tree "$STAGE"
 mkdir -p "$TOP"
 mv "$STAGE/usr/"* "$TOP/"
@@ -65,7 +65,6 @@ chmod 0755 "$TOP/install.sh"
 
 OUT_DIR="${OUT_DIR:-$PKG_ROOT/dist}"
 mkdir -p "$OUT_DIR"
-OUT="$OUT_DIR/kibo-${VERSION}-linux-${ARCH}.tar.gz"
+OUT="$OUT_DIR/$(linux_asset_name generic "$ARCH" "$VERSION" tar.gz)"
 tar -C "$WORK" -czf "$OUT" "$(basename "$TOP")"
-write_checksum "$OUT"
 echo "built $OUT"

@@ -10,10 +10,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/package-common.sh"
 usage() {
   cat <<'EOF'
 Usage: scripts/build-apk.sh [--binary PATH]
-Builds dist/kibo-<version>-r0-<arch>.apk. Set VERSION or create an exact v*
-tag to set the version; otherwise 0.0.0 is used. Needs python3, tar, gzip,
-sha256sum and a musl release binary built with scripts/build-release.sh on
-Alpine.
+Builds dist/kibo-linux-alpine-<arch>-<version>.apk. Set VERSION or create an
+exact v* tag to set the version; otherwise 0.0.0 is used. Needs python3, tar,
+gzip, sha256sum and a musl release binary built with scripts/build-release.sh
+on Alpine.
 EOF
 }
 
@@ -35,7 +35,7 @@ SIZE="$(du -sb "$DATA/usr" | cut -f1)"
 BUILDDATE="$(date +%s)"
 OUT_DIR="${OUT_DIR:-$PKG_ROOT/dist}"
 mkdir -p "$OUT_DIR"
-OUT="$OUT_DIR/kibo-${APK_VERSION}-r0-${ARCH}.apk"
+OUT="$OUT_DIR/$(linux_asset_name alpine "$ARCH" "$VERSION" apk)"
 
 python3 - "$DATA" "$OUT" "$APK_VERSION" "$ARCH" "$BUILDDATE" "$SIZE" "$PKG_MAINTAINER" "$PKG_HOMEPAGE" <<'PY'
 import gzip
@@ -143,5 +143,4 @@ with open(out_path, "wb") as output:
     output.write(data_gz)
 PY
 
-write_checksum "$OUT"
 echo "built $OUT"

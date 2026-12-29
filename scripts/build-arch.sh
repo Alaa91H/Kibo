@@ -8,9 +8,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/package-common.sh"
 usage() {
   cat <<'EOF'
 Usage: scripts/build-arch.sh [--binary PATH]
-Builds dist/kibo-<version>-1-<arch>.pkg.tar.zst. Set VERSION or create an exact
-v* tag to set the version; otherwise 0.0.0 is used. Needs tar with zstd support,
-zstd and a release binary built with scripts/build-release.sh.
+Builds dist/kibo-linux-arch-<arch>-<version>.pkg.tar.zst. Set VERSION or
+create an exact v* tag to set the version; otherwise 0.0.0 is used. Needs tar
+with zstd support, zstd and a release binary built with
+scripts/build-release.sh.
 EOF
 }
 
@@ -50,8 +51,7 @@ EOF
 
 OUT_DIR="${OUT_DIR:-$PKG_ROOT/dist}"
 mkdir -p "$OUT_DIR"
-OUT="$OUT_DIR/kibo-${ARCH_VERSION}-1-${ARCH}.pkg.tar.zst"
+OUT="$OUT_DIR/$(linux_asset_name arch "$ARCH" "$VERSION" pkg.tar.zst)"
 tar --zstd --owner=0 --group=0 --numeric-owner -C "$STAGE" -cf "$OUT" .PKGINFO usr
-write_checksum "$OUT"
 echo "built $OUT"
 tar --zstd -tf "$OUT" | sed -n '1,8p'

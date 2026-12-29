@@ -42,6 +42,13 @@ resolve_version() {
   printf '%s\n' "$value"
 }
 
+linux_asset_name() {
+  local distro="$1" arch="$2" version="$3" extension="$4"
+  [[ -n "$distro" && -n "$arch" && -n "$version" && -n "$extension" ]] \
+    || die "linux_asset_name needs distribution, architecture, version and extension"
+  printf 'kibo-linux-%s-%s-%s.%s\n' "$distro" "$arch" "$version" "$extension"
+}
+
 parse_binary_arg() {
   PKG_BIN="${KIBO_BIN:-$PKG_ROOT/target/release/kibo}"
   while (($# > 0)); do
@@ -162,11 +169,4 @@ stage_kibo_tree() {
   install -m 0644 "$PKG_ROOT/README.md" "$PKG_ROOT/CHANGELOG.md" \
     "$PKG_ROOT/THIRD_PARTY_NOTICES.md" "$PKG_ROOT/LICENSE" \
     "$dest/usr/share/doc/kibo/"
-}
-
-write_checksum() {
-  local file="$1" dir base
-  dir="$(dirname "$file")"
-  base="$(basename "$file")"
-  ( cd "$dir" && sha256sum "$base" > "$base.sha256" )
 }

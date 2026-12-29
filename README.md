@@ -147,7 +147,7 @@ Kibo does not log keystrokes or translations, and normal runtime logs omit typed
 
 ## Continuous integration and releases
 
-`.github/workflows/ci.yml` is the single CI workflow. On pushes, pull requests and manual runs it checks formatting, Clippy, unit tests, dependency policy and a debug build, then builds and verifies the package matrix: Linux x86_64 and aarch64 (tarball, `.deb`, `.rpm`, Arch package and AppImage), Alpine x86_64 and aarch64, Flatpak x86_64 and aarch64, Windows x86_64 and arm64 portable ZIPs and setup installers with a tray/background/uninstall smoke test, macOS x86_64 and arm64 bundles, and the universal Android APK. A `v*` tag publishes a GitHub release with all artifacts and a `SHA256SUMS` file.
+`.github/workflows/ci.yml` is the single CI workflow. On pushes, pull requests and manual runs it checks formatting, Clippy, unit tests, dependency policy and a debug build, then builds and verifies the package matrix: Linux x86_64 and aarch64 (tarball, `.deb`, `.rpm`, Arch package and AppImage), Alpine x86_64 and aarch64, Flatpak x86_64 and aarch64, Windows x86_64 and arm64 portable ZIPs and setup installers with a tray/background/uninstall smoke test, macOS x86_64 and arm64 bundles, and the universal Android APK. Linux release assets use the `<name>-<os>-<distribution>-<architecture>-<version>.<extension>` naming pattern, for example `kibo-linux-deb-x86_64-0.3.0.deb`. A `v*` tag publishes a GitHub release with all artifacts and a single `SHA256SUMS` file; per-asset `.sha256` sidecars are not published.
 
 Release versions come only from `vMAJOR.MINOR.PATCH` tags. The workspace keeps `0.0.0` as a placeholder; CI and the packaging scripts derive the version from the tag and verify `kibo --version` before publishing.
 

@@ -8,9 +8,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/package-common.sh"
 usage() {
   cat <<'EOF'
 Usage: scripts/build-flatpak.sh
-Builds dist/Kibo-<version>-<arch>.flatpak. Needs flatpak, flatpak-builder and
-packaging/flatpak/cargo-sources.json. Set VERSION or create an exact v* tag to
-set the version; otherwise 0.0.0 is used.
+Builds dist/kibo-linux-flatpak-<arch>-<version>.flatpak. Needs flatpak,
+flatpak-builder and packaging/flatpak/cargo-sources.json. Set VERSION or create
+an exact v* tag to set the version; otherwise 0.0.0 is used.
 EOF
 }
 
@@ -50,7 +50,6 @@ mkdir -p "$BUILD_DIR"
 
 flatpak-builder --repo="$REPO_DIR" --default-branch=main --force-clean \
   --disable-rofiles-fuse "$BUILD_DIR/build" "$MANIFEST"
-OUT="$OUT_DIR/Kibo-${VERSION}-${ARCH}.flatpak"
+OUT="$OUT_DIR/$(linux_asset_name flatpak "$ARCH" "$VERSION" flatpak)"
 flatpak build-bundle --arch="$ARCH" "$REPO_DIR" "$OUT" io.github.alaa91h.Kibo main
-write_checksum "$OUT"
 echo "built $OUT"
