@@ -13,8 +13,8 @@ unmaintained = "workspace"
 [bans]
 multiple-versions = "warn"
 wildcards = "allow"
-# ring is used for the local clipboard encryption (ADR-0016); everything else
-# comes from the workspace lockfile.
+# Everything comes from the workspace lockfile; ring provides the local
+# clipboard encryption.
 deny = []
 
 [licenses]
@@ -35,6 +35,7 @@ allow = [
     "MPL-2.0",
     "Unicode-3.0",
     "Unicode-DFS-2016",
+    "Unlicense",
     "CDLA-Permissive-2.0",
     "OpenSSL",
     "GPL-3.0-only",
