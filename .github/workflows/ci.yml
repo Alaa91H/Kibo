@@ -602,7 +602,7 @@ jobs:
             exit 1
           fi
           if find build/macos/Kibo.app/Contents/MacOS build/macos/Kibo.app/Contents/Frameworks \
-              -type f -exec otool -L {} + | awk 'NR > 1 { print $1 }' \
+              -type f -exec otool -L {} + | awk '!/:$/ && NF { print $1 }' \
               | grep -vE '^(@rpath/|/usr/lib/|/System/Library/|/Library/Apple/)' | grep -F .; then
             echo "arm64 bundle has non-system absolute references" >&2
             exit 1
