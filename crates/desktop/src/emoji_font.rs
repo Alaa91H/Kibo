@@ -394,7 +394,7 @@ pub(crate) fn register() -> bool {
     let Some(path) = font_path() else {
         return false;
     };
-    let mut ok = *REGISTERED.get_or_init(|| {
+    let ok = *REGISTERED.get_or_init(|| {
         #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
         {
             fontconfig::add_file(path)
@@ -408,12 +408,13 @@ pub(crate) fn register() -> bool {
     // Windows Pango uses DirectWrite and ignores fontconfig fonts; register
     // the bundled file with the default Pango font map once GTK is up so
     // regional-indicator flags render from the bundled Noto Color Emoji.
+    #[cfg(target_os = "windows")]
     if gtk4::is_initialized() {
         let context = gtk4::pango::Context::new();
         if let Some(map) = context.font_map() {
             use gtk4::pango::prelude::FontMapExt as _;
             if map.add_font_file(path).is_ok() {
-                ok = true;
+                return true;
             }
         }
     }

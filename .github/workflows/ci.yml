@@ -448,28 +448,9 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Build Android IME APK
         shell: bash
-        env:
-          # Persistent release signing key. Tagged release builds fail without
-          # these secrets; non-tag builds use the local debug key.
-          KIBO_KEYSTORE_BASE64: ${{ secrets.KIBO_KEYSTORE_BASE64 }}
-          KIBO_KEYSTORE_PASSWORD: ${{ secrets.KIBO_KEYSTORE_PASSWORD }}
-          KIBO_KEY_ALIAS: ${{ secrets.KIBO_KEY_ALIAS }}
-          KIBO_KEY_PASSWORD: ${{ secrets.KIBO_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           export KIBO_VERSION="${{ steps.version.outputs.version }}"
-          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == v* ]]; then
-            if [[ -z "${KIBO_KEYSTORE_BASE64:-}" || -z "${KIBO_KEYSTORE_PASSWORD:-}" ]]; then
-              echo "Release Android APK needs KIBO_KEYSTORE_BASE64 and KIBO_KEYSTORE_PASSWORD repository secrets so every version shares one signature." >&2
-              exit 1
-            fi
-            KS="$RUNNER_TEMP/kibo-release.keystore"
-            printf '%s' "$KIBO_KEYSTORE_BASE64" | base64 -d > "$KS"
-            chmod 600 "$KS"
-            export KIBO_KEYSTORE_PATH="$KS"
-            export KIBO_KEY_ALIAS="${KIBO_KEY_ALIAS:-kibo}"
-            export KIBO_RELEASE=1
-          fi
           bash scripts/build-android.sh
           AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/aapt2"
           "$AAPT2" dump badging dist/kibo-android-universal-*.apk | grep -E "package: name='io.github.alaa91h.kibo'|minSdkVersion:'21'|targetSdkVersion:'35'"

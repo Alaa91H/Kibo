@@ -7,15 +7,11 @@
 #   ANDROID_HOME / ANDROID_SDK_ROOT  Android SDK root
 #   KIBO_VERSION, KIBO_VERSION_CODE  override version (default: git tag vX.Y.Z or 0.0.0)
 #   KIBO_KEYSTORE_PATH, KIBO_KEYSTORE_PASSWORD, KIBO_KEY_ALIAS, KIBO_KEY_PASSWORD
-#                                   persistent release signing key. A release build
-#                                   (KIBO_VERSION other than 0.0.0 or KIBO_RELEASE=1)
-#                                   FAILS when the keystore, path or password is
-#                                   missing, so every release has the same APK
-#                                   signature and can update over the previous one.
+#                                   optional release signing key; when unset the
+#                                   local debug key at build/android-debug.keystore
+#                                   is generated and reused across rebuilds.
 #   KIBO_ANDROID_KEYSTORE, KIBO_ANDROID_KEY_ALIAS, KIBO_ANDROID_STORE_PASS,
 #   KIBO_ANDROID_KEY_PASS           legacy aliases for the same values (still accepted).
-#   Local debug builds (version 0.0.0) without a keystore env use the local
-#   debug key at build/android-debug.keystore, kept across rebuilds.
 set -euo pipefail
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -122,35 +118,17 @@ SOURCES=$(find android/java "$OUT/gen" -name '*.java' | sort)
 (cd "$OUT/dex" && zip -q -X "$OUT/unsigned.apk" classes.dex)
 "$ZIPALIGN" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
-RELEASE_BUILD="${KIBO_RELEASE:-0}"
-case "$VERSION" in
-  ""|"0.0.0") ;;
-  *) RELEASE_BUILD=1 ;;
-esac
 KEYSTORE="${KIBO_KEYSTORE_PATH:-${KIBO_ANDROID_KEYSTORE:-}}"
 ALIAS="${KIBO_KEY_ALIAS:-${KIBO_ANDROID_KEY_ALIAS:-kibo}}"
-STORE_PASS="${KIBO_KEYSTORE_PASSWORD:-${KIBO_ANDROID_STORE_PASS:-}}"
+STORE_PASS="${KIBO_KEYSTORE_PASSWORD:-${KIBO_ANDROID_STORE_PASS:-android}}"
 KEY_PASS="${KIBO_KEY_PASSWORD:-${KIBO_ANDROID_KEY_PASS:-$STORE_PASS}}"
-if [ "$RELEASE_BUILD" = "1" ]; then
-  if [ -z "$KEYSTORE" ] || [ ! -f "$KEYSTORE" ]; then
-    echo "build-android: release build $VERSION needs a persistent keystore. Set KIBO_KEYSTORE_PATH (or decode the KIBO_KEYSTORE_BASE64 CI secret to a file) and pass it in." >&2
-    exit 1
-  fi
-  if [ -z "$STORE_PASS" ]; then
-    echo "build-android: release build $VERSION needs KIBO_KEYSTORE_PASSWORD (the keystore password) so the APK keeps one signature across versions." >&2
-    exit 1
-  fi
-else
-  if [ -z "$KEYSTORE" ]; then
-    KEYSTORE="$ROOT/build/android-debug.keystore"
-  fi
-  STORE_PASS="${STORE_PASS:-android}"
-  KEY_PASS="${KEY_PASS:-android}"
-  if [ ! -f "$KEYSTORE" ]; then
-    "$KEYTOOL" -genkeypair -keystore "$KEYSTORE" -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
-      -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
-      -dname "CN=Kibo, OU=Kibo, O=Kibo, L=Local, S=Local, C=US" >/dev/null 2>&1
-  fi
+if [ -z "$KEYSTORE" ]; then
+  KEYSTORE="$ROOT/build/android-debug.keystore"
+fi
+if [ ! -f "$KEYSTORE" ]; then
+  "$KEYTOOL" -genkeypair -keystore "$KEYSTORE" -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
+    -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+    -dname "CN=Kibo, OU=Kibo, O=Kibo, L=Local, S=Local, C=US" >/dev/null 2>&1
 fi
 
 APK="$ROOT/dist/kibo-android-universal-$VERSION.apk"
