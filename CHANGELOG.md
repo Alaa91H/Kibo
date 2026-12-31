@@ -6,15 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
+Kibo 0.4.0 introduces the unified Gboard-inspired dark design on desktop and Android, adds keyboard window and key dimension settings, expands translation editing, and fixes Android setup, focus handling and Flatpak packaging.
+
 ### Added
 
 - Unified Gboard-inspired dark design on desktop and Android: black background, rounded dark keys (`#1e1e22`), white labels, teal special keys (`#3d5a63`), wider language-labelled space bar (`English`, `Deutsch`, `العربية`), pill-shaped bottom-row keys and light-blue (`#9ad9f7`) active and popup selections.
 - Compact six-icon top toolbar shared by desktop and Android in this order: 2×2 grid, clipboard, cursor, translate, emoji and settings. On Android the grid switches letters/symbol page 1 and emoji opens the emoji page; clipboard, cursor, translate and settings send their actions to the IME service.
-- Desktop and Android symbols pages 1 and 2 matching the reference rows: `@ # $ _ - & + ( ) /`, `= \< * " ' : ; ! ?`, then `~ ` | • √ π ÷ × § Δ`, `£ ¢ € ¥ ^ ° = { } \`, `?123 % © ® ™ ✓ [ ]`; `?123` and `=\<` toggle the pages and the letters key returns to letters.
-- The 1–0 number row is always shown on letter pages; Arabic rows are `ض…ج / ش…ط / ذ…د` (11/11/10 keys, Backspace on the last row, no Shift, matching the reference), German uses QWERTZ with Shift and Backspace, and English uses QWERTY with Shift and Backspace on desktop and Android.
+- Two Gboard-style symbol pages on desktop and Android. Page 1 keeps the 1–0 row and shows `@ # $ _ - & + ( ) /` and `* " ' : ; ! ?`; page 2 keeps the 1–0 row and shows `~`, `` ` ``, `|`, `•`, `√`, `π`, `÷`, `×`, `§`, `Δ`, then `% © ® ™ ✓ [ ]`. The `=\<` and `?123` keys switch between the pages, Backspace follows the symbol row, and the letters key returns to the letters page.
+- The 1–0 number row is always shown on letter pages. Arabic layouts use the `ض…ج`, `ش…ط` and `ذ…د` rows (11/11/10 keys, Backspace on the last row, no Shift); German uses QWERTZ and English uses QWERTY, both with Shift and Backspace on desktop and Android.
 - In Arabic-script layouts the six-icon toolbar mirrors like the reference: Settings on the left and the 2×2 grid on the right; Latin layouts keep Grid on the left and Settings on the right.
-- Long-press popup uses an 8-column by 2-row dark card with the 16 symbols `& % + " - : ' @ / ; ( ) # ! ؟ ?` and a round light-blue selected item.
-- Android keyboard split into `KiboKeyboardView`, `KiboLayouts`, `KiboRenderer`, `KiboIcons` and `KiboPopup`; desktop gained `KeyKind::SymbolsPage`, `KeyKind::LettersPage`, `GBOARD_SYMBOLS_PAGE1/2` and the `Keypad`, `Edit` (cursor), `Translate`, `Settings` and `Globe` toolbar icons.
+- Long-pressing the comma or period key opens an 8-column by 2-row dark card with the 16 symbols `& % + " - : ' @ / ; ( ) # ! ؟ ?` and a round light-blue selected item.
+- Android keyboard code is split into `KiboKeyboardView`, `KiboLayouts`, `KiboRenderer`, `KiboIcons` and `KiboPopup`; desktop gained `KeyKind::SymbolsPage`, `KeyKind::LettersPage`, `GBOARD_SYMBOLS_PAGE1/2` and the `Keypad`, `Edit` (cursor), `Translate`, `Settings` and `Globe` toolbar icons.
 - Keyboard window size settings `keyboard.window_width` (320–8192 px, default 461) and `keyboard.window_height` (100–4096 px, default 212), key box width scale `keyboard.key_width` (20–500%, default 100%) and a key box height range of 12–512 px; larger keys grow the window, smaller keys stay centered.
 - Translation input caret with click-to-place, blinking caret, Left/Right/Home/End/Delete editing and a typing-target button that switches keys between the translation box and the focused main application window while the translation bar stays open.
 - Custom Cairo line icons for every top toolbar action and the drag handle, with tooltips and accessible labels.
@@ -23,24 +27,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - Defaults now match the compact design: `window_height` 212, `key_height` 34, `number_row` on, dark theme and `newline_key` off (available as an option); default keyboard content is 461×212 px.
-- The six-icon toolbar replaces the previous fuller toolbar; the earlier private-mode, Fn, phone, language, hide and quick-paste buttons are not shown in the compact bar.
-- Android launcher colors follow the same black, dark-key and teal palette; Android bottom-row labels use the active language name (`English`/`العربية`) and the letters toggle shows `abc`/`أ ب ج`.
+- The six-icon toolbar replaces the previous fuller toolbar. The earlier private-mode, Fn, phone, language, hide and quick-paste buttons are not shown in the compact bar; hide remains available through `kibo hide` and `kibo toggle`, and language switching through the globe key and translation pickers.
+- Android launcher colors follow the same black, dark-key and teal palette as the keyboard.
 - The emoji toolbar button is visible by default, with a `keyboard.emoji_button` switch to hide it and close the emoji page if open.
 - The new-line key shows the `↵` symbol instead of a long text label.
 - Translation bar is compact and follows the configured keyboard width, so it fits narrow keyboards.
 - Window and root sizes share one helper module (`window_metrics`: `WINDOW_MARGIN`, `window_outer_size`, `apply_keyboard_size`), so keys fill the configured 461×212 content area without a double side margin; key rows and free-mode window positions follow width changes immediately.
-- The 7 new interface strings are natively translated in all 75 locale catalogs (no English fallback for the new keys).
+- Seven new interface strings are natively translated in all 75 locale catalogs, with no English fallback.
 - Android `KiboRenderer` draws an outlined smiley and comma for the emoji/comma key, and `KiboLayouts` caches rows per page, language and Shift state.
-- Release tooling and documentation consolidated: one `.github/workflows/ci.yml` with current action releases and Inno Setup 7.1.1, Windows installer smoke test in `scripts/test-windows-installer.ps1`, refreshed `Cargo.lock` (zbus 6.11.0 and related crates), and rewritten project documentation.
+- Release tooling and documentation were consolidated: one `.github/workflows/ci.yml` workflow with current action releases and Inno Setup 7.1.1, a reusable Windows installer smoke test in `scripts/test-windows-installer.ps1`, a refreshed `Cargo.lock` (zbus 6.11.0 and related crates), and rewritten project documentation.
 
 ### Fixed
 
+- Flatpak offline builds failed after the dependency refresh because `packaging/flatpak/cargo-sources.json` still vendored older crate versions. The manifest now matches `Cargo.lock`, includes zbus 6.11.0 and its new dependencies, and restores x86_64 and aarch64 Flatpak builds.
 - Android IME draws edge-to-edge with transparent system bars and applies window insets inside the key grid, removing the empty bottom strip while keeping keys above the navigation bar.
-- Android keyboard bottom-row labels come from string resources; the Space bar shows the active language name (`English` or `العربية`) in both cases and the letters toggle shows `abc` / `أ ب ج`.
-- Android launcher no longer crashes on Android 14+ (target SDK 35): enabled-keyboard detection now uses `InputMethodManager.getEnabledInputMethodList()` instead of the restricted `Settings.Secure.ENABLED_INPUT_METHODS` key, and the selected-keyboard read uses `InputMethodManager.getCurrentInputMethodInfo()` on Android 14+ with a guarded fallback on older releases. Local Android debug builds keep one signing key at `build/android-debug.keystore` so rebuilds update-install in place.
+- Android keyboard bottom-row labels are now localized through string resources: the Space bar shows the active language name (`English` or `العربية`), and the letters toggle shows `abc` or `أ ب ج`.
+- The Android launcher no longer crashes on Android 14+ (target SDK 35). Enabled-keyboard detection now uses `InputMethodManager.getEnabledInputMethodList()` instead of the restricted `Settings.Secure.ENABLED_INPUT_METHODS` key, and the selected-keyboard read uses `InputMethodManager.getCurrentInputMethodInfo()` on Android 14+ with a guarded fallback on older releases. Local Android debug builds reuse one signing key at `build/android-debug.keystore`, so rebuilds install over the previous build.
 - Windows always-on-top now promotes windows with `HWND_TOPMOST`/`HWND_NOTOPMOST` and re-asserts the topmost band once per second for the keyboard, translation bar and suggestion strip.
 - Keyboard margins, row gaps and empty bottom strips were removed so the desktop keyboard sits tight against the bottom edge.
-- Translation caret and click placement now match Pango boundaries for both LTR and Arabic RTL text; translation typing no longer leaks the new-line key or edits into the application while the translation input is selected.
+- Translation caret and click placement now match Pango boundaries for both left-to-right and Arabic right-to-left text. Translation typing no longer leaks the new-line key or edits into the application while the translation input is selected.
 - Window positions in center/custom modes re-anchor after keyboard or key size changes; the suggestion strip is only kept topmost when always-on-top is enabled or the translation bar is open.
 - The long-press selected item stays circular instead of inheriting the key corner radius, and the active toolbar icon uses a light-blue transparent highlight.
 - Android key taps activate reliably on every page (the release hit test compares the pressed row and column instead of object identity, since each layout build creates fresh key objects).
