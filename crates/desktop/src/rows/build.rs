@@ -12,6 +12,7 @@ thread_local! {
 
 /// Scroll the open clipboard list by `delta` pixels. Returns true when the
 /// clipboard scroller is active.
+#[cfg(target_os = "windows")]
 pub(crate) fn scroll_clipboard(delta: f64) -> bool {
     CLIPBOARD_ADJ.with(|slot| {
         if let Some(adj) = slot.borrow().as_ref() {

@@ -183,13 +183,9 @@ fn decode_ansi(bytes: &[u8]) -> String {
     String::from_utf16_lossy(&wide)
 }
 
-#[cfg(not(target_os = "windows"))]
-fn decode_ansi(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
-}
-
 /// Parse one Windows `CF_HDROP` payload (a `DROPFILES` header followed by a
 /// NUL-separated list of paths, UTF-16 or ANSI in the system code page).
+#[cfg(target_os = "windows")]
 pub(crate) fn parse_cf_hdrop(data: &[u8]) -> Vec<PathBuf> {
     if data.len() < 20 {
         return Vec::new();
@@ -471,6 +467,7 @@ mod tests {
         assert!(write_sticker(&[1, 2, 3], "exe").is_err());
     }
 
+    #[cfg(target_os = "windows")]
     #[test]
     fn cf_hdrop_parses_wide_and_ansi_paths() {
         let mut wide = Vec::new();
