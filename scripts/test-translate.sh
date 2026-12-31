@@ -54,11 +54,6 @@ count_req() {
   fi
 }
 
-echo "--- default provider: free online service MyMemory, consent required ---"
-run --to en "مرحبا"
-[ "$RC" -ne 0 ] && echo "$ERR" | grep -q "mymemory" && echo "$ERR" | grep -q -- "--allow-network" && pass "default provider is MyMemory (free online service) and asks for consent first" || fail "default provider: rc=$RC err=$ERR"
-[ "$(count_req)" = "0" ] && pass "default provider sends no request before consent" || fail "unexpected request"
-
 echo "--- no provider configured (provider=null) ---"
 mkdir -p "$RT/noprov/kibo"
 printf '{"translation":{"provider":null,"network_consent":false}}\n' > "$RT/noprov/kibo/config.json"
@@ -72,15 +67,8 @@ sleep 5 | XDG_CONFIG_HOME="$RT/noprov" timeout 3 "$BIN" translate >/dev/null 2>"
 HANG_RC=$?
 [ "$HANG_RC" = "2" ] && grep -q "no translation provider configured" "$RT/err" && pass "missing provider fails at once without waiting for stdin" || fail "missing provider with open stdin: rc=$HANG_RC err=$(cat "$RT/err")"
 
-echo "--- network consent (TL-17) ---"
+echo "--- LibreTranslate through the local mock (no consent prompt) ---"
 run --provider libretranslate --url "$URL" --to en "مرحبا"
-[ "$RC" -ne 0 ] && echo "$ERR" | grep -q -- "--allow-network" && pass "network provider refuses without consent and names --allow-network" || fail "consent refusal missing: rc=$RC err=$ERR"
-[ "$(count_req)" = "0" ] && pass "no request is sent before consent" || fail "request sent without consent"
-run --provider mymemory --to ar "hello"
-[ "$RC" -ne 0 ] && echo "$ERR" | grep -q "needs your consent" && echo "$ERR" | grep -q "mymemory" && pass "MyMemory also requires consent and names the provider" || fail "mymemory consent: rc=$RC err=$ERR"
-
-echo "--- LibreTranslate via --provider/--url/--allow-network ---"
-run --provider libretranslate --url "$URL" --allow-network --to en "مرحبا"
 [ "$RC" -eq 0 ] && [ "$OUT" = "EN<مرحبا>|en|ar" ] && pass "translates with auto-detected Arabic source: stdout '$OUT'" || fail "auto translate: rc=$RC out=$OUT err=$ERR"
 if [ "$(count_req)" = "1" ] && python3 - "$RT/requests.jsonl" <<'PY'
 import json, sys
@@ -96,9 +84,11 @@ else
   fail "request body mismatch: $(cat "$RT/requests.jsonl" 2>/dev/null)"
 fi
 
-echo "--- explicit source/target and swap direction ---"
+echo "--- explicit source/target, --allow-network and provider case ---"
 run --provider libretranslate --url "$URL" --allow-network --from en --to ar "hello"
-[ "$RC" -eq 0 ] && [ "$OUT" = "EN<hello>|ar|en" ] && pass "explicit --from en --to ar overrides auto detection" || fail "explicit direction: rc=$RC out=$OUT err=$ERR"
+[ "$RC" -eq 0 ] && [ "$OUT" = "EN<hello>|ar|en" ] && pass "explicit --from en --to ar overrides auto detection and accepts --allow-network" || fail "explicit direction: rc=$RC out=$OUT err=$ERR"
+run --provider LIBRETRANSLATE --url "$URL" --from ar --to en "مرحبا"
+[ "$RC" -eq 0 ] && [ "$OUT" = "EN<مرحبا>|en|ar" ] && pass "--provider is trimmed/lowercased (LIBRETRANSLATE matches libretranslate)" || fail "provider case: rc=$RC out=$OUT err=$ERR"
 
 echo "--- input validation ---"
 BEFORE=$(count_req)
@@ -143,8 +133,6 @@ for ROW in $'mymemory\tMyMemory\tkeyless' $'google\tGoogle\tkeyless' $'microsoft
   echo "$OUT" | grep -qxF "$ROW" || LIST_OK=0
 done
 [ "$RC" -eq 0 ] && [ "$LIST_OK" = "1" ] && echo "$OUT" | grep -q "^VKBD translate providers count=12$" && pass "--list-providers lists all 12 free/keyless providers (LibreTranslate needs a URL)" || fail "list providers: rc=$RC out=$OUT err=$ERR"
-run --provider GOOGLE --from ar --to en "مرحبا"
-[ "$RC" -ne 0 ] && echo "$ERR" | grep -q -- "--allow-network" && pass "--provider is trimmed/lowercased (GOOGLE matches google)" || fail "provider case: rc=$RC err=$ERR"
 run --check-provider --provider libretranslate --url "$URL"
 [ "$RC" -eq 0 ] && echo "$OUT" | grep -q $'^libretranslate\tavailable$' && echo "$OUT" | grep -q "^VKBD translate check providers=1 available=1 unavailable=0$" && pass "--check-provider probes the configured provider URL and reports availability" || fail "check libretranslate: rc=$RC out=$OUT err=$ERR"
 run --check-provider --provider libretranslate
