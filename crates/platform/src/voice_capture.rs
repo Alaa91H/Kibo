@@ -51,8 +51,8 @@ pub fn current_level() -> u16 {
     }
     let mut sum = 0.0f64;
     let mut count = 0usize;
-    for pair in bytes.chunks_exact(2) {
-        let sample = i16::from_le_bytes([pair[0], pair[1]]);
+    for pair in bytes.as_chunks::<2>().0 {
+        let sample = i16::from_le_bytes(*pair);
         let value = f64::from(sample);
         sum += value * value;
         count += 1;
