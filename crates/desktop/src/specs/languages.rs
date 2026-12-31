@@ -116,7 +116,7 @@ pub(crate) fn alternate_map(st: &KeyboardApp) -> domain::alternates::AlternateMa
         true,
         &st.config.keyboard.alternates,
     );
-    // Gboard punctuation popup: two rows of eight symbols on comma/period.
+    // Gboard punctuation popup: two rows of eight symbols on the comma keys.
     const PUNCT_GRID: [&str; 16] = [
         "&", "%", "+", "\"", "-", ":", "'", "@", ";", "/", "(", ")", "#", "!", "؟", "?",
     ];
