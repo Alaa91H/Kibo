@@ -18,6 +18,7 @@ pub(crate) fn stop_topmost_guard() {
 
 /// Forget the timer id from inside the timer itself returning Break; GLib
 /// removes that source after the callback returns.
+#[cfg(not(target_os = "linux"))]
 fn forget_topmost_guard() {
     TOPMOST_GUARD.with(|slot| {
         let _ = slot.borrow_mut().take();
@@ -249,32 +250,35 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     ));
     window.present();
     // Keep the settings window above the keyboard and every other window.
-    let top_window = window.clone();
-    crate::desktop::raise_and_topmost(top_window.upcast_ref::<gtk::Window>());
-    window.connect_map(move |_| {
+    #[cfg(not(target_os = "linux"))]
+    {
+        let top_window = window.clone();
         crate::desktop::raise_and_topmost(top_window.upcast_ref::<gtk::Window>());
-    });
-    // GTK may not have a native surface yet when present() returns; assert the
-    // topmost state again once the window is mapped and laid out.
-    let delayed = window.clone();
-    glib::timeout_add_local_once(std::time::Duration::from_millis(180), move || {
-        crate::desktop::raise_and_topmost(delayed.upcast_ref::<gtk::Window>());
-    });
-    // Keep the settings window in the topmost band while it is visible: GTK
-    // reorders the native window on some configure/state events.
-    let guard = window.clone();
-    let source = glib::timeout_add_local(std::time::Duration::from_millis(400), move || {
-        if guard.is_visible() {
-            crate::desktop::raise_topmost_only(guard.upcast_ref::<gtk::Window>());
-            glib::ControlFlow::Continue
-        } else {
-            // The timer removes itself when it returns Break; forget its id so
-            // reopening the settings window does not try to remove it again.
-            forget_topmost_guard();
-            glib::ControlFlow::Break
-        }
-    });
-    TOPMOST_GUARD.with(|slot| *slot.borrow_mut() = Some(source));
+        window.connect_map(move |_| {
+            crate::desktop::raise_and_topmost(top_window.upcast_ref::<gtk::Window>());
+        });
+        // GTK may not have a native surface yet when present() returns; assert the
+        // topmost state again once the window is mapped and laid out.
+        let delayed = window.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(180), move || {
+            crate::desktop::raise_and_topmost(delayed.upcast_ref::<gtk::Window>());
+        });
+        // Keep the settings window in the topmost band while it is visible: GTK
+        // reorders the native window on some configure/state events.
+        let guard = window.clone();
+        let source = glib::timeout_add_local(std::time::Duration::from_millis(400), move || {
+            if guard.is_visible() {
+                crate::desktop::raise_topmost_only(guard.upcast_ref::<gtk::Window>());
+                glib::ControlFlow::Continue
+            } else {
+                // The timer removes itself when it returns Break; forget its id so
+                // reopening the settings window does not try to remove it again.
+                forget_topmost_guard();
+                glib::ControlFlow::Break
+            }
+        });
+        TOPMOST_GUARD.with(|slot| *slot.borrow_mut() = Some(source));
+    }
     state.borrow().emit("VKBD settings open");
 }
 

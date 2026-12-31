@@ -82,7 +82,6 @@ pub(crate) fn apply_content_size(state: &Rc<RefCell<KeyboardApp>>, width: u32, h
         monitor.y,
         (monitor.y + monitor.height - outer_h).max(monitor.y),
     );
-    let above = state.borrow().config.keyboard.always_on_top;
     #[cfg(target_os = "linux")]
     {
         let mut st = state.borrow_mut();
@@ -110,6 +109,7 @@ pub(crate) fn apply_content_size(state: &Rc<RefCell<KeyboardApp>>, width: u32, h
     #[cfg(not(target_os = "linux"))]
     {
         let mut st = state.borrow_mut();
+        let above = st.config.keyboard.always_on_top;
         // The keyboard window is non-resizable so the window manager never
         // adds resize borders. On Windows a non-resizable window refuses
         // programmatic shrinking through SetWindowPos (its min track size is
@@ -189,15 +189,19 @@ pub(crate) fn toggle_expanded(state: &Rc<RefCell<KeyboardApp>>) {
                 target_content_size(&st)
             };
             apply_content_size(&deferred, w, h);
-            let (outer_w, outer_h) = crate::window_metrics::window_outer_size(w.max(1), h.max(1));
-            let st = deferred.borrow();
-            // GTK on Windows keeps the old larger minimum after the rows
-            // shrink; remap the window so it re-negotiates the configured size.
-            if st.window.width() > outer_w + 8 || st.window.height() > outer_h + 8 {
-                let above = st.config.keyboard.always_on_top;
-                st.window.set_default_size(outer_w, outer_h);
-                st.window.set_visible(false);
-                crate::desktop::show_no_focus(&st.window, above);
+            #[cfg(not(target_os = "linux"))]
+            {
+                let (outer_w, outer_h) =
+                    crate::window_metrics::window_outer_size(w.max(1), h.max(1));
+                let st = deferred.borrow();
+                // GTK on Windows keeps the old larger minimum after the rows
+                // shrink; remap the window so it re-negotiates the configured size.
+                if st.window.width() > outer_w + 8 || st.window.height() > outer_h + 8 {
+                    let above = st.config.keyboard.always_on_top;
+                    st.window.set_default_size(outer_w, outer_h);
+                    st.window.set_visible(false);
+                    crate::desktop::show_no_focus(&st.window, above);
+                }
             }
         });
     }

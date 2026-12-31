@@ -382,10 +382,13 @@ pub(crate) fn open_picker(state: &Rc<RefCell<KeyboardApp>>) {
 /// (Windows CF_HDROP), an image file path copied as text, or an
 /// image/screenshot copied as pixels.
 pub(crate) fn paste_clipboard(state: &Rc<RefCell<KeyboardApp>>) {
+    #[cfg(not(target_os = "linux"))]
     let dropped: Vec<PathBuf> = platform::clipboard::read_file_list()
         .into_iter()
         .filter(|path| is_image_path(path))
         .collect();
+    #[cfg(target_os = "linux")]
+    let dropped: Vec<PathBuf> = Vec::new();
     if !dropped.is_empty() {
         add_files(state, &dropped);
         return;
