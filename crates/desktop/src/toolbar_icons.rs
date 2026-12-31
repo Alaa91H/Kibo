@@ -21,19 +21,58 @@ pub(crate) enum ToolbarIcon {
     Edit,
     Phone,
     Translate,
+    Mic,
     Settings,
     Language,
     Globe,
+    /// Shift/caps-lock key: filled up arrow above a baseline bar.
+    Shift,
+    /// Close the active keyboard page and return to the letter keys.
+    Close,
+    /// Pencil: edit the clipboard entry.
+    Pencil,
+    /// Pause clipboard watching.
+    Pause,
+    /// Resume clipboard watching.
+    Play,
+    /// Magnifier: emoji and clipboard search.
+    Search,
+    /// Clock: recently used emoji.
+    Clock,
+    /// Pushpin: pin or unpin a clipboard entry.
+    Pin,
+    /// Trash can: delete a clipboard entry.
+    Trash,
+    /// Tall chevrons for the text-editing arrows.
+    ChevronLeft,
+    ChevronRight,
+    ArrowUp,
+    ArrowDown,
+    /// Jump to the start or end of the text.
+    Home,
+    End,
     Hide,
     QuickPaste,
     QuickClear,
+    /// Expand the keyboard to a full-width, large layout.
+    Expand,
+    /// Return the expanded keyboard to its configured size.
+    Collapse,
+    /// Circular arrow: reset a setting to its default value.
+    Reset,
 }
 
-/// Create a 16 px line icon widget that uses the current text color.
+/// Create a 22 px line icon widget that uses the current text color.
 pub(crate) fn icon(kind: ToolbarIcon) -> DrawingArea {
+    icon_sized(kind, 22)
+}
+
+/// Create a line icon with a custom pixel size.
+pub(crate) fn icon_sized(kind: ToolbarIcon, size: i32) -> DrawingArea {
     let area = DrawingArea::new();
-    area.set_content_width(22);
-    area.set_content_height(22);
+    area.set_content_width(size);
+    area.set_content_height(size);
+    area.set_size_request(size, size);
     area.set_halign(Align::Center);
     area.set_valign(Align::Center);
     area.set_can_target(false);
@@ -61,6 +100,25 @@ pub(crate) fn icon(kind: ToolbarIcon) -> DrawingArea {
         cr.restore().ok();
     });
     area
+}
+
+/// Horizontal icon + text child for menu items, the search bar and other
+/// labelled controls. The child is not a pointer target so clicks stay on
+/// the button.
+pub(crate) fn icon_label(kind: ToolbarIcon, text: &str, icon_size: i32) -> gtk::Box {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    row.set_halign(Align::Start);
+    row.set_valign(Align::Center);
+    row.set_can_target(false);
+    let icon = icon_sized(kind, icon_size);
+    row.append(&icon);
+    if !text.is_empty() {
+        let label = gtk::Label::new(Some(text));
+        label.set_halign(Align::Start);
+        label.set_can_target(false);
+        row.append(&label);
+    }
+    row
 }
 
 /// Compact icon-only toolbar button with a tooltip that names the action.
@@ -148,6 +206,18 @@ fn draw(cr: &gtk::cairo::Context, kind: ToolbarIcon) {
                 0.15 * std::f64::consts::PI,
                 0.85 * std::f64::consts::PI,
             );
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::Mic => {
+            // Microphone: rounded capsule, pickup arc, stem and base.
+            rounded_rect(cr, 9.0, 2.6, 6.0, 10.6, 3.0);
+            let _ = cr.stroke();
+            cr.arc(12.0, 11.4, 5.8, 0.0, std::f64::consts::PI);
+            let _ = cr.stroke();
+            cr.move_to(12.0, 17.4);
+            cr.line_to(12.0, 20.6);
+            cr.move_to(8.4, 20.6);
+            cr.line_to(15.6, 20.6);
             let _ = cr.stroke();
         }
         ToolbarIcon::Clipboard => {
@@ -311,6 +381,149 @@ fn draw(cr: &gtk::cairo::Context, kind: ToolbarIcon) {
             cr.line_to(7.6, 19.6);
             let _ = cr.stroke();
         }
+        ToolbarIcon::Shift => {
+            // Gboard shift and caps-lock icon: solid up arrow with a baseline bar.
+            cr.move_to(12.0, 3.4);
+            cr.line_to(19.5, 10.9);
+            cr.line_to(15.2, 10.9);
+            cr.line_to(15.2, 16.0);
+            cr.line_to(8.8, 16.0);
+            cr.line_to(8.8, 10.9);
+            cr.line_to(4.5, 10.9);
+            cr.close_path();
+            let _ = cr.fill();
+            cr.set_line_width(2.4);
+            cr.move_to(7.2, 19.3);
+            cr.line_to(16.8, 19.3);
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::Close => {
+            // Close cross used in the toolbar while a non-letter page is open.
+            cr.move_to(6.0, 6.0);
+            cr.line_to(18.0, 18.0);
+            cr.move_to(18.0, 6.0);
+            cr.line_to(6.0, 18.0);
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::Pencil => {
+            // Diagonal pencil with a nib line.
+            cr.move_to(4.2, 19.8);
+            cr.line_to(5.2, 15.6);
+            cr.line_to(15.8, 5.0);
+            cr.line_to(19.0, 8.2);
+            cr.line_to(8.4, 18.8);
+            cr.close_path();
+            let _ = cr.stroke();
+            cr.move_to(13.8, 7.0);
+            cr.line_to(17.0, 10.2);
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::Pause => {
+            rounded_rect(cr, 6.8, 5.0, 3.6, 14.0, 1.4);
+            let _ = cr.fill();
+            rounded_rect(cr, 13.6, 5.0, 3.6, 14.0, 1.4);
+            let _ = cr.fill();
+        }
+        ToolbarIcon::Play => {
+            cr.move_to(8.0, 5.0);
+            cr.line_to(19.0, 12.0);
+            cr.line_to(8.0, 19.0);
+            cr.close_path();
+            let _ = cr.fill();
+        }
+        ToolbarIcon::Search => {
+            cr.arc(10.6, 10.6, 6.2, 0.0, std::f64::consts::TAU);
+            let _ = cr.stroke();
+            cr.set_line_width(2.3);
+            cr.move_to(15.3, 15.3);
+            cr.line_to(20.0, 20.0);
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::Clock => {
+            cr.arc(12.0, 12.0, 8.4, 0.0, std::f64::consts::TAU);
+            let _ = cr.stroke();
+            cr.move_to(12.0, 7.0);
+            cr.line_to(12.0, 12.4);
+            cr.line_to(16.0, 14.6);
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::Pin => {
+            // Pushpin: head, flared body and needle.
+            cr.move_to(9.2, 4.6);
+            cr.line_to(14.8, 4.6);
+            cr.line_to(14.0, 9.6);
+            cr.line_to(17.4, 13.2);
+            cr.line_to(6.6, 13.2);
+            cr.line_to(10.0, 9.6);
+            cr.close_path();
+            let _ = cr.stroke();
+            cr.move_to(12.0, 13.4);
+            cr.line_to(12.0, 20.0);
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::Trash => {
+            // Lid with handle above a rounded bin with three slots.
+            cr.move_to(4.8, 8.0);
+            cr.line_to(19.2, 8.0);
+            cr.move_to(9.6, 8.0);
+            cr.line_to(9.6, 5.0);
+            cr.line_to(14.4, 5.0);
+            cr.line_to(14.4, 8.0);
+            let _ = cr.stroke();
+            rounded_rect(cr, 6.6, 8.2, 10.8, 11.6, 1.8);
+            let _ = cr.stroke();
+            for x in [10.0, 12.0, 14.0] {
+                cr.move_to(x, 11.4);
+                cr.line_to(x, 16.8);
+            }
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::ChevronLeft => {
+            cr.set_line_width(2.5);
+            cr.move_to(15.2, 5.0);
+            cr.line_to(8.2, 12.0);
+            cr.line_to(15.2, 19.0);
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::ChevronRight => {
+            cr.set_line_width(2.5);
+            cr.move_to(8.8, 5.0);
+            cr.line_to(15.8, 12.0);
+            cr.line_to(8.8, 19.0);
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::ArrowUp => {
+            cr.set_line_width(2.5);
+            cr.move_to(5.0, 15.0);
+            cr.line_to(12.0, 8.0);
+            cr.line_to(19.0, 15.0);
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::ArrowDown => {
+            cr.set_line_width(2.5);
+            cr.move_to(5.0, 9.0);
+            cr.line_to(12.0, 16.0);
+            cr.line_to(19.0, 9.0);
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::Home => {
+            // Vertical bar on the left, chevron pointing to it.
+            cr.move_to(6.2, 5.4);
+            cr.line_to(6.2, 18.6);
+            cr.move_to(17.2, 5.8);
+            cr.line_to(10.2, 12.0);
+            cr.line_to(17.2, 18.2);
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::End => {
+            // Vertical bar on the right, chevron pointing to it.
+            cr.move_to(17.8, 5.4);
+            cr.line_to(17.8, 18.6);
+            cr.move_to(6.8, 5.8);
+            cr.line_to(13.8, 12.0);
+            cr.line_to(6.8, 18.2);
+            let _ = cr.stroke();
+        }
         ToolbarIcon::Hide => {
             // Downward chevron over a bar: minimize the keyboard.
             cr.move_to(6.0, 5.5);
@@ -338,6 +551,61 @@ fn draw(cr: &gtk::cairo::Context, kind: ToolbarIcon) {
             cr.line_to(17.5, 17.5);
             cr.move_to(17.5, 6.5);
             cr.line_to(6.5, 17.5);
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::Expand => {
+            // Four corner brackets pointing outward: full-width keyboard.
+            cr.move_to(4.0, 9.0);
+            cr.line_to(4.0, 4.0);
+            cr.line_to(9.0, 4.0);
+            cr.move_to(15.0, 4.0);
+            cr.line_to(20.0, 4.0);
+            cr.line_to(20.0, 9.0);
+            cr.move_to(4.0, 15.0);
+            cr.line_to(4.0, 20.0);
+            cr.line_to(9.0, 20.0);
+            cr.move_to(15.0, 20.0);
+            cr.line_to(20.0, 20.0);
+            cr.line_to(20.0, 15.0);
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::Collapse => {
+            // Four corner brackets pointing inward: back to normal size.
+            cr.move_to(9.0, 4.0);
+            cr.line_to(4.0, 4.0);
+            cr.line_to(4.0, 9.0);
+            cr.move_to(15.0, 4.0);
+            cr.line_to(20.0, 4.0);
+            cr.line_to(20.0, 9.0);
+            cr.move_to(4.0, 15.0);
+            cr.line_to(4.0, 20.0);
+            cr.line_to(9.0, 20.0);
+            cr.move_to(15.0, 20.0);
+            cr.line_to(20.0, 20.0);
+            cr.line_to(20.0, 15.0);
+            cr.move_to(9.0, 9.0);
+            cr.line_to(4.0, 4.0);
+            cr.move_to(15.0, 9.0);
+            cr.line_to(20.0, 4.0);
+            cr.move_to(9.0, 15.0);
+            cr.line_to(4.0, 20.0);
+            cr.move_to(15.0, 15.0);
+            cr.line_to(20.0, 20.0);
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::Reset => {
+            // Circular arrow: reset to the default value.
+            cr.arc(
+                12.0,
+                12.5,
+                6.8,
+                -0.35 * std::f64::consts::PI,
+                1.45 * std::f64::consts::PI,
+            );
+            let _ = cr.stroke();
+            cr.move_to(8.2, 3.4);
+            cr.line_to(12.6, 4.8);
+            cr.line_to(9.2, 8.0);
             let _ = cr.stroke();
         }
     }

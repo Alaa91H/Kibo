@@ -55,6 +55,39 @@ pub(crate) fn valid_position_mode(mode: &str) -> bool {
     matches!(mode, POSITION_FREE | POSITION_CENTER | POSITION_CUSTOM)
 }
 
+pub(crate) fn valid_letter_layout(layout: &str) -> bool {
+    LETTER_LAYOUTS.contains(&layout)
+}
+
+pub(crate) fn valid_show_on_input(mode: &str) -> bool {
+    SHOW_ON_INPUT_MODES.contains(&mode)
+}
+
+pub(crate) fn valid_gif_provider(provider: &str) -> bool {
+    GIF_PROVIDERS.contains(&provider)
+}
+
+pub(crate) fn valid_arabic_style(style: &str) -> bool {
+    crate::arabic_styles::STYLES.contains(&style)
+}
+
+/// True when `items` is a non-empty comma-separated list of known toolbar
+/// button ids without duplicates.
+pub(crate) fn valid_toolbar_items(items: &str) -> bool {
+    let mut seen: Vec<&str> = Vec::new();
+    for part in items.split(',') {
+        let id = part.trim();
+        if id.is_empty() {
+            continue;
+        }
+        if !TOOLBAR_IDS.contains(&id) || seen.contains(&id) {
+            return false;
+        }
+        seen.push(id);
+    }
+    !seen.is_empty()
+}
+
 pub(crate) fn valid_input_languages(list: &[String]) -> bool {
     list.len() <= INPUT_LAYOUTS.len()
         && list

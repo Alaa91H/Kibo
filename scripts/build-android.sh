@@ -6,9 +6,16 @@
 # Environment:
 #   ANDROID_HOME / ANDROID_SDK_ROOT  Android SDK root
 #   KIBO_VERSION, KIBO_VERSION_CODE  override version (default: git tag vX.Y.Z or 0.0.0)
+#   KIBO_KEYSTORE_PATH, KIBO_KEYSTORE_PASSWORD, KIBO_KEY_ALIAS, KIBO_KEY_PASSWORD
+#                                   persistent release signing key. A release build
+#                                   (KIBO_VERSION other than 0.0.0 or KIBO_RELEASE=1)
+#                                   FAILS when the keystore, path or password is
+#                                   missing, so every release has the same APK
+#                                   signature and can update over the previous one.
 #   KIBO_ANDROID_KEYSTORE, KIBO_ANDROID_KEY_ALIAS, KIBO_ANDROID_STORE_PASS,
-#   KIBO_ANDROID_KEY_PASS           release signing key (default: local debug key at
-#                                   build/android-debug.keystore, kept across rebuilds)
+#   KIBO_ANDROID_KEY_PASS           legacy aliases for the same values (still accepted).
+#   Local debug builds (version 0.0.0) without a keystore env use the local
+#   debug key at build/android-debug.keystore, kept across rebuilds.
 set -euo pipefail
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -47,15 +54,36 @@ if [ -z "$PLATFORM_JAR" ] || [ ! -f "$PLATFORM_JAR" ]; then
   echo "build-android: android.jar not found in $SDK/platforms (install platform android-35)" >&2
   exit 1
 fi
-for tool in "$BUILD_TOOLS/aapt2" "$BUILD_TOOLS/d8" "$BUILD_TOOLS/zipalign" "$BUILD_TOOLS/apksigner"; do
-  if [ ! -x "$tool" ]; then
-    echo "build-android: missing tool $tool" >&2
+# Build-tools ship as plain files on Linux/macOS and as .exe/.bat on Windows.
+find_tool() {
+  for candidate in "$BUILD_TOOLS/$1" "$BUILD_TOOLS/$1.exe" "$BUILD_TOOLS/$1.bat"; do
+    if [ -f "$candidate" ]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+AAPT2=$(find_tool aapt2 || true)
+D8=$(find_tool d8 || true)
+ZIPALIGN=$(find_tool zipalign || true)
+APKSIGNER=$(find_tool apksigner || true)
+for tool in "$AAPT2" "$D8" "$ZIPALIGN" "$APKSIGNER"; do
+  if [ -z "$tool" ]; then
+    echo "build-android: missing build-tools binary in $BUILD_TOOLS" >&2
     exit 1
   fi
 done
 JAVAC="${JAVA_HOME:+$JAVA_HOME/bin/}javac"
+if ! command -v "$JAVAC" >/dev/null 2>&1; then
+  JAVAC=$(command -v javac || true)
+fi
 KEYTOOL="${JAVA_HOME:+$JAVA_HOME/bin/}keytool"
+if ! command -v "$KEYTOOL" >/dev/null 2>&1; then
+  KEYTOOL=$(command -v keytool || true)
+fi
 command -v "$JAVAC" >/dev/null 2>&1 || { echo "build-android: javac not found" >&2; exit 1; }
+command -v "$KEYTOOL" >/dev/null 2>&1 || { echo "build-android: keytool not found" >&2; exit 1; }
 command -v zip >/dev/null 2>&1 || { echo "build-android: zip not found" >&2; exit 1; }
 
 TAG=$(git describe --tags --exact-match 2>/dev/null || true)
@@ -70,13 +98,16 @@ if [ "$VERSION_CODE" -le 0 ]; then VERSION_CODE=1; fi
 
 OUT="$ROOT/build/android"
 rm -rf "$OUT"
-mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex" "$ROOT/dist" "$ROOT/build"
+mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex" "$OUT/assets" "$ROOT/dist" "$ROOT/build"
+# Bundle the emoji and kaomoji data shared with the desktop app as APK assets.
+cp data/emoji.json data/kaomoji.json "$OUT/assets/"
 
-"$BUILD_TOOLS/aapt2" compile --dir android/res -o "$OUT/res.zip"
-"$BUILD_TOOLS/aapt2" link \
+"$AAPT2" compile --dir android/res -o "$OUT/res.zip"
+"$AAPT2" link \
   -o "$OUT/unsigned.apk" \
   -I "$PLATFORM_JAR" \
   --manifest android/AndroidManifest.xml \
+  -A "$OUT/assets" \
   "$OUT/res.zip" \
   --java "$OUT/gen" \
   --min-sdk-version 21 \
@@ -86,24 +117,46 @@ mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex" "$ROOT/dist" "$ROOT/build"
 
 SOURCES=$(find android/java "$OUT/gen" -name '*.java' | sort)
 # shellcheck disable=SC2086
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -classpath "$PLATFORM_JAR" -d "$OUT/classes" $SOURCES
-"$BUILD_TOOLS/d8" --release --min-api 21 --lib "$PLATFORM_JAR" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class' | sort)
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:all,-options -classpath "$PLATFORM_JAR" -d "$OUT/classes" $SOURCES
+"$D8" --release --min-api 21 --lib "$PLATFORM_JAR" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class' | sort)
 (cd "$OUT/dex" && zip -q -X "$OUT/unsigned.apk" classes.dex)
-"$BUILD_TOOLS/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
+"$ZIPALIGN" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
-KEYSTORE="${KIBO_ANDROID_KEYSTORE:-$ROOT/build/android-debug.keystore}"
-ALIAS="${KIBO_ANDROID_KEY_ALIAS:-kibo}"
-STORE_PASS="${KIBO_ANDROID_STORE_PASS:-android}"
-KEY_PASS="${KIBO_ANDROID_KEY_PASS:-android}"
-if [ ! -f "$KEYSTORE" ]; then
-  "$KEYTOOL" -genkeypair -keystore "$KEYSTORE" -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
-    -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=Kibo, OU=Kibo, O=Kibo, L=Local, S=Local, C=US" >/dev/null 2>&1
+RELEASE_BUILD="${KIBO_RELEASE:-0}"
+case "$VERSION" in
+  ""|"0.0.0") ;;
+  *) RELEASE_BUILD=1 ;;
+esac
+KEYSTORE="${KIBO_KEYSTORE_PATH:-${KIBO_ANDROID_KEYSTORE:-}}"
+ALIAS="${KIBO_KEY_ALIAS:-${KIBO_ANDROID_KEY_ALIAS:-kibo}}"
+STORE_PASS="${KIBO_KEYSTORE_PASSWORD:-${KIBO_ANDROID_STORE_PASS:-}}"
+KEY_PASS="${KIBO_KEY_PASSWORD:-${KIBO_ANDROID_KEY_PASS:-$STORE_PASS}}"
+if [ "$RELEASE_BUILD" = "1" ]; then
+  if [ -z "$KEYSTORE" ] || [ ! -f "$KEYSTORE" ]; then
+    echo "build-android: release build $VERSION needs a persistent keystore. Set KIBO_KEYSTORE_PATH (or decode the KIBO_KEYSTORE_BASE64 CI secret to a file) and pass it in." >&2
+    exit 1
+  fi
+  if [ -z "$STORE_PASS" ]; then
+    echo "build-android: release build $VERSION needs KIBO_KEYSTORE_PASSWORD (the keystore password) so the APK keeps one signature across versions." >&2
+    exit 1
+  fi
+else
+  if [ -z "$KEYSTORE" ]; then
+    KEYSTORE="$ROOT/build/android-debug.keystore"
+  fi
+  STORE_PASS="${STORE_PASS:-android}"
+  KEY_PASS="${KEY_PASS:-android}"
+  if [ ! -f "$KEYSTORE" ]; then
+    "$KEYTOOL" -genkeypair -keystore "$KEYSTORE" -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
+      -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+      -dname "CN=Kibo, OU=Kibo, O=Kibo, L=Local, S=Local, C=US" >/dev/null 2>&1
+  fi
 fi
 
 APK="$ROOT/dist/kibo-android-universal-$VERSION.apk"
-"$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$ALIAS" \
+"$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$ALIAS" \
   --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" --v4-signing-enabled false \
   --out "$APK" "$OUT/aligned.apk"
-"$BUILD_TOOLS/apksigner" verify --verbose "$APK" >/dev/null
+"$APKSIGNER" verify --verbose "$APK" >/dev/null
 echo "built $APK"
+"$APKSIGNER" verify --print-certs "$APK" | sed -n '1,3p'

@@ -11,22 +11,12 @@ fn key_and_paste_text_converts_arabic_digits() {
 #[test]
 fn wheel_notches_map_to_emoji_and_clipboard_paging() {
     assert_eq!(wheel_target(Page::Emoji, 0.0), None);
-    assert_eq!(
-        wheel_target(Page::Emoji, -1.0),
-        Some(WheelTarget::Emoji(false))
-    );
-    assert_eq!(
-        wheel_target(Page::Emoji, 1.0),
-        Some(WheelTarget::Emoji(true))
-    );
-    assert_eq!(
-        wheel_target(Page::Clipboard, -1.0),
-        Some(WheelTarget::Clipboard(false))
-    );
-    assert_eq!(
-        wheel_target(Page::Clipboard, 1.0),
-        Some(WheelTarget::Clipboard(true))
-    );
+    // Emoji and clipboard pages scroll internally now, so the wheel does not
+    // flip pages there.
+    assert_eq!(wheel_target(Page::Emoji, -1.0), None);
+    assert_eq!(wheel_target(Page::Emoji, 1.0), None);
+    assert_eq!(wheel_target(Page::Clipboard, -1.0), None);
+    assert_eq!(wheel_target(Page::Clipboard, 1.0), None);
     assert_eq!(wheel_target(Page::Letters, 1.0), None);
 }
 

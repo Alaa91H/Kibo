@@ -17,6 +17,37 @@ pub(crate) fn monitor_rect() -> MonitorRect {
     }
 }
 
+/// Placement rectangle: the Windows work area (monitor without the taskbar)
+/// when `above_taskbar` is on, otherwise the full monitor.
+pub(crate) fn work_rect(above_taskbar: bool) -> MonitorRect {
+    if above_taskbar {
+        #[cfg(target_os = "windows")]
+        if let Some((x, y, width, height)) = platform::work_area() {
+            return MonitorRect {
+                x,
+                y,
+                width,
+                height,
+            };
+        }
+    }
+    let _ = above_taskbar;
+    monitor_rect()
+}
+
+/// Bottom margin used for placement. When the keyboard is kept above the
+/// taskbar and a work area is available, it sits directly on the taskbar
+/// edge (margin 0); otherwise the configured bottom margin applies.
+pub(crate) fn effective_bottom_margin(config: &domain::config::KeyboardConfig) -> i32 {
+    if config.above_taskbar {
+        #[cfg(target_os = "windows")]
+        if platform::work_area().is_some() {
+            return 0;
+        }
+    }
+    config.bottom_margin
+}
+
 /// Top-left position selected by the current position mode and window size.
 pub(crate) fn desired_position(
     config: &domain::config::KeyboardConfig,
@@ -29,8 +60,8 @@ pub(crate) fn desired_position(
         config.position_y,
         width.max(1),
         height.max(1),
-        monitor_rect(),
-        config.bottom_margin,
+        work_rect(config.above_taskbar),
+        effective_bottom_margin(config),
     )
 }
 
@@ -47,6 +78,11 @@ pub(crate) fn apply_position(state: &Rc<RefCell<KeyboardApp>>, force: bool) {
 pub(crate) fn apply_position_live(s: &mut KeyboardApp, force: bool) {
     let mode = s.config.keyboard.position_mode.clone();
     let (width, height) = (s.window.width().max(1), s.window.height().max(1));
+    // Before the first layout pass GTK reports a 1x1 window; placing it with
+    // that size would push the keyboard off screen. Wait for the mapped size.
+    if width < 4 || height < 4 {
+        return;
+    }
     #[cfg(target_os = "linux")]
     match s.backend {
         BackendKind::X11Xtest => {
@@ -110,6 +146,7 @@ pub(crate) fn apply_position_live(s: &mut KeyboardApp, force: bool) {
         s.x11_placed = true;
         crate::translator::sync_bar(s);
         crate::suggest_window::sync_position(s);
+        crate::clip_edit_panel::sync_panel(s);
         println!(
             "VKBD position mode={mode} x={x} y={y} pinned={}",
             u8::from(mode != POSITION_FREE)

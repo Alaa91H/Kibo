@@ -106,7 +106,10 @@ fn gboard_bottom_row_has_six_compact_keys() {
     }
     let arabic = bottom_row_for(true, false, "مسافة", "إنتر");
     let labels: Vec<&str> = arabic.iter().map(|key| key.label.as_str()).collect();
-    assert_eq!(labels, ["?123", "☺\n،", "🌐", "مسافة", ".", "إنتر"]);
+    assert_eq!(
+        labels,
+        ["?123", "☺\n،", "🌐", "مسافة", "\u{651}\n.", "إنتر"]
+    );
 }
 
 #[test]
@@ -140,7 +143,10 @@ fn newline_key_sits_beside_enter_in_the_same_row() {
     insert_newline_key(&mut rows, "سطر جديد");
     assert_eq!(rows.len(), 1);
     let labels: Vec<&str> = rows[0].iter().map(|key| key.label.as_str()).collect();
-    assert_eq!(labels, ["?123", "☺\n،", "🌐", "مسافة", ".", "↵", "إنتر"]);
+    assert_eq!(
+        labels,
+        ["?123", "☺\n،", "🌐", "مسافة", "\u{651}\n.", "↵", "إنتر"]
+    );
     assert!(matches!(rows[0][5].kind, KeyKind::NewLine));
     assert!(matches!(
         rows[0][6].kind,
@@ -238,4 +244,99 @@ fn modifier_and_function_keys_have_expected_kinds() {
     ] {
         assert_eq!(key.name(), name);
     }
+}
+
+#[test]
+fn letter_order_reorders_french_and_keeps_extra_letters() {
+    let row =
+        |cells: &[&str]| -> Vec<String> { cells.iter().map(|cell| (*cell).to_string()).collect() };
+    let base: [Vec<String>; 3] = [
+        row(&["a", "z", "e", "r", "t", "y", "u", "i", "o", "p", "?", "$"]),
+        row(&["q", "s", "d", "f", "g", "h", "j", "k", "l", "m", "ù"]),
+        row(&["²", "w", "x", "c", "v", "b", "n", ",", ";", ":", "!"]),
+    ];
+    let ordered = crate::specs::languages::apply_letter_order(
+        &base,
+        ["qwertyuiop", "asdfghjkl", "zxcvbnm"],
+        false,
+    )
+    .expect("latin order");
+    assert_eq!(ordered[0].join(""), "qwertyuiop");
+    assert_eq!(ordered[1].join(""), "asdfghjkl");
+    assert_eq!(ordered[2][0..7].join(""), "zxcvbnm");
+    assert!(ordered.iter().flatten().any(|key| key == "ù"));
+    assert_eq!(
+        ordered.iter().map(Vec::len).sum::<usize>(),
+        27,
+        "26 letters plus the extra ù key"
+    );
+}
+
+#[test]
+fn letter_order_reorders_persian_and_keeps_its_letters() {
+    let row =
+        |cells: &[&str]| -> Vec<String> { cells.iter().map(|cell| (*cell).to_string()).collect() };
+    let base: [Vec<String>; 3] = [
+        row(&["ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "چ"]),
+        row(&["ش", "س", "ی", "ب", "ل", "ا", "ت", "ن", "م", "ک", "گ"]),
+        row(&["\u{200d}", "ظ", "ط", "ز", "ر", "ذ", "د", "پ", "و"]),
+    ];
+    let ordered = crate::specs::languages::apply_letter_order(
+        &base,
+        ["ضصثقفغعهخحج", "شسيبلاتنمكط", "ذءؤرىةوزظد"],
+        false,
+    )
+    .expect("arabic order");
+    let keys: Vec<&str> = ordered.iter().flatten().map(String::as_str).collect();
+    assert_eq!(ordered[0].join(""), "ضصثقفغعهخحج");
+    assert!(keys.contains(&"پ"));
+    assert!(keys.contains(&"چ"));
+    assert!(keys.contains(&"گ"));
+    assert!(keys.contains(&"ی"));
+    assert!(keys.contains(&"ک"));
+    assert!(
+        !keys.contains(&"ي"),
+        "letters missing from Persian are not shown"
+    );
+    assert!(!keys.contains(&"\u{200d}"));
+}
+
+#[test]
+fn letter_order_leaves_cyrillic_rows_alone() {
+    let row =
+        |cells: &[&str]| -> Vec<String> { cells.iter().map(|cell| (*cell).to_string()).collect() };
+    let base: [Vec<String>; 3] = [
+        row(&["й", "ц", "у", "к", "е", "н", "г", "ш", "щ", "з", "х", "ъ"]),
+        row(&["ф", "ы", "в", "а", "п", "р", "о", "л", "д", "ж", "э"]),
+        row(&["ё", "я", "ч", "с", "м", "и", "т", "ь", "б", "ю"]),
+    ];
+    assert!(
+        crate::specs::languages::apply_letter_order(
+            &base,
+            ["qwertyuiop", "asdfghjkl", "zxcvbnm"],
+            false
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn letter_order_keeps_shifted_turkish_dotted_and_dotless_i() {
+    let row =
+        |cells: &[&str]| -> Vec<String> { cells.iter().map(|cell| (*cell).to_string()).collect() };
+    let base: [Vec<String>; 3] = [
+        row(&["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "Ğ", "Ü"]),
+        row(&["A", "S", "D", "F", "G", "H", "J", "K", "L", "Ş", "İ"]),
+        row(&["\"", "Z", "X", "C", "V", "B", "N", "M", "Ö", "Ç", "."]),
+    ];
+    let ordered = crate::specs::languages::apply_letter_order(
+        &base,
+        ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"],
+        true,
+    )
+    .expect("turkish order");
+    let keys: Vec<&str> = ordered.iter().flatten().map(String::as_str).collect();
+    assert!(keys.contains(&"I"));
+    assert!(keys.contains(&"İ"), "dotted capital I must stay separate");
+    assert!(keys.contains(&"Ğ") && keys.contains(&"Ş") && keys.contains(&"Ç"));
 }

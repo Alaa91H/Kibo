@@ -23,6 +23,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.Locale;
+
 /**
  * Launcher screen for Kibo. It lets the user enable and select the Kibo
  * keyboard, shows the live keyboard status and provides a test field that
@@ -71,6 +73,7 @@ public final class MainActivity extends Activity {
         }
     }
 
+    @SuppressWarnings("deprecation")
     private void configureWindow() {
         Window window = getWindow();
         if (window == null) {
@@ -93,6 +96,7 @@ public final class MainActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setLayoutDirection(View.LAYOUT_DIRECTION_LOCALE);
         scroll.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @SuppressWarnings("deprecation")
             @Override
             public android.view.WindowInsets onApplyWindowInsets(View view, android.view.WindowInsets insets) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -137,7 +141,7 @@ public final class MainActivity extends Activity {
 
         // Live status card.
         LinearLayout statusCard = card();
-        TextView statusTitle = textView(getString(R.string.status_title).toUpperCase(getResources().getConfiguration().locale),
+        TextView statusTitle = textView(getString(R.string.status_title).toUpperCase(Locale.getDefault()),
                 12f, COLOR_ACCENT, true);
         statusTitle.setLetterSpacing(0.08f);
         statusCard.addView(statusTitle);

@@ -9,7 +9,9 @@ pub(crate) fn build_shell(
         .application(application)
         .title(strings.app_title)
         .decorated(false)
-        .resizable(false)
+        // Resizable keeps Windows able to shrink the window when leaving
+        // expanded mode; the window is borderless so no resize border shows.
+        .resizable(true)
         .build();
     window.add_css_class("vk-window");
     install_css();
@@ -45,6 +47,15 @@ pub(crate) fn build_shell(
     );
     toolbar_items.append(&mode_button);
 
+    // Expand/collapse toggle right beside the grid/X button: one tap turns the
+    // keyboard into a full-width large layout (at most 40% of screen height).
+    let expand_button = crate::toolbar_icons::icon_button(
+        crate::toolbar_icons::ToolbarIcon::Expand,
+        strings.window_expand,
+    );
+    expand_button.update_property(&[gtk::accessible::Property::Label(strings.window_expand)]);
+    toolbar_items.append(&expand_button);
+
     let clip_button = crate::toolbar_icons::icon_button(
         crate::toolbar_icons::ToolbarIcon::Clipboard,
         strings.clipboard_tooltip,
@@ -62,6 +73,13 @@ pub(crate) fn build_shell(
         strings.translate_tooltip,
     );
     toolbar_items.append(&translate_button);
+
+    let voice_button = crate::toolbar_icons::icon_button(
+        crate::toolbar_icons::ToolbarIcon::Mic,
+        strings.voice_tooltip,
+    );
+    voice_button.update_property(&[gtk::accessible::Property::Label(strings.voice_tooltip)]);
+    toolbar_items.append(&voice_button);
 
     let emoji_button = crate::toolbar_icons::icon_button(
         crate::toolbar_icons::ToolbarIcon::Emoji,
@@ -89,11 +107,13 @@ pub(crate) fn build_shell(
         strings.fn_tooltip,
     );
     fn_button.set_visible(false);
+    toolbar_items.append(&fn_button);
     let phone_button = crate::toolbar_icons::icon_button(
         crate::toolbar_icons::ToolbarIcon::Phone,
         strings.phone_tooltip,
     );
     phone_button.set_visible(false);
+    toolbar_items.append(&phone_button);
     let lang_button = crate::toolbar_icons::icon_button(
         crate::toolbar_icons::ToolbarIcon::Language,
         strings.switch_layout,
@@ -204,6 +224,8 @@ pub(crate) fn build_shell(
     bubble_box.add_css_class("vk-bubble");
     window.set_child(Some(&overlay));
     let bar = build_translate_bar(application, strings, keyboard.window_width);
+    let clip_edit_panel =
+        crate::clip_edit_panel::build(application, strings, keyboard.window_width);
     // The shared helper applies the configured content size to the root, the
     // translation bar and the outer window with one margin on every side.
     crate::window_metrics::apply_keyboard_size(
@@ -218,6 +240,7 @@ pub(crate) fn build_shell(
         root,
         rows_box,
         mode_button,
+        expand_button,
         emoji_button,
         clip_button,
         private_button,
@@ -228,6 +251,8 @@ pub(crate) fn build_shell(
         edit_button,
         phone_button,
         translate_button,
+        voice_button,
+        clip_edit_panel,
         bubble_box,
         swipe_trail,
         translate_window: bar.window,
@@ -256,5 +281,6 @@ pub(crate) fn build_shell(
         suggest_bar,
         suggest_window,
         style_provider: install_dynamic_css(),
+        overlay,
     }
 }

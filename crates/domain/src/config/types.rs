@@ -18,18 +18,47 @@ pub struct Config {
     pub apps: Vec<crate::app_rules::AppRule>,
 }
 
-/// GIF search settings (KBoard K8): off by default and network-consented.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+/// GIF search providers supported by the in-keyboard GIF tab.
+pub const GIF_PROVIDER_KLIPY: &str = "klipy";
+pub const GIF_PROVIDER_GIPHY: &str = "giphy";
+pub const GIF_PROVIDER_TENOR: &str = "tenor";
+pub const GIF_PROVIDER_CUSTOM: &str = "custom";
+/// Every GIF provider id, in settings order.
+pub const GIF_PROVIDERS: [&str; 4] = [
+    GIF_PROVIDER_KLIPY,
+    GIF_PROVIDER_GIPHY,
+    GIF_PROVIDER_TENOR,
+    GIF_PROVIDER_CUSTOM,
+];
+
+/// GIF search settings (KBoard K8). The in-keyboard GIF tab is enabled by
+/// default and treats use as implicit consent; a provider API key is needed
+/// for real searches.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GifConfig {
     /// Master switch; `false` keeps GIF search completely off.
     pub enabled: bool,
-    /// Explicit consent to send search queries to the GIF service.
+    /// Kept for config compatibility; the GIF tab works without a prompt.
     pub network_consent: bool,
-    /// KLIPY API key (stored in the user's config, never logged).
+    /// Provider id from [`GIF_PROVIDERS`] (`klipy`, `giphy`, `tenor`, `custom`).
+    pub provider: String,
+    /// Provider API key (stored in the user's config, never logged).
     pub api_key: Option<String>,
     /// Optional custom service endpoint (https; http only for localhost).
     pub endpoint: Option<String>,
+}
+
+impl Default for GifConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            network_consent: true,
+            provider: GIF_PROVIDER_KLIPY.into(),
+            api_key: None,
+            endpoint: None,
+        }
+    }
 }
 
 /// Offline voice input settings (completion plan Phase 9).
@@ -96,6 +125,9 @@ pub struct LongPressConfig {
     pub enabled: bool,
     /// Hold time in milliseconds before the bubble opens (150 to 1500).
     pub delay_ms: u32,
+    /// Offer the secondary symbols printed on the key (percent, at sign,
+    /// brackets, ...) in the long-press popup.
+    pub symbols: bool,
 }
 
 impl Default for LongPressConfig {
@@ -103,6 +135,7 @@ impl Default for LongPressConfig {
         Self {
             enabled: true,
             delay_ms: 400,
+            symbols: true,
         }
     }
 }
@@ -110,6 +143,23 @@ impl Default for LongPressConfig {
 /// Lowest and highest accepted `long_press.delay_ms`.
 pub const LONG_PRESS_DELAY_MIN_MS: u32 = 150;
 pub const LONG_PRESS_DELAY_MAX_MS: u32 = 1500;
+/// Default toolbar order: the eight main buttons matching the reference
+/// keyboard (menu grid, expand, clipboard, edit, translate, microphone,
+/// emoji, settings).
+/// Every toolbar button id accepted in `keyboard.toolbar_items`.
+pub const TOOLBAR_IDS: [&str; 10] = [
+    "keypad",
+    "expand",
+    "clip",
+    "edit",
+    "translate",
+    "voice",
+    "emoji",
+    "fn",
+    "phone",
+    "settings",
+];
+pub const DEFAULT_TOOLBAR_ITEMS: &str = "keypad,expand,clip,edit,translate,voice,emoji,settings";
 /// Lowest and highest accepted keyboard window font size.
 pub const FONT_SIZE_MIN: u32 = 6;
 pub const FONT_SIZE_MAX: u32 = 96;
@@ -123,10 +173,12 @@ pub const WINDOW_WIDTH_MAX: u32 = 8192;
 /// Default keyboard width is 60% of the old 768 px layout (40% smaller).
 pub const WINDOW_WIDTH_DEFAULT: u32 = 461;
 /// Lowest and highest accepted overall keyboard window height in pixels.
-pub const WINDOW_HEIGHT_MIN: u32 = 100;
+// Unified desktop keyboard height: every page shares one size tall enough
+// for the scrolling emoji/clipboard areas.
+pub const WINDOW_HEIGHT_MIN: u32 = 350;
 pub const WINDOW_HEIGHT_MAX: u32 = 4096;
 /// Default keyboard height, about 40% smaller than the old layout.
-pub const WINDOW_HEIGHT_DEFAULT: u32 = 212;
+pub const WINDOW_HEIGHT_DEFAULT: u32 = 350;
 /// Lowest and highest accepted key box width as a percent of the keyboard.
 pub const KEY_WIDTH_MIN: u32 = 20;
 pub const KEY_WIDTH_MAX: u32 = 500;
@@ -157,6 +209,39 @@ pub const HINT_COLOR_DEFAULT: &str = "#e0a030";
 pub const DIGIT_STYLE_LATIN: &str = "latin";
 /// Arabic-Indic digits `٠١٢٣٤٥٦٧٨٩` for Arabic-script layouts.
 pub const DIGIT_STYLE_ARABIC: &str = "arabic";
+/// Letter arrangement options: `auto` keeps each layout's built-in rows;
+/// the Latin layouts rearrange Latin-script rows and the Arabic options
+/// switch Arabic-script rows to the standard 101 or alphabetic (hijai) order.
+pub const LETTER_LAYOUT_AUTO: &str = "auto";
+pub const LETTER_LAYOUT_QWERTY: &str = "qwerty";
+pub const LETTER_LAYOUT_QWERTZ: &str = "qwertz";
+pub const LETTER_LAYOUT_AZERTY: &str = "azerty";
+pub const LETTER_LAYOUT_DVORAK: &str = "dvorak";
+pub const LETTER_LAYOUT_COLEMAK: &str = "colemak";
+pub const LETTER_LAYOUT_ARABIC: &str = "arabic";
+pub const LETTER_LAYOUT_ARABIC_ALPHABETICAL: &str = "arabic_alphabetical";
+/// Every letter arrangement id, in settings order.
+pub const LETTER_LAYOUTS: [&str; 8] = [
+    LETTER_LAYOUT_AUTO,
+    LETTER_LAYOUT_QWERTY,
+    LETTER_LAYOUT_QWERTZ,
+    LETTER_LAYOUT_AZERTY,
+    LETTER_LAYOUT_DVORAK,
+    LETTER_LAYOUT_COLEMAK,
+    LETTER_LAYOUT_ARABIC,
+    LETTER_LAYOUT_ARABIC_ALPHABETICAL,
+];
+/// When the keyboard window is shown automatically: always, when a text
+/// input gets focus, or when a text input gets focus on a touch device.
+pub const SHOW_ON_INPUT_ALWAYS: &str = "always";
+pub const SHOW_ON_INPUT_TEXT: &str = "text";
+pub const SHOW_ON_INPUT_TOUCH: &str = "touch";
+/// Every auto-show mode id, in settings order.
+pub const SHOW_ON_INPUT_MODES: [&str; 3] = [
+    SHOW_ON_INPUT_ALWAYS,
+    SHOW_ON_INPUT_TEXT,
+    SHOW_ON_INPUT_TOUCH,
+];
 /// Keyboard position modes: free drag, fixed bottom-center, custom pinned.
 pub const POSITION_FREE: &str = "free";
 pub const POSITION_CENTER: &str = "center";
@@ -184,6 +269,9 @@ pub struct KeyboardConfig {
     /// Keep the keyboard above other windows (X11 `_NET_WM_STATE_ABOVE`; on
     /// Wayland the layer-shell `top` layer is always used).
     pub always_on_top: bool,
+    /// Keep the keyboard directly above the taskbar (Windows work area)
+    /// instead of overlapping it; default `true`.
+    pub above_taskbar: bool,
     /// Force an XKB layout name (for example `ara`) instead of the system layout.
     pub layout_override: Option<String>,
     /// Show local word-completion suggestions above the keys (WA-01).
@@ -222,6 +310,11 @@ pub struct KeyboardConfig {
     pub alternates: crate::alternates::AlternateMap,
     /// Play a short click sound for typed keys (KBoard K8; off by default).
     pub key_sounds: bool,
+    /// Letter arrangement id from [`LETTER_LAYOUTS`]; `auto` keeps the
+    /// built-in rows of the active layout.
+    pub letter_layout: String,
+    /// When the keyboard window shows automatically, from [`SHOW_ON_INPUT_MODES`].
+    pub show_on_input: String,
     /// Insert a wide gap between the left and right key halves (KBoard K3).
     pub split_keyboard: bool,
     /// Right-to-left layout for the Arabic interface (key rows stay LTR).
@@ -271,6 +364,17 @@ pub struct KeyboardConfig {
     /// Read a connected gamepad for navigation and typing (KBoard K8);
     /// default `false`.
     pub gamepad: bool,
+    /// Arabic writing style (`off`, `tashkeel_dense`, `tashkeel_quranic`,
+    /// `arabizi_digits`, `arabizi_letters`, `elongated`).
+    pub arabic_style: String,
+    /// Close the virtual keyboard when a physical key is pressed so the
+    /// system shelf returns; injected Kibo keystrokes are ignored. Off by
+    /// default.
+    pub hide_on_physical_key: bool,
+    /// Comma-separated toolbar buttons in display order. Known ids:
+    /// `keypad`, `expand`, `clip`, `edit`, `translate`, `voice`, `emoji`,
+    /// `fn`, `phone`, `settings`. A button not listed is hidden.
+    pub toolbar_items: String,
 }
 
 /// Translation CLI settings (`kibo translate`).
@@ -292,21 +396,22 @@ pub struct TranslationConfig {
     pub source: String,
     /// Default target language code.
     pub target: String,
-    /// Persistent consent for network providers (TL-17); default is `false`.
+    /// Network consent flag kept for config compatibility; translation is
+    /// available automatically without a consent prompt (default `true`).
     pub network_consent: bool,
 }
 
 impl Default for TranslationConfig {
     fn default() -> Self {
         Self {
-            // Free online service by default; still needs explicit consent.
+            // Free online service by default; available without a prompt.
             provider: Some("mymemory".into()),
             libretranslate_url: None,
             lingva_url: None,
             mozhi_url: None,
             source: "auto".into(),
             target: "en".into(),
-            network_consent: false,
+            network_consent: true,
         }
     }
 }
@@ -317,12 +422,13 @@ impl Default for KeyboardConfig {
             side_margin: 24,
             bottom_margin: 24,
             always_on_top: true,
+            above_taskbar: true,
             layout_override: None,
             suggestions: true,
             learning: true,
             autocorrect: false,
             number_row: true,
-            theme: "dark".into(),
+            theme: "system".into(),
             window_width: WINDOW_WIDTH_DEFAULT,
             window_height: WINDOW_HEIGHT_DEFAULT,
             font_size: FONT_SIZE_DEFAULT,
@@ -333,6 +439,8 @@ impl Default for KeyboardConfig {
             opacity: 100,
             alternates: crate::alternates::AlternateMap::new(),
             key_sounds: false,
+            letter_layout: LETTER_LAYOUT_AUTO.into(),
+            show_on_input: SHOW_ON_INPUT_ALWAYS.into(),
             split_keyboard: false,
             rtl_ui: true,
             language: "system".into(),
@@ -353,6 +461,9 @@ impl Default for KeyboardConfig {
             swipe_typing: true,
             haptics: false,
             gamepad: false,
+            arabic_style: crate::arabic_styles::STYLE_OFF.into(),
+            hide_on_physical_key: false,
+            toolbar_items: crate::config::DEFAULT_TOOLBAR_ITEMS.into(),
         }
     }
 }

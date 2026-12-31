@@ -47,6 +47,22 @@ pub(crate) fn prepare_translate_window(window: &gtk::ApplicationWindow) {
 pub(crate) fn show_no_focus(window: &gtk::ApplicationWindow, above: bool) {
     window.set_visible(true);
     apply_style(window, above);
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            IsIconic, SW_RESTORE, SW_SHOWNOACTIVATE, ShowWindow,
+        };
+        if let Some(hwnd) = hwnd_of(window) {
+            unsafe {
+                // A window minimized by Windows/GTK must be restored first;
+                // SW_SHOWNOACTIVATE alone can leave it minimized or move it.
+                if IsIconic(hwnd) != 0 {
+                    ShowWindow(hwnd, SW_RESTORE);
+                }
+                ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            }
+        }
+    }
     order_front(window);
 }
 
@@ -112,6 +128,79 @@ pub(crate) fn place_window(
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         let _ = (window, x, y, width, height, above);
+    }
+}
+
+/// Assert the topmost band for a normal window without calling present().
+pub(crate) fn raise_topmost_only(window: &gtk::Window) {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+            SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowLongPtrW,
+            SetWindowPos, WS_EX_TOPMOST,
+        };
+        let Some(surface) = window.surface() else {
+            return;
+        };
+        let Ok(win32) = surface.downcast::<gdk4_win32::Win32Surface>() else {
+            return;
+        };
+        let hwnd = win32.handle().0 as windows_sys::Win32::Foundation::HWND;
+        unsafe {
+            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_TOPMOST as isize);
+            SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE
+                    | SWP_NOSIZE
+                    | SWP_NOACTIVATE
+                    | SWP_NOOWNERZORDER
+                    | SWP_SHOWWINDOW
+                    | SWP_FRAMECHANGED,
+            );
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = window;
+}
+
+/// Put a normal window (settings) in front of everything, including the
+/// topmost keyboard band, without changing how it is activated.
+pub(crate) fn raise_and_topmost(window: &gtk::Window) {
+    window.present();
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos,
+        };
+        let Some(surface) = window.surface() else {
+            return;
+        };
+        let Ok(win32) = surface.downcast::<gdk4_win32::Win32Surface>() else {
+            return;
+        };
+        let hwnd = win32.handle().0 as windows_sys::Win32::Foundation::HWND;
+        unsafe {
+            SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = window;
     }
 }
 

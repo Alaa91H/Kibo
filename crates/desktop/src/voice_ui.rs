@@ -1,12 +1,12 @@
-//! Push-to-talk voice key (completion plan Phase 9, KBoard port K8).
+//! Push-to-talk voice key on the top toolbar.
 //!
-//! The microphone key on the Fn page works as a toggle: the first press
-//! starts recording through `platform::voice_capture` (pw-record,
-//! parecord or arecord), the second press stops the recording and runs the
-//! installed offline `whisper-cli` in a background thread. The transcript is
-//! inserted through the normal injection queue, so the fixed Latin digits
-//! rule applies. Missing recorder, model or CLI are reported in the status
-//! line and never faked. whisper.cpp's CLI returns one final transcript, so
+//! The microphone key works from every page as a toggle: the first press
+//! starts recording through `platform::voice_capture` (WinMM waveIn on
+//! Windows), the second press stops the recording and runs the installed
+//! offline `whisper-cli` in a background thread. The transcript is inserted
+//! through the normal injection queue, so the fixed Latin digits rule
+//! applies. Missing recorder, model or CLI are reported in the status line
+//! and never faked. whisper.cpp's CLI returns one final transcript, so
 //! partial (streaming) results are not shown; the status line shows
 //! "listening" and then "transcribing".
 
@@ -14,7 +14,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use domain::voice::{installed_model, model, model_path};
+use domain::voice::{VoiceModel, installed_model, model, model_path};
+use gtk4 as gtk;
+use gtk4::glib;
+use gtk4::prelude::*;
 use platform::voice::transcribe;
 use platform::voice_capture::{self, Recording};
 use std::path::PathBuf;
@@ -200,6 +203,147 @@ pub(crate) fn toggle(state: &Rc<RefCell<KeyboardApp>>) {
         }
         Err(message) => report(&mut st, "status=error", &message),
     }
+}
+
+/// Download one Whisper model for the primary offline voice provider from
+/// the official whisper.cpp repository. The explicit button click supplies
+/// consent and the downloaded file size is verified before it is installed.
+pub(crate) fn download_voice_model(entry: &'static VoiceModel) -> Result<u64, String> {
+    let dest =
+        model_path(entry).ok_or_else(|| "no data directory (HOME is not set)".to_string())?;
+    let url = format!(
+        "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/{}",
+        entry.file
+    );
+    platform::voice::download_model(&url, &dest, true, platform::voice::expected_bytes(entry))
+}
+
+/// Download and install the official whisper.cpp CLI (Windows) into the
+/// voice data folder. The explicit button click supplies consent. The
+/// settings page adds this next to the model downloads so voice input can
+/// be set up without any manual tools.
+#[cfg(target_os = "windows")]
+pub(crate) fn download_voice_engine() -> Result<u64, String> {
+    platform::voice::download_engine(true)
+}
+
+/// Left position of the live waveform pill inside the keyboard window. The
+/// toolbar has eight equal slots; the microphone is the third slot from the
+/// left in RTL (Arabic letter layout) and the sixth slot from the left in
+/// LTR (every other page and layout). The 190 px pill goes left of the mic
+/// when it fits, otherwise right of it, so the microphone button always
+/// stays visible to stop the recording.
+pub(crate) fn wave_pill_start(win_w: f32, rtl: bool) -> f32 {
+    const PILL: f32 = 190.0;
+    const GAP: f32 = 6.0;
+    let slot = win_w / 8.0;
+    let mic_left = if rtl { 2.0 * slot } else { 5.0 * slot };
+    let mic_right = mic_left + slot;
+    let limit = (win_w - PILL - 4.0).max(4.0);
+    if mic_left - PILL - GAP >= 4.0 {
+        mic_left - PILL - GAP
+    } else {
+        (mic_right + GAP).min(limit)
+    }
+}
+
+/// Live waveform shown over the top of the keyboard while recording. The
+/// level comes from the real captured microphone samples
+/// (`platform::voice_capture::current_level`), sampled every 50 ms.
+pub(crate) fn wire_waveform(state: &Rc<RefCell<KeyboardApp>>) {
+    const BARS: usize = 28;
+    let area = gtk::DrawingArea::new();
+    area.set_content_width(190);
+    area.set_content_height(36);
+    area.set_size_request(190, 36);
+    // The pill sits beside the microphone button (never on top of it), so the
+    // same visible button stops the recording. The timer below keeps the
+    // placement next to the mic when the toolbar flips direction per page or
+    // the window expands.
+    area.set_halign(gtk::Align::Start);
+    area.set_valign(gtk::Align::Start);
+    area.set_margin_top(6);
+    area.set_can_target(false);
+    area.set_can_focus(false);
+    area.add_css_class("vk-voice-wave");
+    area.set_visible(false);
+    let samples: Rc<RefCell<Vec<f32>>> = Rc::new(RefCell::new(vec![0.0; BARS]));
+    let draw_samples = Rc::clone(&samples);
+    area.set_draw_func(move |_, cr, width, height| {
+        let w = f64::from(width);
+        let h = f64::from(height);
+        // Rounded dark pill behind the bars.
+        let r = h / 2.0;
+        cr.set_source_rgba(0.04, 0.05, 0.07, 0.90);
+        cr.new_sub_path();
+        cr.arc(
+            w - r,
+            r,
+            r,
+            -std::f64::consts::FRAC_PI_2,
+            std::f64::consts::FRAC_PI_2,
+        );
+        cr.arc(
+            r,
+            r,
+            r,
+            std::f64::consts::FRAC_PI_2,
+            3.0 * std::f64::consts::FRAC_PI_2,
+        );
+        cr.close_path();
+        let _ = cr.fill();
+        let bars = draw_samples.borrow();
+        let inner_w = (w - 24.0).max(1.0);
+        let step = inner_w / bars.len().max(1) as f64;
+        let bar_w = (step * 0.55).clamp(2.0, 5.0);
+        cr.set_source_rgb(0.604, 0.851, 0.969);
+        for (index, level) in bars.iter().enumerate() {
+            let amp = (level.clamp(0.0, 1.0) as f64).powf(0.7);
+            let bar_h = (4.0 + amp * (h - 14.0)).min(h - 8.0);
+            let x = 12.0 + index as f64 * step + (step - bar_w) / 2.0;
+            let y = (h - bar_h) / 2.0;
+            cr.rectangle(x, y, bar_w, bar_h);
+        }
+        let _ = cr.fill();
+    });
+    {
+        let st = state.borrow();
+        st.overlay.add_overlay(&area);
+    }
+    let timer_state = Rc::clone(state);
+    glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
+        let active = {
+            let st = timer_state.borrow();
+            st.transient.voice_recording_active()
+        };
+        if active {
+            if !area.is_visible() {
+                area.set_visible(true);
+            }
+            let (rtl, win_w) = {
+                let st = timer_state.borrow();
+                let rtl =
+                    st.page() == crate::app::Page::Letters && st.layout.id().is_arabic_script();
+                (rtl, st.window.width().max(1) as f32)
+            };
+            let start = wave_pill_start(win_w, rtl);
+            area.set_margin_start(start.round().max(0.0) as i32);
+            let level = f32::from(platform::voice_capture::current_level()) / 1000.0;
+            let mut bars = samples.borrow_mut();
+            if bars.len() >= BARS {
+                bars.remove(0);
+            }
+            bars.push(level.clamp(0.05, 1.0));
+            drop(bars);
+            area.queue_draw();
+        } else if area.is_visible() {
+            area.set_visible(false);
+            let mut bars = samples.borrow_mut();
+            bars.clear();
+            bars.extend(std::iter::repeat_n(0.0, BARS));
+        }
+        glib::ControlFlow::Continue
+    });
 }
 
 /// Drain finished transcriptions on the GTK main loop. The worker wakes the

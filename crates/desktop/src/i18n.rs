@@ -366,8 +366,13 @@ impl Lang {
         setting == LANGUAGE_SYSTEM || Self::from_code(setting).is_some()
     }
 
-    /// Interface language from LC_ALL / LC_MESSAGES / LANG, else English.
+    /// Interface language from the system UI language (Windows/macOS) or the
+    /// LC_ALL / LC_MESSAGES / LANG locale variables, else English.
     pub fn detect() -> Self {
+        #[cfg(target_os = "windows")]
+        if let Some(lang) = Self::detect_windows() {
+            return lang;
+        }
         for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
             if let Ok(value) = std::env::var(key)
                 && !value.is_empty()
@@ -375,7 +380,117 @@ impl Lang {
                 return Self::detect_from_locale(&value).unwrap_or(Lang::En);
             }
         }
+        #[cfg(target_os = "macos")]
+        if let Some(lang) = Self::detect_macos() {
+            return lang;
+        }
         Lang::En
+    }
+
+    /// Windows system UI language (`GetUserDefaultUILanguage`): the low 10
+    /// bits are the primary language id and the full value picks the Chinese
+    /// script (Traditional for TW/HK/MO).
+    #[cfg(target_os = "windows")]
+    fn detect_windows() -> Option<Self> {
+        let langid = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() };
+        let code = match langid {
+            0x0404 | 0x0c04 | 0x1404 => "zh-tw",
+            _ => match langid & 0x03ff {
+                0x01 => "ar",
+                0x02 => "bg",
+                0x03 => "ca",
+                0x04 => "zh",
+                0x05 => "cs",
+                0x06 => "da",
+                0x07 => "de",
+                0x08 => "el",
+                0x09 => "en",
+                0x0a => "es",
+                0x0b => "fi",
+                0x0c => "fr",
+                0x0d => "he",
+                0x0e => "hu",
+                0x0f => "is",
+                0x10 => "it",
+                0x11 => "ja",
+                0x12 => "ko",
+                0x13 => "nl",
+                0x14 => "no",
+                0x15 => "pl",
+                0x16 => "pt",
+                0x18 => "ro",
+                0x19 => "ru",
+                0x1a => "hr",
+                0x1b => "sk",
+                0x1c => "sq",
+                0x1d => "sv",
+                0x1e => "th",
+                0x1f => "tr",
+                0x20 => "ur",
+                0x21 => "id",
+                0x22 => "uk",
+                0x24 => "sl",
+                0x25 => "et",
+                0x26 => "lv",
+                0x27 => "lt",
+                0x28 => "tg",
+                0x29 => "fa",
+                0x2a => "vi",
+                0x2b => "hy",
+                0x2c => "az",
+                0x37 => "ka",
+                0x39 => "hi",
+                0x3e => "ms",
+                0x3f => "kk",
+                0x40 => "ky",
+                0x41 => "sw",
+                0x43 => "uz",
+                0x45 => "bn",
+                0x46 => "pa",
+                0x47 => "gu",
+                0x49 => "ta",
+                0x4a => "te",
+                0x4b => "kn",
+                0x4c => "ml",
+                0x4e => "mr",
+                0x50 => "mn",
+                0x53 => "km",
+                0x54 => "lo",
+                0x55 => "my",
+                0x59 => "sd",
+                0x5b => "si",
+                0x5e => "am",
+                0x63 => "ps",
+                0x64 => "fil",
+                0x68 => "ha",
+                0x77 => "so",
+                0x92 => "ckb",
+                _ => return None,
+            },
+        };
+        Self::from_code(code)
+    }
+
+    /// macOS preferred UI language (`AppleLanguages`).
+    #[cfg(target_os = "macos")]
+    fn detect_macos() -> Option<Self> {
+        let output = std::process::Command::new("defaults")
+            .args(["read", "-g", "AppleLanguages"])
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        for line in text.lines() {
+            let trimmed = line
+                .trim()
+                .trim_matches(|c| c == '(' || c == ')' || c == ',' || c == '"');
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Some(lang) = Self::detect_from_locale(trimmed) {
+                return Some(lang);
+            }
+        }
+        None
     }
 
     /// Map a POSIX locale (`fr_FR.UTF-8`, `zh_TW`, `ckb_IQ`) to a language.

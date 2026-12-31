@@ -73,10 +73,12 @@ fn schedule_show() {
     glib::idle_add_local_once(|| {
         crate::ui_events::with_app(|state| {
             let (window, activate_x11) = {
-                let Ok(mut st) = state.try_borrow_mut() else {
+                let Ok(st) = state.try_borrow_mut() else {
                     schedule_show();
                     return;
                 };
+                #[cfg(target_os = "linux")]
+                let mut st = st;
                 // Do not use the child's `is_visible()`: GTK reports a child
                 // of a hidden toplevel as not visible even after
                 // `set_visible(true)`. The suggestion list is the state that

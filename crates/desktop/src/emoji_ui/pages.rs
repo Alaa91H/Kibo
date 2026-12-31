@@ -10,28 +10,126 @@ pub fn view_items(st: &KeyboardApp) -> Vec<EmojiItem> {
             .into_iter()
             .map(|entry| emoji_item(&entry.glyph, &prefs))
             .collect(),
-        // Search returns emoji only; kaomoji stay available through the
-        // `kibo emoji` CLI and are not mixed into the colored emoji grid.
-        EmojiView::Search(query) => emoji::search(query, emoji::SEARCH_LIMIT)
-            .into_iter()
-            .map(|entry| emoji_item(&entry.glyph, &prefs))
-            .collect(),
+        EmojiView::Kaomoji(category) => kaomoji_items(category),
+        EmojiView::Gif(_) | EmojiView::Stickers => Vec::new(),
+        // Search covers colored emoji and kaomoji; the glyph check keeps
+        // kaomoji text while filtering unsupported emoji.
+        EmojiView::Search(query) => {
+            let mut found: Vec<EmojiItem> = emoji::search(query, emoji::SEARCH_LIMIT)
+                .into_iter()
+                .map(|entry| emoji_item(&entry.glyph, &prefs))
+                .collect();
+            found.extend(
+                emoji::search_kaomoji(query, 20)
+                    .into_iter()
+                    .map(|(text, _)| EmojiItem {
+                        glyph: text.clone(),
+                        base: text.clone(),
+                        emoji: false,
+                    }),
+            );
+            found
+        }
     };
-    keep_supported(items, &st.window)
+    let items = keep_supported(items, &st.window);
+    // Kaomoji are drawn with the UI text fonts; hide entries that contain
+    // characters the installed fonts cannot draw so no tofu boxes appear.
+    if matches!(&st.emoji_view, EmojiView::Kaomoji(_) | EmojiView::Search(_)) {
+        items
+            .into_iter()
+            .filter(|item| item.emoji || crate::emoji_font::text_supported(&st.window, &item.glyph))
+            .collect()
+    } else {
+        items
+    }
 }
 
-/// Total pages (at least one) for `total` items.
-pub fn page_count(total: usize) -> usize {
-    total.div_ceil(PAGE_SIZE).max(1)
+/// Kaomoji items of one category id (falls back to the first category).
+fn kaomoji_items(category: &str) -> Vec<EmojiItem> {
+    let categories = emoji::kaomoji_categories();
+    let selected = categories
+        .iter()
+        .find(|entry| entry.id == category)
+        .or_else(|| categories.first());
+    selected
+        .map(|entry| {
+            entry
+                .items
+                .iter()
+                .map(|(text, _)| EmojiItem {
+                    glyph: text.clone(),
+                    base: text.clone(),
+                    emoji: false,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Localized kaomoji category name used by the category chips and the
+/// section label. Arabic has its own Gboard-style names; other locales use
+/// the category name from the bundled data file.
+pub fn kaomoji_category_name(lang: crate::i18n::Lang, id: &str) -> String {
+    if lang == crate::i18n::Lang::Ar {
+        let name = match id {
+            "classic" => "كلاسيكي",
+            "happy" => "ابتسام",
+            "love" => "حب",
+            "sad" => "حزين",
+            "angry" => "غضب",
+            "surprise" => "مفاجأة",
+            "animals" => "حيوانات",
+            "actions" => "أفعال",
+            "emoticons" => "رموز كتابية",
+            _ => "",
+        };
+        if !name.is_empty() {
+            return name.to_string();
+        }
+    }
+    emoji::kaomoji_categories()
+        .iter()
+        .find(|entry| entry.id == id)
+        .map(|entry| entry.name.clone())
+        .unwrap_or_else(|| id.to_string())
+}
+
+/// Placeholder label for the emoji search bar (Gboard wording in Arabic
+/// and English, the localized search word elsewhere).
+pub fn search_placeholder(st: &KeyboardApp) -> String {
+    match st.lang {
+        crate::i18n::Lang::Ar => "البحث عن رموز إيموجي".to_string(),
+        crate::i18n::Lang::En => "Search emoji".to_string(),
+        _ => st.strings.emoji_search.to_string(),
+    }
+}
+
+/// Kaomoji use four columns, so one page shows 16 items (four rows) to keep
+/// the page height close to the emoji grid.
+pub(crate) const KAOMOJI_PAGE_SIZE: usize = 16;
+
+/// Items per page for one emoji view.
+pub(crate) fn page_size(view: &EmojiView) -> usize {
+    if matches!(view, EmojiView::Kaomoji(_)) {
+        KAOMOJI_PAGE_SIZE
+    } else {
+        PAGE_SIZE
+    }
+}
+
+/// Total pages (at least one) for one view.
+pub(crate) fn view_page_count(view: &EmojiView, total: usize) -> usize {
+    total.div_ceil(page_size(view)).max(1)
 }
 
 /// Items for the current page, clamped to the valid range.
 pub fn page_items(st: &KeyboardApp) -> Vec<EmojiItem> {
     let items = view_items(st);
-    let pages = page_count(items.len());
+    let size = page_size(&st.emoji_view);
+    let pages = view_page_count(&st.emoji_view, items.len());
     let page = st.emoji_page.min(pages - 1);
-    let start = page * PAGE_SIZE;
-    items.into_iter().skip(start).take(PAGE_SIZE).collect()
+    let start = page * size;
+    items.into_iter().skip(start).take(size).collect()
 }
 
 /// Tone glyph shown on the skin key (empty for the default tone).
@@ -61,7 +159,7 @@ pub fn skin_options(glyph: &str) -> Vec<String> {
 }
 
 pub(crate) fn emit_view(st: &mut KeyboardApp, items: &[EmojiItem]) {
-    let pages = page_count(items.len());
+    let pages = view_page_count(&st.emoji_view, items.len());
     let page = st.emoji_page.min(pages - 1);
     let mut line = format!(
         "VKBD emoji view={} items={} page={}/{}",

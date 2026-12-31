@@ -78,29 +78,254 @@ pub(crate) fn attach_clip_entry(
         let fired = Rc::clone(&fired);
         let pending = Rc::clone(&pending);
         let st = Rc::clone(state);
-        let kind = KeyKind::Text(text);
+        let entry = text;
         press.connect_released(move |_, _, _, _| {
             if let Some(id) = pending.borrow_mut().take() {
                 id.remove();
             }
             if fired.replace(false) {
-                // The bubble stays for the Pin/Delete buttons; it closes on
-                // their click or on the next key click.
+                // The bubble stays for the Paste / Pin / Edit / Delete menu;
+                // it closes on their click or on the next key click.
                 return;
             }
-            // KBoard port K8: long clipboard entries are pasted through the
-            // system clipboard (one Ctrl+V, then restore) instead of being
-            // typed key by key; short entries keep the plain typing path.
-            if let KeyKind::Text(text) = &kind
-                && domain::clipboard_store::paste_via_clipboard(text)
-            {
-                crate::edit::paste_long(&st, text);
-            } else {
-                on_key_clicked(&st, &kind);
-            }
+            paste_clip_entry(&st, &entry);
         });
     }
     button.add_controller(press);
+}
+
+/// Paste one clipboard entry: long entries go through the system clipboard
+/// (one Ctrl+V, then restore) instead of being typed key by key.
+pub(crate) fn paste_clip_entry(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
+    if domain::clipboard_store::paste_via_clipboard(text) {
+        crate::edit::paste_long(state, text);
+    } else {
+        on_key_clicked(state, &KeyKind::Text(text.to_string()));
+    }
+}
+
+/// Localized "Edit" label of the clipboard context menu (Arabic/English
+/// Gboard wording, the localized Manage word elsewhere).
+pub(crate) fn clip_edit_label(st: &KeyboardApp) -> &'static str {
+    match st.lang {
+        crate::i18n::Lang::Ar => "تعديل",
+        crate::i18n::Lang::En => "Edit",
+        _ => st.strings.clip_manage,
+    }
+}
+
+/// Start editing one clipboard entry in the floating edit card above the
+/// keyboard: the letter keys edit the draft, Enter/Save stores it back and
+/// Escape/Cancel closes the card.
+pub(crate) fn start_clip_edit(state: &Rc<RefCell<KeyboardApp>>, text: &str) {
+    {
+        let mut st = state.borrow_mut();
+        st.transient.start_clip_edit(text);
+        // Switch first: `set_page` resets the status line for the new page.
+        let _ = st.set_page(Page::Letters);
+        st.set_status("");
+    }
+    state.borrow().emit(&format!(
+        "VKBD clipboard edit_start chars={}",
+        text.chars().count()
+    ));
+    crate::clip_edit_panel::refresh(state);
+    request_rebuild(state);
+}
+
+/// Handle a key while a clipboard entry is being edited. Text keys append to
+/// the draft, Backspace removes the last character, Enter saves and Escape
+/// cancels; every other control key is consumed so it cannot edit the target
+/// application by accident.
+pub(crate) fn handle_clip_edit_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bool {
+    if !state.borrow().transient.clip_edit_active() {
+        return false;
+    }
+    // Only text, control and arrow chord keys edit the draft; every other
+    // key (including utility keys on the arrow/edit page) is consumed so it
+    // can never leak into the target application while the card is open.
+    // Arrow keys on the Edit page become Shift+Arrow chords in selection
+    // mode; while editing they still move the caret or scroll the draft.
+    match kind {
+        KeyKind::Text(_) | KeyKind::Control(_) | KeyKind::Chord { .. } => {}
+        _ => return true,
+    }
+    match kind {
+        KeyKind::Text(raw) => {
+            let text = domain::digits::latin_digits(&clean_key_text(raw));
+            if text.is_empty() {
+                return true;
+            }
+            let had_latched = {
+                let mut st = state.borrow_mut();
+                st.transient.push_clip_edit(&text);
+                // One-shot Shift applies to this character and is consumed,
+                // exactly like typing into an application.
+                let had_latched = st.engine.shift_latched();
+                st.clear_oneshot_modifiers();
+                had_latched
+            };
+            crate::clip_edit_panel::refresh(state);
+            if had_latched {
+                request_rebuild(state);
+            }
+            true
+        }
+        KeyKind::Control(ControlKey::Backspace) => {
+            let had_latched = {
+                let mut st = state.borrow_mut();
+                st.transient.pop_clip_edit();
+                let had_latched = st.engine.shift_latched();
+                st.clear_oneshot_modifiers();
+                had_latched
+            };
+            crate::clip_edit_panel::refresh(state);
+            if had_latched {
+                request_rebuild(state);
+            }
+            true
+        }
+        KeyKind::Control(ControlKey::Left) => {
+            state.borrow_mut().transient.move_clip_cursor(-1);
+            crate::clip_edit_panel::refresh(state);
+            true
+        }
+        KeyKind::Control(ControlKey::Right) => {
+            state.borrow_mut().transient.move_clip_cursor(1);
+            crate::clip_edit_panel::refresh(state);
+            true
+        }
+        KeyKind::Control(ControlKey::Home) => {
+            state.borrow_mut().transient.move_clip_cursor(isize::MIN);
+            crate::clip_edit_panel::refresh(state);
+            true
+        }
+        KeyKind::Control(ControlKey::End) => {
+            state.borrow_mut().transient.move_clip_cursor(isize::MAX);
+            crate::clip_edit_panel::refresh(state);
+            true
+        }
+        KeyKind::Control(ControlKey::Up) => {
+            crate::clip_edit_panel::scroll_lines(state, -1.0);
+            true
+        }
+        KeyKind::Control(ControlKey::Down) => {
+            crate::clip_edit_panel::scroll_lines(state, 1.0);
+            true
+        }
+        KeyKind::Control(ControlKey::PageUp) => {
+            crate::clip_edit_panel::scroll_lines(state, -4.0);
+            true
+        }
+        KeyKind::Control(ControlKey::PageDown) => {
+            crate::clip_edit_panel::scroll_lines(state, 4.0);
+            true
+        }
+        KeyKind::Control(ControlKey::Escape) => {
+            cancel_clip_edit(state);
+            true
+        }
+        KeyKind::Control(ControlKey::Enter) => {
+            save_clip_edit(state);
+            true
+        }
+        KeyKind::Chord { key, .. } => {
+            match key {
+                ControlKey::Left => {
+                    state.borrow_mut().transient.move_clip_cursor(-1);
+                    crate::clip_edit_panel::refresh(state);
+                }
+                ControlKey::Right => {
+                    state.borrow_mut().transient.move_clip_cursor(1);
+                    crate::clip_edit_panel::refresh(state);
+                }
+                ControlKey::Home => {
+                    state.borrow_mut().transient.move_clip_cursor(isize::MIN);
+                    crate::clip_edit_panel::refresh(state);
+                }
+                ControlKey::End => {
+                    state.borrow_mut().transient.move_clip_cursor(isize::MAX);
+                    crate::clip_edit_panel::refresh(state);
+                }
+                ControlKey::Up => crate::clip_edit_panel::scroll_lines(state, -1.0),
+                ControlKey::Down => crate::clip_edit_panel::scroll_lines(state, 1.0),
+                ControlKey::PageUp => crate::clip_edit_panel::scroll_lines(state, -4.0),
+                ControlKey::PageDown => crate::clip_edit_panel::scroll_lines(state, 4.0),
+                _ => {}
+            }
+            true
+        }
+        KeyKind::Control(_) => true,
+        _ => true,
+    }
+}
+
+pub(crate) fn cancel_clip_edit(state: &Rc<RefCell<KeyboardApp>>) {
+    {
+        let mut st = state.borrow_mut();
+        st.transient.cancel_clip_edit();
+        let _ = st.set_page(Page::Clipboard);
+        st.set_status("");
+        st.clear_oneshot_modifiers();
+        crate::clip_edit_panel::hide(&mut st);
+    }
+    state.borrow().emit("VKBD clipboard edit_cancel");
+    request_rebuild(state);
+}
+
+pub(crate) fn save_clip_edit(state: &Rc<RefCell<KeyboardApp>>) {
+    let Some(edit) = state.borrow_mut().transient.take_clip_edit() else {
+        let mut st = state.borrow_mut();
+        crate::clip_edit_panel::hide(&mut st);
+        return;
+    };
+    let new_text = edit.draft.trim().to_string();
+    if new_text.is_empty() {
+        {
+            let mut st = state.borrow_mut();
+            let _ = st.set_page(Page::Clipboard);
+            st.set_status("");
+            crate::clip_edit_panel::hide(&mut st);
+        }
+        state.borrow().emit("VKBD clipboard edit_cancel");
+        request_rebuild(state);
+        return;
+    }
+    reload_clipboard(state);
+    let changed = state
+        .borrow_mut()
+        .clip_store
+        .replace_text(&edit.old, &new_text);
+    let mut saved = true;
+    let mut error_status: Option<String> = None;
+    if changed {
+        saved = save_clipboard(state);
+        if !saved {
+            // Put the old text back so the page matches the store on disk,
+            // and keep the failure prompt visible after returning.
+            error_status = Some(state.borrow().status_label.label().to_string());
+            state
+                .borrow_mut()
+                .clip_store
+                .replace_text(&new_text, &edit.old);
+        }
+    }
+    {
+        let mut st = state.borrow_mut();
+        let _ = st.set_page(Page::Clipboard);
+        st.set_status(error_status.as_deref().unwrap_or(""));
+        st.clear_oneshot_modifiers();
+        crate::clip_edit_panel::hide(&mut st);
+        if changed && saved {
+            st.emit(&format!(
+                "VKBD clipboard edit saved chars={}",
+                new_text.chars().count()
+            ));
+        } else if !changed {
+            st.emit("VKBD clipboard edit unchanged=1");
+        }
+    }
+    request_rebuild(state);
 }
 
 /// Save the clipboard store after a page action; on failure show and log it.
@@ -140,7 +365,10 @@ pub(crate) fn show_clip_bubble(state: &Rc<RefCell<KeyboardApp>>, text: &str, anc
     while let Some(child) = bubble.first_child() {
         bubble.remove(&child);
     }
-    let (pinned, pin_label, delete_label, chars) = {
+    bubble.set_orientation(gtk::Orientation::Vertical);
+    bubble.set_spacing(4);
+    bubble.add_css_class("vk-clip-menu");
+    let (pinned, paste_label, pin_label, edit_label, delete_label, chars) = {
         let st = state.borrow();
         let pin_label = if st.clip_store.is_pinned(text) {
             st.strings.clip_unpin
@@ -149,22 +377,43 @@ pub(crate) fn show_clip_bubble(state: &Rc<RefCell<KeyboardApp>>, text: &str, anc
         };
         (
             st.clip_store.is_pinned(text),
+            st.strings.edit_paste,
             pin_label,
+            clip_edit_label(&st),
             st.strings.clip_delete,
             text.chars().count(),
         )
     };
+    // Gboard context menu, top to bottom: Paste, Pin/Unpin, Edit, Delete.
+    let actions: [(crate::toolbar_icons::ToolbarIcon, &str); 4] = [
+        (crate::toolbar_icons::ToolbarIcon::Clipboard, paste_label),
+        (crate::toolbar_icons::ToolbarIcon::Pin, pin_label),
+        (crate::toolbar_icons::ToolbarIcon::Pencil, edit_label),
+        (crate::toolbar_icons::ToolbarIcon::Trash, delete_label),
+    ];
     let mut buttons = Vec::new();
-    for label in [pin_label, delete_label] {
-        let button = Button::with_label(label);
+    for (icon, label) in actions {
+        let button = Button::new();
         button.set_focus_on_click(false);
         button.set_can_focus(false);
         button.add_css_class("vk-key");
-        button.add_css_class("vk-alt");
+        button.add_css_class("vk-clip-menu-item");
+        button.set_size_request(188, 40);
+        button.set_child(Some(&crate::toolbar_icons::icon_label(icon, label, 20)));
+        button.set_tooltip_text(Some(label));
+        button.update_property(&[gtk::accessible::Property::Label(label)]);
         bubble.append(&button);
         buttons.push(button);
     }
-    if let Some(pin_button) = buttons.first() {
+    if let Some(paste_button) = buttons.first() {
+        let st = Rc::clone(state);
+        let text = text.to_string();
+        paste_button.connect_clicked(move |_| {
+            hide_bubble(&st);
+            paste_clip_entry(&st, &text);
+        });
+    }
+    if let Some(pin_button) = buttons.get(1) {
         let st = Rc::clone(state);
         let text = text.to_string();
         pin_button.connect_clicked(move |_| {
@@ -172,7 +421,15 @@ pub(crate) fn show_clip_bubble(state: &Rc<RefCell<KeyboardApp>>, text: &str, anc
             click_clip_pin_text(&st, &text);
         });
     }
-    if let Some(delete_button) = buttons.get(1) {
+    if let Some(edit_button) = buttons.get(2) {
+        let st = Rc::clone(state);
+        let text = text.to_string();
+        edit_button.connect_clicked(move |_| {
+            hide_bubble(&st);
+            start_clip_edit(&st, &text);
+        });
+    }
+    if let Some(delete_button) = buttons.get(3) {
         let st = Rc::clone(state);
         let text = text.to_string();
         delete_button.connect_clicked(move |_| {
@@ -180,13 +437,18 @@ pub(crate) fn show_clip_bubble(state: &Rc<RefCell<KeyboardApp>>, text: &str, anc
             click_clip_delete(&st, &text);
         });
     }
-    // Pin/Delete are real buttons, so this bubble needs pointer targets.
+    // The four menu items are real buttons, so this bubble needs pointer targets.
     open_popover(state, anchor, true);
     {
         let mut st = state.borrow_mut();
         st.bubble_visible = true;
         st.bubble_key = summarize(text, 30);
-        st.bubble_options = vec![pin_label.to_string(), delete_label.to_string()];
+        st.bubble_options = vec![
+            paste_label.to_string(),
+            pin_label.to_string(),
+            edit_label.to_string(),
+            delete_label.to_string(),
+        ];
         st.bubble_buttons = buttons;
         st.emit(&format!(
             "VKBD bubble kind=clipboard chars={chars} pinned={}",

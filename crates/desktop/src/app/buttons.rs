@@ -4,14 +4,22 @@ pub(crate) fn wire_page_buttons(state: &Rc<RefCell<KeyboardApp>>) {
     {
         let st = Rc::clone(state);
         state.borrow().mode_button.connect_clicked(move |_| {
-            let target = if st.borrow().page() == Page::Symbols {
-                Page::Letters
-            } else {
+            // The grid button opens the symbols page from the letter keys and
+            // turns into a close (X) button on every other page.
+            let target = if st.borrow().page() == Page::Letters {
                 Page::Symbols
+            } else {
+                Page::Letters
             };
             if st.borrow_mut().set_page(target) {
                 rows::rebuild_rows(&st);
             }
+        });
+    }
+    {
+        let st = Rc::clone(state);
+        state.borrow().expand_button.connect_clicked(move |_| {
+            window::toggle_expanded(&st);
         });
     }
     {

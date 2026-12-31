@@ -126,6 +126,10 @@ impl Session {
         self.buffer.word()
     }
 
+    pub fn raw(&self) -> &str {
+        self.buffer.raw()
+    }
+
     pub fn raw_len(&self) -> usize {
         self.buffer.raw_len()
     }

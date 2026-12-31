@@ -11,7 +11,7 @@ fn timeout_ms() -> u64 {
 }
 
 /// Current-word buffer rebuilt from committed text only. Arabic diacritics
-/// remain in the raw text so Backspace removes one mark at a time.
+/// remain in the raw text so callers can count and remove a styled letter unit.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WordBuffer {
     word: String,
@@ -31,6 +31,10 @@ impl WordBuffer {
 
     pub fn stale(&self) -> bool {
         self.stale
+    }
+
+    pub fn raw(&self) -> &str {
+        &self.raw
     }
 
     pub fn raw_len(&self) -> usize {

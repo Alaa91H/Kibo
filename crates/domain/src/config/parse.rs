@@ -62,6 +62,12 @@ impl Config {
                     None => warnings.push("keyboard.always_on_top".to_string()),
                 }
             }
+            if keyboard.contains_key("above_taskbar") {
+                match field::<bool>(keyboard, "above_taskbar") {
+                    Some(value) => config.keyboard.above_taskbar = value,
+                    None => warnings.push("keyboard.above_taskbar".to_string()),
+                }
+            }
             if keyboard.contains_key("layout_override") {
                 match field::<Option<String>>(keyboard, "layout_override") {
                     Some(value) if valid_layout_override(value.as_deref()) => {
@@ -116,8 +122,11 @@ impl Config {
             }
             if keyboard.contains_key("window_height") {
                 match field::<u32>(keyboard, "window_height") {
-                    Some(value) if (WINDOW_HEIGHT_MIN..=WINDOW_HEIGHT_MAX).contains(&value) => {
-                        config.keyboard.window_height = value;
+                    // Older configs saved heights below the unified minimum
+                    // (the former 212 px default). Clamp them silently to the
+                    // usable minimum instead of warning on every launch.
+                    Some(value) if (100..=WINDOW_HEIGHT_MAX).contains(&value) => {
+                        config.keyboard.window_height = value.max(WINDOW_HEIGHT_MIN);
                     }
                     _ => warnings.push("keyboard.window_height".to_string()),
                 }
@@ -240,7 +249,7 @@ impl Config {
                 }
             }
             type KeyboardFlag = (&'static str, fn(&mut KeyboardConfig, bool));
-            let flags: [KeyboardFlag; 11] = [
+            let flags: [KeyboardFlag; 12] = [
                 ("key_sounds", |c, v| c.key_sounds = v),
                 ("split_keyboard", |c, v| c.split_keyboard = v),
                 ("rtl_ui", |c, v| c.rtl_ui = v),
@@ -252,6 +261,7 @@ impl Config {
                 ("newline_key", |c, v| c.newline_key = v),
                 ("emoji_button", |c, v| c.emoji_button = v),
                 ("language_beside_space", |c, v| c.language_beside_space = v),
+                ("hide_on_physical_key", |c, v| c.hide_on_physical_key = v),
             ];
             for (name, setter) in flags {
                 if keyboard.contains_key(name) {
@@ -267,6 +277,43 @@ impl Config {
                         config.keyboard.layout_file = value.map(|path| path.trim().to_string());
                     }
                     _ => warnings.push("keyboard.layout_file".to_string()),
+                }
+            }
+            if keyboard.contains_key("letter_layout") {
+                match field::<String>(keyboard, "letter_layout") {
+                    Some(value) if valid_letter_layout(&value) => {
+                        config.keyboard.letter_layout = value;
+                    }
+                    _ => warnings.push("keyboard.letter_layout".to_string()),
+                }
+            }
+            if keyboard.contains_key("show_on_input") {
+                match field::<String>(keyboard, "show_on_input") {
+                    Some(value) if valid_show_on_input(&value) => {
+                        config.keyboard.show_on_input = value;
+                    }
+                    _ => warnings.push("keyboard.show_on_input".to_string()),
+                }
+            }
+            if keyboard.contains_key("arabic_style") {
+                match field::<String>(keyboard, "arabic_style") {
+                    Some(value) if valid_arabic_style(&value) => {
+                        config.keyboard.arabic_style = value;
+                    }
+                    _ => warnings.push("keyboard.arabic_style".to_string()),
+                }
+            }
+            if keyboard.contains_key("toolbar_items") {
+                match field::<String>(keyboard, "toolbar_items") {
+                    Some(value) if valid_toolbar_items(&value) => {
+                        let normalized: Vec<&str> = value
+                            .split(',')
+                            .map(str::trim)
+                            .filter(|id| !id.is_empty())
+                            .collect();
+                        config.keyboard.toolbar_items = normalized.join(",");
+                    }
+                    _ => warnings.push("keyboard.toolbar_items".to_string()),
                 }
             }
         }
@@ -306,6 +353,12 @@ impl Config {
                         config.long_press.delay_ms = value;
                     }
                     _ => warnings.push("long_press.delay_ms".to_string()),
+                }
+            }
+            if long_press.contains_key("symbols") {
+                match field::<bool>(long_press, "symbols") {
+                    Some(value) => config.long_press.symbols = value,
+                    None => warnings.push("long_press.symbols".to_string()),
                 }
             }
         }
@@ -381,6 +434,14 @@ impl Config {
                         Some(value) => setter(&mut config.gifs, value),
                         None => warnings.push(format!("gifs.{name}")),
                     }
+                }
+            }
+            if gifs.contains_key("provider") {
+                match field::<String>(gifs, "provider") {
+                    Some(value) if valid_gif_provider(&value) => {
+                        config.gifs.provider = value;
+                    }
+                    _ => warnings.push("gifs.provider".to_string()),
                 }
             }
             if gifs.contains_key("api_key") {

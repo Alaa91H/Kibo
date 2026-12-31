@@ -14,6 +14,7 @@ fn args_use_the_short_quiet_event() {
 #[test]
 fn missing_binary_is_detected() {
     assert!(in_path("definitely-not-a-vk-binary-xyz").is_none());
-    // /bin/sh exists on every Linux system; the helper only checks files.
+    // /bin/sh exists on every Unix system; the helper only checks files.
+    #[cfg(unix)]
     assert!(in_path("sh").is_some());
 }

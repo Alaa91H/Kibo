@@ -256,6 +256,11 @@ pub(crate) fn assemble_row(
     split_keyboard: bool,
 ) -> gtk::Widget {
     let row_box = gtk::Box::new(gtk::Orientation::Horizontal, key_spacing);
+    // GTK reads the direction of the box itself when packing children; it does
+    // not inherit the LTR direction set on `rows_box` or the window. Without
+    // this, every key row is packed right-to-left under a right-to-left system
+    // locale, which shows the whole keyboard mirrored.
+    row_box.set_direction(gtk::TextDirection::Ltr);
     row_box.set_halign(gtk::Align::Center);
     row_box.set_valign(gtk::Align::Fill);
     row_box.set_vexpand(true);
@@ -267,6 +272,21 @@ pub(crate) fn assemble_row(
         row_box.append(cell);
     }
     row_box.upcast()
+}
+
+/// Relative width of a page key inside a grid row (1.0 for every normal
+/// key). Icons keep a small share, titles and the search bar expand.
+fn grid_key_weight(spec: &KeySpec) -> f32 {
+    use crate::emoji_ui::EmojiAction;
+    match &spec.kind {
+        KeyKind::ClipPause | KeyKind::ClipManage => 0.65,
+        KeyKind::ClipFilter => 0.9,
+        KeyKind::PageTitle => 1.8,
+        KeyKind::ClipPagePrev | KeyKind::ClipPageNext => 0.5,
+        KeyKind::Emoji(EmojiAction::Search) => 5.3,
+        KeyKind::Emoji(EmojiAction::Recent) => 0.7,
+        _ => 1.0,
+    }
 }
 
 /// Width of one Gboard-style key for a row of `total_keys` keys.
@@ -354,6 +374,37 @@ pub(crate) fn gboard_width(
         RowStyle::Grid => {
             let n = row.len().max(1) as i32;
             let budget = (target - gaps).floor().max(1.0) as i32;
+            // Page rows (clipboard header, search bar, paging) give some keys
+            // a fixed-ish share: icons stay small, titles and the search bar
+            // take the remaining width. Every plain grid row keeps the exact
+            // equal split below.
+            let weighted = row
+                .iter()
+                .any(|spec| (grid_key_weight(spec) - 1.0).abs() > f32::EPSILON);
+            if weighted && budget >= n {
+                let total: f32 = row.iter().map(grid_key_weight).sum::<f32>().max(0.01);
+                let mut widths: Vec<i32> = row
+                    .iter()
+                    .map(|spec| {
+                        (((budget as f32) * grid_key_weight(spec) / total).round() as i32).max(1)
+                    })
+                    .collect();
+                let sum: i32 = widths.iter().sum();
+                let mut diff = budget - sum;
+                let step = if diff > 0 { 1 } else { -1 };
+                let mut index = 0usize;
+                while diff != 0 && index < row.len() * 8 {
+                    let slot = index % row.len();
+                    if step < 0 && widths[slot] <= 1 {
+                        index += 1;
+                        continue;
+                    }
+                    widths[slot] += step;
+                    diff -= step;
+                    index += 1;
+                }
+                return Some(widths[col]);
+            }
             let base = budget / n;
             let rem = budget % n;
             Some((base + i32::from((col as i32) < rem)).max(1))

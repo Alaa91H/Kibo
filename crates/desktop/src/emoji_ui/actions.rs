@@ -6,6 +6,18 @@ pub fn handle_action(state: &Rc<RefCell<KeyboardApp>>, action: EmojiAction) {
         pick(state, &glyph, emoji);
         return;
     }
+    if let EmojiAction::GifPick { url, title } = action {
+        state.borrow().emit(&format!(
+            "VKBD gif pick title=\"{}\"",
+            crate::app::escape(&title)
+        ));
+        start_gif_copy(state, url);
+        return;
+    }
+    if let EmojiAction::StickerPick { path, .. } = &action {
+        crate::stickers::pick(state, std::path::Path::new(path));
+        return;
+    }
     let mut st = state.borrow_mut();
     match action {
         EmojiAction::Group(group) => {
@@ -46,9 +58,60 @@ pub fn handle_action(state: &Rc<RefCell<KeyboardApp>>, action: EmojiAction) {
             let on = u8::from(st.emoji_favorite_mode);
             st.emit(&format!("VKBD emoji favorite_mode={on}"));
         }
+        EmojiAction::KaomojiTab => {
+            let category = match &st.emoji_view {
+                EmojiView::Kaomoji(id) => id.clone(),
+                _ => emoji::kaomoji_categories()
+                    .first()
+                    .map(|entry| entry.id.clone())
+                    .unwrap_or_else(|| "classic".to_string()),
+            };
+            set_view(&mut st, EmojiView::Kaomoji(category));
+            st.set_status("");
+            let items = view_items(&st);
+            emit_view(&mut st, &items);
+        }
+        EmojiAction::StickerTab => {
+            set_view(&mut st, EmojiView::Stickers);
+            st.set_status("");
+            drop(st);
+            crate::stickers::reload(state);
+            crate::rows::request_rebuild(state);
+            return;
+        }
+        EmojiAction::StickerAdd => {
+            drop(st);
+            crate::stickers::open_picker(state);
+            return;
+        }
+        EmojiAction::StickerPaste => {
+            drop(st);
+            crate::stickers::paste_clipboard(state);
+            return;
+        }
+        EmojiAction::EmojiTab => {
+            if !matches!(st.emoji_view, EmojiView::Category(_) | EmojiView::Search(_)) {
+                set_view(&mut st, EmojiView::Category("smileys".into()));
+            }
+            st.set_status("");
+            let items = view_items(&st);
+            emit_view(&mut st, &items);
+        }
+        EmojiAction::KaomojiCategory(id) => {
+            if !emoji::kaomoji_categories()
+                .iter()
+                .any(|entry| entry.id == id)
+            {
+                return;
+            }
+            set_view(&mut st, EmojiView::Kaomoji(id));
+            st.set_status("");
+            let items = view_items(&st);
+            emit_view(&mut st, &items);
+        }
         EmojiAction::Prev | EmojiAction::Next => {
             let items = view_items(&st);
-            let pages = page_count(items.len());
+            let pages = view_page_count(&st.emoji_view, items.len());
             let current = st.emoji_page.min(pages - 1);
             st.emoji_page = if matches!(action, EmojiAction::Prev) {
                 current.saturating_sub(1)
@@ -57,7 +120,35 @@ pub fn handle_action(state: &Rc<RefCell<KeyboardApp>>, action: EmojiAction) {
             };
             emit_view(&mut st, &items);
         }
-        EmojiAction::Pick { .. } => return,
+        EmojiAction::GifSuggestion(query) => {
+            set_view(&mut st, EmojiView::Gif(query.clone()));
+            st.set_status("");
+            drop(st);
+            start_gif_search(state, query);
+            crate::rows::request_rebuild(state);
+            return;
+        }
+        EmojiAction::GifTab => {
+            let query = st.gif_query.clone();
+            set_view(&mut st, EmojiView::Gif(query.clone()));
+            st.set_status("");
+            let empty = query.trim().is_empty();
+            let hint = st.strings.emoji_gif_hint.to_string();
+            if empty {
+                st.gif_status = Some(hint);
+            }
+            drop(st);
+            if !empty {
+                start_gif_search(state, query);
+            }
+            crate::rows::request_rebuild(state);
+            return;
+        }
+        EmojiAction::Pick { .. }
+        | EmojiAction::GifPick { .. }
+        | EmojiAction::StickerPick { .. } => {
+            return;
+        }
     }
     drop(st);
     crate::rows::request_rebuild(state);
@@ -144,4 +235,217 @@ pub(crate) fn pick_skin(state: &Rc<RefCell<KeyboardApp>>, base: &str, tone: u8) 
         crate::rows::press_text(state, &resolved);
     }
     crate::rows::request_rebuild(state);
+}
+
+/// Start an asynchronous GIF search for `query` with the configured provider
+/// and API key. The result arrives through the state channel and is applied by
+/// [`poll_gif`].
+pub(crate) fn start_gif_search(state: &Rc<RefCell<KeyboardApp>>, query: String) {
+    let job = {
+        let mut st = state.borrow_mut();
+        st.gif_seq += 1;
+        let seq = st.gif_seq;
+        st.gif_query = query.trim().to_string();
+        st.gif_results.clear();
+        st.gif_previews.clear();
+        st.gif_status = None;
+        if !st.config.gifs.enabled {
+            st.gif_pending = false;
+            st.gif_status = Some(st.strings.emoji_gif_failed.to_string());
+            return;
+        }
+        let cfg = st.config.gifs.clone();
+        let key = cfg
+            .api_key
+            .clone()
+            .filter(|k| !k.trim().is_empty())
+            .or_else(|| std::env::var("KIBO_KLIPY_KEY").ok())
+            .unwrap_or_default();
+        if key.trim().is_empty() {
+            st.gif_pending = false;
+            st.gif_status = Some(st.strings.settings_gif_hint.to_string());
+            return;
+        }
+        if st.gif_query.is_empty() {
+            st.gif_pending = false;
+            st.gif_status = Some(st.strings.emoji_gif_hint.to_string());
+            return;
+        }
+        st.gif_pending = true;
+        let endpoint = domain::gif::provider_endpoint(&cfg.provider, cfg.endpoint.as_deref());
+        let provider = cfg.provider.clone();
+        let tx = st.gif_tx.clone();
+        let q = st.gif_query.clone();
+        let lang = st.lang.code().to_string();
+        (seq, q, provider, endpoint, key, lang, tx)
+    };
+    let (seq, query, provider, endpoint, key, lang, tx) = job;
+    std::thread::spawn(move || {
+        let result =
+            platform::gif::search_provider_lang(&provider, &endpoint, &key, &query, 24, &lang);
+        let _ = tx.send(crate::app::GifEvent::Search { seq, query, result });
+    });
+}
+
+/// Status line a finished GIF copy may show. A copy that finishes after the
+/// user left the GIF tab, while a new search is replacing the results, or
+/// for a URL that is no longer shown must not overwrite the current status.
+pub(crate) fn gif_copy_status(
+    view_is_gif: bool,
+    pending: bool,
+    url_visible: bool,
+    ok: bool,
+    copied_label: &str,
+    failed_label: &str,
+) -> Option<String> {
+    if view_is_gif && !pending && url_visible {
+        Some(if ok { copied_label } else { failed_label }.to_string())
+    } else {
+        None
+    }
+}
+
+/// Copy a picked GIF to the clipboard: the animated file plus its link on
+/// Windows; other systems and failed downloads fall back to the link text.
+fn start_gif_copy(state: &Rc<RefCell<KeyboardApp>>, url: String) {
+    let (tx, backend) = {
+        let st = state.borrow();
+        (st.gif_tx.clone(), st.backend)
+    };
+    std::thread::spawn(move || {
+        let result = platform::gif::fetch_gif(&url)
+            .and_then(|bytes| platform::gif::copy_gif_file_and_link(&bytes, &url).map(|_| ()))
+            .or_else(|_| crate::edit::set_clipboard_text(backend, &url));
+        let _ = tx.send(crate::app::GifEvent::Copied { url, result });
+    });
+}
+
+/// Drain finished GIF searches and apply the newest one.
+pub(crate) fn poll_gif(state: &Rc<RefCell<KeyboardApp>>) {
+    let mut events = Vec::new();
+    {
+        let st = state.borrow();
+        while let Ok(ev) = st.gif_rx.try_recv() {
+            events.push(ev);
+        }
+    }
+    if events.is_empty() {
+        return;
+    }
+    let mut st = state.borrow_mut();
+    let mut changed = false;
+    for ev in events {
+        match ev {
+            crate::app::GifEvent::Search { seq, query, result } => {
+                if seq != st.gif_seq || query != st.gif_query {
+                    continue;
+                }
+                st.gif_pending = false;
+                match result {
+                    Ok(list) => {
+                        let count = list.len();
+                        let jobs: Vec<(String, String)> = list
+                            .iter()
+                            .map(|item| {
+                                (
+                                    item.url.clone(),
+                                    item.preview_url.clone().unwrap_or_else(|| item.url.clone()),
+                                )
+                            })
+                            .collect();
+                        st.gif_results = list;
+                        st.gif_status = if count == 0 {
+                            Some(st.strings.emoji_gif_empty.to_string())
+                        } else {
+                            None
+                        };
+                        st.emit(&format!("VKBD gif results={count}"));
+                        if !jobs.is_empty() {
+                            let tx = st.gif_tx.clone();
+                            let preview_seq = seq;
+                            std::thread::spawn(move || {
+                                for (url, preview) in jobs {
+                                    let Ok(bytes) = platform::gif::fetch_preview(&preview) else {
+                                        continue;
+                                    };
+                                    if tx
+                                        .send(crate::app::GifEvent::Preview {
+                                            seq: preview_seq,
+                                            url,
+                                            bytes,
+                                        })
+                                        .is_err()
+                                    {
+                                        break;
+                                    }
+                                }
+                            });
+                        }
+                    }
+                    Err(err) => {
+                        let failed = st.strings.emoji_gif_failed;
+                        let msg = format!("{failed}: {err}");
+                        st.gif_status = Some(msg);
+                        st.set_status(failed);
+                    }
+                }
+                changed = true;
+            }
+            crate::app::GifEvent::Preview { seq, url, bytes } => {
+                if seq != st.gif_seq
+                    || !matches!(st.emoji_view, EmojiView::Gif(_))
+                    || st.gif_previews.contains_key(&url)
+                    || !st.gif_results.iter().any(|item| item.url == url)
+                {
+                    continue;
+                }
+                if let Ok(texture) =
+                    gtk4::gdk::Texture::from_bytes(&gtk4::glib::Bytes::from(bytes.as_slice()))
+                {
+                    st.gif_previews.insert(url, texture);
+                    changed = true;
+                }
+            }
+            crate::app::GifEvent::Copied { url, result } => {
+                let url_visible = st.gif_results.iter().any(|item| item.url == url);
+                let status = gif_copy_status(
+                    matches!(st.emoji_view, EmojiView::Gif(_)),
+                    st.gif_pending,
+                    url_visible,
+                    result.is_ok(),
+                    st.strings.emoji_gif_tap,
+                    st.strings.emoji_gif_copy_failed,
+                );
+                match result {
+                    Ok(()) => {
+                        if status.is_some() {
+                            st.gif_status = status;
+                            changed = true;
+                        }
+                        st.emit(&format!(
+                            "VKBD gif copy ok url=\"{}\"",
+                            crate::app::escape(&url)
+                        ))
+                    }
+                    Err(err) => {
+                        // Both the GIF file and the link fallback failed.
+                        if status.is_some() {
+                            let failed = st.strings.emoji_gif_copy_failed;
+                            st.gif_status = status;
+                            st.set_status(failed);
+                            changed = true;
+                        }
+                        st.emit(&format!(
+                            "VKBD gif copy failed error=\"{}\"",
+                            crate::app::escape(&err)
+                        ))
+                    }
+                }
+            }
+        }
+    }
+    drop(st);
+    if changed {
+        crate::rows::request_rebuild(state);
+    }
 }

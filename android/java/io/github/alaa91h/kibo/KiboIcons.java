@@ -6,8 +6,8 @@ import android.graphics.Path;
 import android.graphics.RectF;
 
 /**
- * Vector icons drawn with Canvas for the Gboard-style toolbar, bottom-row
- * globe and the shift/backspace/enter keys. No image or AndroidX dependency.
+ * Vector icons drawn with Canvas for the Gboard-style toolbar, page controls
+ * and the shift/backspace/enter keys. No image or AndroidX dependency.
  */
 final class KiboIcons {
     static final int GRID = 0;
@@ -20,6 +20,20 @@ final class KiboIcons {
     static final int SHIFT = 7;
     static final int BACKSPACE = 8;
     static final int ENTER = 9;
+    static final int CLOSE = 10;
+    static final int CHEVRON_LEFT = 11;
+    static final int CHEVRON_RIGHT = 12;
+    static final int CHEVRON_UP = 13;
+    static final int CHEVRON_DOWN = 14;
+    static final int HOME = 15;
+    static final int END = 16;
+    static final int PIN = 17;
+    static final int TRASH = 18;
+    static final int EDIT = 19;
+    static final int TOGGLE_ON = 20;
+    static final int TOGGLE_OFF = 21;
+    static final int SEARCH = 22;
+    static final int CLOCK = 23;
 
     private KiboIcons() {
     }
@@ -129,17 +143,20 @@ final class KiboIcons {
                 c.drawLine(cx - r * 0.80f, cy + r * 0.48f, cx + r * 0.80f, cy + r * 0.48f, p);
                 break;
             case SHIFT:
+                // Gboard shift/caps-lock icon: solid up arrow above a baseline bar.
                 p.setStyle(Paint.Style.FILL);
                 Path arrow = new Path();
-                arrow.moveTo(cx, cy - r);
-                arrow.lineTo(cx + r, cy);
-                arrow.lineTo(cx + r * 0.44f, cy);
-                arrow.lineTo(cx + r * 0.44f, cy + r * 0.90f);
-                arrow.lineTo(cx - r * 0.44f, cy + r * 0.90f);
-                arrow.lineTo(cx - r * 0.44f, cy);
-                arrow.lineTo(cx - r, cy);
+                arrow.moveTo(cx, cy - r * 1.05f);
+                arrow.lineTo(cx + r * 0.95f, cy - r * 0.10f);
+                arrow.lineTo(cx + r * 0.42f, cy - r * 0.10f);
+                arrow.lineTo(cx + r * 0.42f, cy + r * 0.52f);
+                arrow.lineTo(cx - r * 0.42f, cy + r * 0.52f);
+                arrow.lineTo(cx - r * 0.42f, cy - r * 0.10f);
+                arrow.lineTo(cx - r * 0.95f, cy - r * 0.10f);
                 arrow.close();
                 c.drawPath(arrow, p);
+                c.drawRoundRect(new RectF(cx - r * 0.62f, cy + r * 0.74f,
+                        cx + r * 0.62f, cy + r * 0.98f), r * 0.12f, r * 0.12f, p);
                 break;
             case BACKSPACE:
                 Path box = new Path();
@@ -161,6 +178,97 @@ final class KiboIcons {
                 c.drawPath(hook, p);
                 c.drawLine(cx - r * 0.38f, cy - r * 0.42f, cx - r * 0.84f, cy + r * 0.06f, p);
                 c.drawLine(cx - r * 0.38f, cy + r * 0.54f, cx - r * 0.84f, cy + r * 0.06f, p);
+                break;
+            case CLOSE:
+                c.drawLine(cx - r * 0.70f, cy - r * 0.70f, cx + r * 0.70f, cy + r * 0.70f, p);
+                c.drawLine(cx + r * 0.70f, cy - r * 0.70f, cx - r * 0.70f, cy + r * 0.70f, p);
+                break;
+            case CHEVRON_LEFT:
+                p.setStrokeWidth(Math.max(1.8f, r * 0.22f));
+                c.drawLine(cx + r * 0.35f, cy - r * 0.68f, cx - r * 0.32f, cy, p);
+                c.drawLine(cx - r * 0.32f, cy, cx + r * 0.35f, cy + r * 0.68f, p);
+                break;
+            case CHEVRON_RIGHT:
+                p.setStrokeWidth(Math.max(1.8f, r * 0.22f));
+                c.drawLine(cx - r * 0.35f, cy - r * 0.68f, cx + r * 0.32f, cy, p);
+                c.drawLine(cx + r * 0.32f, cy, cx - r * 0.35f, cy + r * 0.68f, p);
+                break;
+            case CHEVRON_UP:
+                p.setStrokeWidth(Math.max(1.8f, r * 0.22f));
+                c.drawLine(cx - r * 0.68f, cy + r * 0.35f, cx, cy - r * 0.32f, p);
+                c.drawLine(cx, cy - r * 0.32f, cx + r * 0.68f, cy + r * 0.35f, p);
+                break;
+            case CHEVRON_DOWN:
+                p.setStrokeWidth(Math.max(1.8f, r * 0.22f));
+                c.drawLine(cx - r * 0.68f, cy - r * 0.35f, cx, cy + r * 0.32f, p);
+                c.drawLine(cx, cy + r * 0.32f, cx + r * 0.68f, cy - r * 0.35f, p);
+                break;
+            case HOME:
+                c.drawLine(cx - r * 0.62f, cy - r * 0.68f, cx - r * 0.62f, cy + r * 0.68f, p);
+                c.drawLine(cx + r * 0.62f, cy - r * 0.62f, cx - r * 0.30f, cy, p);
+                c.drawLine(cx - r * 0.30f, cy, cx + r * 0.62f, cy + r * 0.62f, p);
+                break;
+            case END:
+                c.drawLine(cx + r * 0.62f, cy - r * 0.68f, cx + r * 0.62f, cy + r * 0.68f, p);
+                c.drawLine(cx - r * 0.62f, cy - r * 0.62f, cx + r * 0.30f, cy, p);
+                c.drawLine(cx + r * 0.30f, cy, cx - r * 0.62f, cy + r * 0.62f, p);
+                break;
+            case PIN:
+                p.setStyle(Paint.Style.FILL);
+                Path pin = new Path();
+                pin.moveTo(cx - r * 0.72f, cy - r * 0.82f);
+                pin.lineTo(cx + r * 0.72f, cy - r * 0.82f);
+                pin.lineTo(cx + r * 0.72f, cy - r * 0.60f);
+                pin.lineTo(cx + r * 0.20f, cy - r * 0.25f);
+                pin.lineTo(cx + r * 0.20f, cy + r * 0.35f);
+                pin.lineTo(cx - r * 0.20f, cy + r * 0.35f);
+                pin.lineTo(cx - r * 0.20f, cy - r * 0.25f);
+                pin.lineTo(cx - r * 0.72f, cy - r * 0.60f);
+                pin.close();
+                c.drawPath(pin, p);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(Math.max(1.4f, r * 0.16f));
+                c.drawLine(cx, cy + r * 0.30f, cx, cy + r * 0.95f, p);
+                break;
+            case TRASH:
+                c.drawLine(cx - r * 0.78f, cy - r * 0.55f, cx + r * 0.78f, cy - r * 0.55f, p);
+                c.drawLine(cx - r * 0.28f, cy - r * 0.80f, cx + r * 0.28f, cy - r * 0.80f, p);
+                Path bin = new Path();
+                bin.moveTo(cx - r * 0.58f, cy - r * 0.42f);
+                bin.lineTo(cx - r * 0.44f, cy + r * 0.85f);
+                bin.lineTo(cx + r * 0.44f, cy + r * 0.85f);
+                bin.lineTo(cx + r * 0.58f, cy - r * 0.42f);
+                c.drawPath(bin, p);
+                c.drawLine(cx - r * 0.20f, cy - r * 0.18f, cx - r * 0.14f, cy + r * 0.58f, p);
+                c.drawLine(cx + r * 0.20f, cy - r * 0.18f, cx + r * 0.14f, cy + r * 0.58f, p);
+                break;
+            case EDIT:
+                Path pencil = new Path();
+                pencil.moveTo(cx - r * 0.72f, cy + r * 0.72f);
+                pencil.lineTo(cx - r * 0.60f, cy + r * 0.28f);
+                pencil.lineTo(cx + r * 0.45f, cy - r * 0.78f);
+                pencil.lineTo(cx + r * 0.78f, cy - r * 0.45f);
+                pencil.lineTo(cx - r * 0.28f, cy + r * 0.60f);
+                pencil.close();
+                c.drawPath(pencil, p);
+                c.drawLine(cx - r * 0.60f, cy + r * 0.28f, cx - r * 0.28f, cy + r * 0.60f, p);
+                break;
+            case TOGGLE_ON:
+            case TOGGLE_OFF:
+                c.drawRoundRect(new RectF(cx - r, cy - r * 0.52f,
+                        cx + r, cy + r * 0.52f), r * 0.52f, r * 0.52f, p);
+                p.setStyle(Paint.Style.FILL);
+                float knobX = icon == TOGGLE_ON ? cx + r * 0.48f : cx - r * 0.48f;
+                c.drawCircle(knobX, cy, r * 0.32f, p);
+                break;
+            case SEARCH:
+                c.drawCircle(cx - r * 0.18f, cy - r * 0.18f, r * 0.55f, p);
+                c.drawLine(cx + r * 0.22f, cy + r * 0.22f, cx + r * 0.82f, cy + r * 0.82f, p);
+                break;
+            case CLOCK:
+                c.drawCircle(cx, cy, r * 0.85f, p);
+                c.drawLine(cx, cy, cx, cy - r * 0.52f, p);
+                c.drawLine(cx, cy, cx + r * 0.40f, cy + r * 0.18f, p);
                 break;
             default:
                 break;

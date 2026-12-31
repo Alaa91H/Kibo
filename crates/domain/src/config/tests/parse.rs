@@ -34,7 +34,7 @@ fn translation_defaults_roundtrip() {
     assert_eq!(config.translation.provider.as_deref(), Some("mymemory"));
     assert_eq!(config.translation.source, "auto");
     assert_eq!(config.translation.target, "en");
-    assert!(!config.translation.network_consent);
+    assert!(config.translation.network_consent);
     let json = config.to_json().expect("encode");
     assert_eq!(Config::from_json(&json).expect("decode"), config);
 }

@@ -79,6 +79,7 @@ pub(crate) fn consume_swipe(st: &mut KeyboardApp) -> bool {
 /// Which page a wheel notch targets; scrolling up goes back, scrolling down
 /// goes forward.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub(crate) enum WheelTarget {
     Emoji(bool),
     Clipboard(bool),
@@ -89,11 +90,10 @@ pub(crate) fn wheel_target(page: Page, delta_y: f64) -> Option<WheelTarget> {
         return None;
     }
     let forward = delta_y > 0.0;
-    match page {
-        Page::Emoji => Some(WheelTarget::Emoji(forward)),
-        Page::Clipboard => Some(WheelTarget::Clipboard(forward)),
-        _ => None,
-    }
+    // The emoji and clipboard pages scroll inside the keyboard now; the wheel
+    // is left to the page scroller instead of flipping pages.
+    let _ = (page, forward);
+    None
 }
 
 /// Mouse-wheel paging for the emoji and clipboard pages (one page per
@@ -103,15 +103,7 @@ pub(crate) fn handle_wheel(state: &Rc<RefCell<KeyboardApp>>, delta_y: f64) -> bo
     // mutably (RefCell panics if the match guard still holds a borrow).
     let page = state.borrow().page();
     match wheel_target(page, delta_y) {
-        Some(WheelTarget::Emoji(forward)) => {
-            let action = if forward {
-                crate::emoji_ui::EmojiAction::Next
-            } else {
-                crate::emoji_ui::EmojiAction::Prev
-            };
-            crate::emoji_ui::handle_action(state, action);
-            true
-        }
+        Some(WheelTarget::Emoji(_)) => false,
         Some(WheelTarget::Clipboard(forward)) => {
             click_clip_page(state, forward);
             true
@@ -155,15 +147,9 @@ pub(crate) fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
             st.engine.clear_undo();
         }
     }
-    // An active emoji search captures text and control keys until Enter or
-    // Esc; only Shift, modifier and language keys stay live.
-    match kind {
-        KeyKind::Text(raw) if crate::emoji_ui::handle_query_text(state, raw) => return,
-        KeyKind::Control(key) if crate::emoji_ui::handle_query_control(state, *key) => return,
-        _ => {}
-    }
-    // Shift belongs to the key rows even while the translation panel is open,
-    // so shifted characters (uppercase, Arabic hamza forms) work in the panel.
+    // Shift and modifier keys stay live while a clipboard entry is being
+    // edited so shifted characters (uppercase, Arabic hamza forms) can be
+    // typed into the edit card, and while the translation panel is open.
     if matches!(kind, KeyKind::Shift) {
         hide_bubble(state);
         toggle_shift(state);
@@ -173,6 +159,17 @@ pub(crate) fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
         hide_bubble(state);
         toggle_modifier(state, *modifier);
         return;
+    }
+    // An active clipboard edit or emoji search captures text and control
+    // keys until Enter or Esc; only Shift, modifier and language keys stay
+    // live.
+    if handle_clip_edit_key(state, kind) {
+        return;
+    }
+    match kind {
+        KeyKind::Text(raw) if crate::emoji_ui::handle_query_text(state, raw) => return,
+        KeyKind::Control(key) if crate::emoji_ui::handle_query_control(state, *key) => return,
+        _ => {}
     }
     if crate::translator::handle_key(state, kind) {
         return;
@@ -191,9 +188,24 @@ pub(crate) fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
         KeyKind::SwitchLayout => crate::app::switch_language_from_ui(state),
         KeyKind::NewLine => {
             let mut st = state.borrow_mut();
-            st.clear_oneshot_modifiers();
-            st.break_word();
-            crate::assist::refresh(&mut st);
+            if let Some((backspaces, styled)) = style_current_word(&mut st) {
+                queue_injection(
+                    &mut st,
+                    InjectionTag::Key {
+                        label: display_label(&styled),
+                        text: styled.clone(),
+                    },
+                    InjectAction::Replace {
+                        backspaces,
+                        text: styled,
+                    },
+                );
+                st.clear_oneshot_modifiers();
+            } else {
+                st.clear_oneshot_modifiers();
+                st.break_word();
+                crate::assist::refresh(&mut st);
+            }
             queue_injection(
                 &mut st,
                 InjectionTag::Chord {
@@ -242,6 +254,7 @@ pub(crate) fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
         KeyKind::ClipPagePrev => click_clip_page(state, false),
         KeyKind::ClipPageNext => click_clip_page(state, true),
         KeyKind::ClipPageIndicator => {}
+        KeyKind::PageTitle | KeyKind::SectionLabel | KeyKind::ClipEmpty | KeyKind::ClipSpacer => {}
         KeyKind::SymbolsPage(page) => {
             let mut st = state.borrow_mut();
             if st.page() != Page::Symbols {
@@ -256,6 +269,20 @@ pub(crate) fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
             let _ = st.set_page(Page::Letters);
             st.symbol_page = 0;
             drop(st);
+            request_rebuild(state);
+        }
+        KeyKind::ArabicStyle => {
+            let next = {
+                let st = state.borrow();
+                domain::arabic_styles::next_style(&st.config.keyboard.arabic_style)
+            };
+            let _ = crate::settings::apply_setting(state, "arabic_style", next);
+            let name = domain::arabic_styles::style_name(next);
+            {
+                let mut st = state.borrow_mut();
+                st.set_status(&format!("نمط الكتابة: {name}"));
+                st.emit(&format!("VKBD arabic style={next} name=\"{name}\""));
+            }
             request_rebuild(state);
         }
         KeyKind::Emoji(action) => crate::emoji_ui::handle_action(state, action.clone()),
@@ -342,13 +369,72 @@ pub(crate) fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
                     return;
                 }
             }
+            // Word styles apply to the completed word on a plain Enter too
+            // (the normal path only runs for text keys). Replace the raw word
+            // with its styled form, then send Enter.
+            if matches!(key, ControlKey::Enter) {
+                let styled = {
+                    let mut st = state.borrow_mut();
+                    if st.active_modifiers().is_empty() {
+                        style_current_word(&mut st)
+                    } else {
+                        None
+                    }
+                };
+                if let Some((backspaces, styled)) = styled {
+                    let mut st = state.borrow_mut();
+                    queue_injection(
+                        &mut st,
+                        InjectionTag::Key {
+                            label: display_label(&styled),
+                            text: styled.clone(),
+                        },
+                        InjectAction::Replace {
+                            backspaces,
+                            text: styled,
+                        },
+                    );
+                    queue_injection(
+                        &mut st,
+                        InjectionTag::Control(ControlKey::Enter),
+                        InjectAction::TapControl(ControlKey::Enter),
+                    );
+                    drop(st);
+                    request_rebuild(state);
+                    return;
+                }
+            }
             let (mods, had_latched) = {
                 let mut st = state.borrow_mut();
+                // Tashkeel styles type one visible character as a base letter
+                // plus combining marks. Backspace removes the whole unit
+                // instead of one mark at a time.
+                let extra_backspaces =
+                    if matches!(key, ControlKey::Backspace) && st.active_modifiers().is_empty() {
+                        let style = st.config.keyboard.arabic_style.as_str();
+                        if st.layout.id().is_arabic_script()
+                            && style != domain::arabic_styles::STYLE_OFF
+                            && !domain::arabic_styles::is_word_style(style)
+                        {
+                            st.engine
+                                .raw()
+                                .chars()
+                                .rev()
+                                .take_while(|ch| domain::arabic_styles::is_combining_mark(*ch))
+                                .count()
+                        } else {
+                            0
+                        }
+                    } else {
+                        0
+                    };
                 match key {
                     ControlKey::Backspace => {
                         let now = st.now_ms();
-                        st.engine.on_backspace(now);
-                        st.typing_aid.on_backspace();
+                        for _ in 0..=extra_backspaces {
+                            st.engine.on_backspace(now);
+                            st.typing_aid.on_backspace();
+                        }
                     }
                     _ => st.break_word(),
                 }
@@ -356,11 +442,13 @@ pub(crate) fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
                 let mods = st.active_modifiers();
                 let had_latched = st.engine.shift_latched();
                 if mods.is_empty() {
-                    queue_injection(
-                        &mut st,
-                        InjectionTag::Control(key),
-                        InjectAction::TapControl(key),
-                    );
+                    for _ in 0..=extra_backspaces {
+                        queue_injection(
+                            &mut st,
+                            InjectionTag::Control(key),
+                            InjectAction::TapControl(key),
+                        );
+                    }
                 } else {
                     st.clear_oneshot_modifiers();
                     queue_injection(
@@ -383,6 +471,34 @@ pub(crate) fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
             }
         }
     }
+}
+
+/// Rewrite the current raw word with the active Arabic word style on the
+/// typing engine side. Returns the number of characters to delete from the
+/// target and the styled word when the style changed the word.
+fn style_current_word(st: &mut crate::app::KeyboardApp) -> Option<(usize, String)> {
+    let style = st.config.keyboard.arabic_style.clone();
+    if !st.layout.id().is_arabic_script() || !domain::arabic_styles::is_word_style(&style) {
+        return None;
+    }
+    let typed = st.engine.word().to_string();
+    if typed.is_empty() {
+        return None;
+    }
+    let styled = domain::arabic_styles::transform_word(&style, &typed);
+    if styled == typed {
+        return None;
+    }
+    let backspaces = st.engine.raw_len();
+    let typed_chars = typed.chars().count();
+    let now = st.now_ms();
+    st.engine.replace_with(&styled, now);
+    st.engine.clear_word_context();
+    replace_typing_word(st, typed_chars, &styled);
+    crate::assist::refresh(st);
+    st.clear_oneshot_modifiers();
+    st.emit("VKBD arabic style word applied=true");
+    Some((backspaces, styled))
 }
 
 /// Add the short CSS ripple highlight on every key press (KBoard K3).
@@ -415,17 +531,82 @@ pub(crate) fn sync_toolbar_state(
     };
     st.lang_button.set_tooltip_text(Some(&lang_tip));
     st.lang_button.set_visible(show_toolbar_lang);
-    // The Arabic reference mirrors the toolbar: Settings on the left, Grid on
-    // the right, like Gboard in right-to-left locales.
+    // The first toolbar slot is the grid on the letter keys and become a close
+    // (X) button on every other page, matching the Gboard menu pages.
+    let close_page = st.page() != Page::Letters;
+    let mode_icon = crate::toolbar_icons::icon(if close_page {
+        crate::toolbar_icons::ToolbarIcon::Close
+    } else {
+        crate::toolbar_icons::ToolbarIcon::Keypad
+    });
+    mode_icon.set_size_request(22, 22);
+    st.mode_button.set_child(Some(&mode_icon));
+    let mode_tooltip = if close_page {
+        st.strings.settings_close
+    } else {
+        st.strings.symbols_tooltip
+    };
+    st.mode_button.set_tooltip_text(Some(mode_tooltip));
+    // Toolbar direction follows the interface language (RTL for Arabic,
+    // Hebrew, Persian, Urdu and other RTL locales), not the keyboard script,
+    // so every page and every window keeps one consistent direction.
     if let Some(toolbar) = st.mode_button.parent() {
-        let direction = if st.layout.id().is_arabic_script() {
+        let rtl_ui = st.lang.is_rtl() && st.config.keyboard.rtl_ui;
+        let direction = if rtl_ui {
             gtk::TextDirection::Rtl
         } else {
             gtk::TextDirection::Ltr
         };
         toolbar.set_direction(direction);
     }
-    st.emoji_button.set_visible(st.config.keyboard.emoji_button);
+    // Apply the configured toolbar order and visibility. Buttons not listed
+    // in `keyboard.toolbar_items` are hidden; listed buttons are reordered in
+    // one pass. The emoji button additionally obeys `keyboard.emoji_button`.
+    let order: Vec<String> = st
+        .config
+        .keyboard
+        .toolbar_items
+        .split(',')
+        .map(|part| part.trim().to_ascii_lowercase())
+        .filter(|part| !part.is_empty())
+        .collect();
+    let entries: [(&str, Button); 10] = [
+        ("keypad", st.mode_button.clone()),
+        ("expand", st.expand_button.clone()),
+        ("clip", st.clip_button.clone()),
+        ("edit", st.edit_button.clone()),
+        ("translate", st.translate_button.clone()),
+        ("voice", st.voice_button.clone()),
+        ("emoji", st.emoji_button.clone()),
+        ("fn", st.fn_button.clone()),
+        ("phone", st.phone_button.clone()),
+        ("settings", st.settings_button.clone()),
+    ];
+    if let Some(toolbar) = st
+        .mode_button
+        .parent()
+        .and_then(|parent| parent.downcast::<gtk::Box>().ok())
+    {
+        let mut last: Option<gtk::Widget> = None;
+        for id in &order {
+            let Some((_, button)) = entries.iter().find(|(name, _)| name == id) else {
+                continue;
+            };
+            let visible = *id != "emoji" || st.config.keyboard.emoji_button;
+            button.set_visible(visible);
+            if visible {
+                toolbar.reorder_child_after(button, last.as_ref());
+                last = Some(button.clone().upcast());
+            }
+        }
+        for (id, button) in &entries {
+            if !order.iter().any(|listed| listed == id) {
+                button.set_visible(false);
+            }
+        }
+    }
+    st.emoji_button
+        .set_visible(st.config.keyboard.emoji_button && order.iter().any(|id| id == "emoji"));
     for (button, active) in [
         (&st.mode_button, st.page() == Page::Symbols),
         (&st.emoji_button, st.page() == Page::Emoji),
@@ -433,6 +614,10 @@ pub(crate) fn sync_toolbar_state(
         (&st.fn_button, st.page() == Page::Function),
         (&st.edit_button, st.page() == Page::Edit),
         (&st.phone_button, st.page() == Page::Phone),
+        (
+            &st.voice_button,
+            st.transient.voice_recording_active() || st.transient.voice_busy(),
+        ),
     ] {
         if active {
             button.add_css_class("vk-chip-active");

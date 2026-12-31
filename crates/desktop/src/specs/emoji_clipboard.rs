@@ -7,61 +7,234 @@ pub(crate) fn emoji_control(action: EmojiAction, label: &str) -> KeySpec {
     }
 }
 
+/// Gboard emoji page rows: search bar with the recents clock, a category
+/// icon row, one section label, the emoji grid in eight columns, and the
+/// bottom bar with the letters key, kaomoji and emoji tabs, paging and
+/// Backspace. The kaomoji tab swaps the category row for category chips and
+/// the grid for four-column kaomoji rows.
 pub(crate) fn emoji_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
-    // Gboard-style icon tabs: Recent, the nine Unicode categories in order
-    // (their emoji icon comes from the data file), then Search, Favorites,
-    // global skin tone and favorite mode. Every tab is an emoji glyph; the
-    // grid below holds emoji only (no kaomoji or text symbols).
     let supported = |icon: &str| crate::emoji_font::glyph_supported(&st.window, icon);
-    let mut tabs = Vec::new();
-    let mut push_tab = |action: EmojiAction, icon: &str| {
-        if supported(icon) {
-            tabs.push(emoji_control(action, icon));
-        }
-    };
-    push_tab(EmojiAction::Recent, "🕘");
-    for group in domain::emoji::groups() {
-        push_tab(EmojiAction::Group(group.0.clone()), &group.2);
-    }
-    push_tab(EmojiAction::Search, "🔎");
-    push_tab(EmojiAction::Favorites, "❤️");
-    let skin_icon = if st.emoji_skin_tone == 0 {
-        "✋".to_string()
+    let mut rows: Vec<Vec<KeySpec>> = Vec::new();
+
+    // Search bar row: the clock opens Recently used, the bar starts search.
+    let gif_view = matches!(st.emoji_view, EmojiView::Gif(_));
+    let sticker_view = matches!(st.emoji_view, EmojiView::Stickers);
+    if sticker_view {
+        rows.push(vec![
+            emoji_control(
+                EmojiAction::StickerAdd,
+                &format!("+ {}", st.strings.emoji_sticker_add),
+            ),
+            emoji_control(EmojiAction::StickerPaste, st.strings.edit_paste),
+        ]);
     } else {
-        format!("✋{}", emoji_ui::skin_badge(st.emoji_skin_tone))
-    };
-    push_tab(EmojiAction::Skin, &skin_icon);
-    push_tab(EmojiAction::FavoriteMode, "⭐");
-    let mut rows = Vec::new();
-    if !tabs.is_empty() {
-        rows.push(tabs);
+        let search_label = if gif_view {
+            st.strings.emoji_gif_hint.to_string()
+        } else {
+            emoji_ui::search_placeholder(st)
+        };
+        let search_row = vec![
+            emoji_control(EmojiAction::Recent, st.strings.emoji_recent),
+            emoji_control(EmojiAction::Search, &search_label),
+        ];
+        rows.push(search_row);
+        // Language-aware GIF search suggestions directly under the search
+        // bar; the row scrolls sideways with drag or wheel.
+        if gif_view && !st.transient.session_text().emoji_query_active() {
+            let suggestions = domain::gif::suggestions(st.lang.code());
+            if !suggestions.is_empty() {
+                rows.push(
+                    suggestions
+                        .into_iter()
+                        .map(|term| emoji_control(EmojiAction::GifSuggestion(term.clone()), &term))
+                        .collect(),
+                );
+            }
+        }
     }
-    for chunk in emoji_ui::page_items(st).chunks(8) {
-        rows.push(
-            chunk
+
+    let kaomoji_view = matches!(st.emoji_view, EmojiView::Kaomoji(_));
+    if kaomoji_view {
+        // Kaomoji category chips in two compact rows (the reference scrolls
+        // them sideways; the desktop page wraps them so every chip is visible).
+        let chips: Vec<KeySpec> = domain::emoji::kaomoji_categories()
+            .iter()
+            .map(|category| {
+                emoji_control(
+                    EmojiAction::KaomojiCategory(category.id.clone()),
+                    &emoji_ui::kaomoji_category_name(st.lang, &category.id),
+                )
+            })
+            .collect();
+        for chunk in chips.chunks(5) {
+            rows.push(chunk.to_vec());
+        }
+    } else if sticker_view {
+        // The gallery uses its own add/paste row above.
+    } else {
+        // Category icons: the nine Unicode groups, favorites, skin tone and
+        // favorite mode. Recent lives on the clock button above, Search on
+        // the search bar. GIF and stickers live in the bottom bar.
+        let mut tabs = Vec::new();
+        let mut push_tab = |action: EmojiAction, icon: &str| {
+            if supported(icon) {
+                tabs.push(emoji_control(action, icon));
+            }
+        };
+        for group in domain::emoji::groups() {
+            push_tab(EmojiAction::Group(group.0.clone()), &group.2);
+        }
+        push_tab(EmojiAction::Favorites, "❤️");
+        // Skin tones stay available on long-press; keeping the tab row to
+        // twelve buttons leaves room for the trailing GIF tab.
+        push_tab(EmojiAction::FavoriteMode, "⭐");
+        drop(push_tab);
+        if !tabs.is_empty() {
+            rows.push(tabs);
+        }
+    }
+
+    rows.push(vec![KeySpec {
+        kind: KeyKind::SectionLabel,
+        label: emoji_section_label(st),
+    }]);
+
+    if sticker_view {
+        if st.stickers.is_empty() {
+            rows.push(vec![KeySpec {
+                kind: KeyKind::SectionLabel,
+                label: st.strings.emoji_sticker_empty.to_string(),
+            }]);
+        }
+        const STICKER_COLUMNS: usize = 4;
+        for chunk in st.stickers.chunks(STICKER_COLUMNS) {
+            let mut row: Vec<KeySpec> = chunk
                 .iter()
-                .map(|item| {
+                .map(|sticker| {
                     emoji_control(
-                        EmojiAction::Pick {
-                            glyph: item.base.clone(),
-                            emoji: item.emoji,
+                        EmojiAction::StickerPick {
+                            path: sticker.path.to_string_lossy().into_owned(),
+                            name: sticker.name.clone(),
                         },
-                        &item.glyph,
+                        &sticker.name,
                     )
                 })
-                .collect(),
-        );
+                .collect();
+            // Keep a four-column grid even on the last partial row so every
+            // sticker card has the same width.
+            while row.len() < STICKER_COLUMNS {
+                row.push(KeySpec {
+                    kind: KeyKind::ClipSpacer,
+                    label: String::new(),
+                });
+            }
+            rows.push(row);
+        }
+    } else if gif_view {
+        // GIF results: three cards per row; the whole grid scrolls, so every
+        // result of the search is reachable (no paging).
+        if let Some(status) = &st.gif_status {
+            rows.push(vec![KeySpec {
+                kind: KeyKind::SectionLabel,
+                label: status.clone(),
+            }]);
+        } else if st.gif_pending {
+            rows.push(vec![KeySpec {
+                kind: KeyKind::SectionLabel,
+                label: st.strings.emoji_gif_loading.to_string(),
+            }]);
+        }
+        const GIF_COLUMNS: usize = 3;
+        for chunk in st.gif_results.chunks(GIF_COLUMNS) {
+            rows.push(
+                chunk
+                    .iter()
+                    .map(|item| {
+                        let title = if item.title.trim().is_empty() {
+                            "GIF".to_string()
+                        } else {
+                            item.title.chars().take(18).collect::<String>()
+                        };
+                        emoji_control(
+                            EmojiAction::GifPick {
+                                url: item.url.clone(),
+                                title: title.clone(),
+                            },
+                            &title,
+                        )
+                    })
+                    .collect(),
+            );
+        }
+    } else {
+        let columns = if kaomoji_view { 4 } else { 8 };
+        for chunk in emoji_ui::page_items(st).chunks(columns) {
+            rows.push(
+                chunk
+                    .iter()
+                    .map(|item| {
+                        emoji_control(
+                            EmojiAction::Pick {
+                                glyph: item.base.clone(),
+                                emoji: item.emoji,
+                            },
+                            &item.glyph,
+                        )
+                    })
+                    .collect(),
+            );
+        }
     }
+
+    // Gboard bottom bar: letters, kaomoji tab and emoji tab; the grid scrolls
+    // instead of paging. Backspace closes the row.
     let mut bottom = vec![
-        emoji_control(EmojiAction::Prev, "‹"),
-        emoji_control(EmojiAction::Next, "›"),
+        KeySpec {
+            kind: KeyKind::LettersPage,
+            label: letters_toggle_label(st.layout.id().is_arabic_script()).into(),
+        },
+        emoji_control(EmojiAction::KaomojiTab, ":-)"),
+        emoji_control(EmojiAction::StickerTab, "🏷️"),
+        emoji_control(EmojiAction::EmojiTab, "😀"),
     ];
-    bottom.extend(utility_bottom_row(st));
+    if st.config.gifs.enabled {
+        bottom.push(emoji_control(EmojiAction::GifTab, st.strings.emoji_gif_tab));
+    }
+    bottom.push(KeySpec {
+        kind: KeyKind::Control(ControlKey::Backspace),
+        label: st.strings.backspace.to_string(),
+    });
     rows.push(bottom);
     rows
 }
 
+/// Section label above the emoji or kaomoji grid.
+fn emoji_section_label(st: &KeyboardApp) -> String {
+    match &st.emoji_view {
+        EmojiView::Favorites => st.strings.emoji_favorites.to_string(),
+        EmojiView::Recent => match st.lang {
+            crate::i18n::Lang::Ar => "الإيموجي المستخدم مؤخرًا".to_string(),
+            crate::i18n::Lang::En => "Recently used emoji".to_string(),
+            _ => st.strings.emoji_recent.to_string(),
+        },
+        EmojiView::Category(group) => emoji_ui::group_name(&st.strings, group),
+        EmojiView::Search(query) => {
+            format!("{}: {query}", st.strings.emoji_search)
+        }
+        EmojiView::Kaomoji(category) => emoji_ui::kaomoji_category_name(st.lang, category),
+        EmojiView::Gif(query) => {
+            if query.trim().is_empty() {
+                st.strings.emoji_gif_tab.to_string()
+            } else {
+                format!("{}: {query}", st.strings.emoji_gif_tab)
+            }
+        }
+        EmojiView::Stickers => st.strings.emoji_sticker_tab.to_string(),
+    }
+}
+
 /// Localized name of the active clipboard filter (the log keeps `name()`).
+#[allow(dead_code)]
 pub(crate) fn clip_filter_label(st: &KeyboardApp) -> &'static str {
     match st.clip_filter {
         domain::clipboard_detect::ClipFilter::All => st.strings.clip_filter_all,
@@ -99,10 +272,14 @@ pub(crate) fn clipboard_filtered(st: &KeyboardApp) -> Vec<String> {
         .collect()
 }
 
+/// Gboard clipboard page: header with the edit (manage), pause, clear,
+/// filter controls and title; pinned and recent sections of two-column text
+/// cards; optional page footer; utility bottom row. Cards keep the full
+/// entry text (summarized and wrapped), and long-press opens Paste / Pin /
+/// Edit / Delete.
 pub(crate) fn clipboard_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
-    let filtered = clipboard_filtered(st);
-    let pages = clipboard_page_count_for(filtered.len());
-    let page = st.clip_page.min(pages - 1);
+    // The whole clipboard list scrolls in one page; no page footer buttons.
+    let visible: Vec<String> = clipboard_filtered(st).into_iter().take(400).collect();
     let mut rows: Vec<Vec<KeySpec>> = Vec::new();
     if st.clip_store.paused {
         rows.push(vec![KeySpec {
@@ -110,85 +287,82 @@ pub(crate) fn clipboard_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
             label: st.strings.clip_paused_banner.to_string(),
         }]);
     }
-    rows.extend(
-        filtered
-            .into_iter()
-            .skip(page * CLIPBOARD_PAGE_SIZE)
-            .take(CLIPBOARD_PAGE_SIZE)
-            .map(|text| {
-                let text = text.clone();
-                let det = domain::clipboard_detect::detect(&text);
-                let mut label = if det.kind == domain::clipboard_detect::ClipKind::Otp {
-                    // KBoard-style OTP highlight: lock badge and grouped digits.
-                    let code = det.digits.as_deref().unwrap_or(&text);
-                    format!("🔑 {}", domain::clipboard_detect::format_otp(code))
-                } else {
-                    // Link entries show a readable host/path card when the
-                    // URL has one (`clipboard_detect::link_card`); other text
-                    // keeps the plain summary.
-                    let summary = if det.kind == domain::clipboard_detect::ClipKind::Link {
-                        match domain::clipboard_detect::link_card(&text) {
-                            Some((host, path)) => {
-                                summarize(&format!("{host}{path}"), CLIPBOARD_LABEL_CHARS)
-                            }
-                            None => summarize(&text, CLIPBOARD_LABEL_CHARS),
-                        }
-                    } else {
-                        summarize(&text, CLIPBOARD_LABEL_CHARS)
-                    };
-                    let mut label = summary;
-                    if let Some(badge) = domain::clipboard_detect::badge(&det) {
-                        label = format!("{badge} {label}");
-                    }
-                    label
-                };
-                if st.clip_store.is_pinned(&text) {
-                    label = format!("📌 {label}");
-                }
-                vec![KeySpec {
-                    kind: KeyKind::Text(text.clone()),
-                    label,
-                }]
-            }),
-    );
-    let pause_label = if st.clip_store.paused {
-        st.strings.clip_resume
+    if visible.is_empty() {
+        rows.push(vec![KeySpec {
+            kind: KeyKind::ClipEmpty,
+            label: st.strings.clipboard_empty.to_string(),
+        }]);
     } else {
-        st.strings.clip_pause
-    };
-    let mut controls = vec![
-        KeySpec {
-            kind: KeyKind::ClipPause,
-            label: pause_label.to_string(),
-        },
-        KeySpec {
-            kind: KeyKind::ClipClear,
-            label: st.strings.clip_clear.to_string(),
-        },
-        KeySpec {
-            kind: KeyKind::ClipManage,
-            label: st.strings.clip_manage.to_string(),
-        },
-        KeySpec {
-            kind: KeyKind::ClipFilter,
-            label: format!("{}: {}", st.strings.clip_filter, clip_filter_label(st)),
-        },
-    ];
-    if pages > 1 {
-        controls.push(KeySpec {
-            kind: KeyKind::ClipPagePrev,
-            label: "‹".into(),
-        });
-        controls.push(KeySpec {
-            kind: KeyKind::ClipPageIndicator,
-            label: format!("{}/{}", page + 1, pages),
-        });
-        controls.push(KeySpec {
-            kind: KeyKind::ClipPageNext,
-            label: "›".into(),
-        });
+        let (pinned, recent): (Vec<String>, Vec<String>) = visible
+            .into_iter()
+            .partition(|text| st.clip_store.is_pinned(text));
+        if !pinned.is_empty() {
+            rows.push(vec![KeySpec {
+                kind: KeyKind::SectionLabel,
+                label: clip_pinned_label(st),
+            }]);
+            push_clip_cards(&mut rows, pinned);
+        }
+        if !recent.is_empty() {
+            rows.push(vec![KeySpec {
+                kind: KeyKind::SectionLabel,
+                label: clip_recent_label(st),
+            }]);
+            push_clip_cards(&mut rows, recent);
+        }
     }
-    rows.push(controls);
-    rows.push(utility_bottom_row(st));
+    // The clipboard list fills the page and scrolls; there is no bottom bar.
     rows
+}
+
+/// Label of the pinned section ("Pinned items" in Arabic/English, the
+/// localized Pin word elsewhere).
+fn clip_pinned_label(st: &KeyboardApp) -> String {
+    match st.lang {
+        crate::i18n::Lang::Ar => "العناصر المثبتة".to_string(),
+        crate::i18n::Lang::En => "Pinned items".to_string(),
+        _ => st.strings.clip_pin.to_string(),
+    }
+}
+
+/// Label of the recent (unpinned) section.
+fn clip_recent_label(st: &KeyboardApp) -> String {
+    match st.lang {
+        crate::i18n::Lang::Ar => "الأحدث".to_string(),
+        crate::i18n::Lang::En => "Latest".to_string(),
+        _ => st.strings.emoji_recent.to_string(),
+    }
+}
+
+/// Card preview: OTP codes stay formatted and monospace; everything else is
+/// the summarized entry text wrapped over up to three lines on the card.
+fn clip_card_label(text: &str) -> String {
+    let det = domain::clipboard_detect::detect(text);
+    if det.kind == domain::clipboard_detect::ClipKind::Otp {
+        let code = det.digits.as_deref().unwrap_or(text);
+        domain::clipboard_detect::format_otp(code)
+    } else {
+        summarize(text, 180)
+    }
+}
+
+/// Two clipboard cards per row; an odd last entry keeps half width with an
+/// invisible spacer beside it.
+fn push_clip_cards(rows: &mut Vec<Vec<KeySpec>>, items: Vec<String>) {
+    for pair in items.chunks(2) {
+        let mut row: Vec<KeySpec> = pair
+            .iter()
+            .map(|text| KeySpec {
+                kind: KeyKind::Text(text.clone()),
+                label: clip_card_label(text),
+            })
+            .collect();
+        if row.len() == 1 {
+            row.push(KeySpec {
+                kind: KeyKind::ClipSpacer,
+                label: String::new(),
+            });
+        }
+        rows.push(row);
+    }
 }

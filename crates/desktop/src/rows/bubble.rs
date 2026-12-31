@@ -65,7 +65,18 @@ pub(crate) fn open_popover(state: &Rc<RefCell<KeyboardApp>>, anchor: &Button, in
     bubble.set_can_target(interactive);
     bubble.set_visible(true);
     popover.set_child(Some(&bubble));
-    let rect = gtk::gdk::Rectangle::new(0, 0, anchor.width().max(1), anchor.height().max(1));
+    // Interactive menus (clipboard long-press) sit above the keyboard window
+    // itself: the keyboard is always-on-top, so a menu that overlaps it would
+    // be hidden behind the keys on Windows. Pointing the popover at the window
+    // top edge keeps the whole menu visible above the keyboard.
+    let mut offset_y = 0;
+    if interactive {
+        let window = state.borrow().window.clone();
+        if let Some(bounds) = anchor.compute_bounds(&window) {
+            offset_y = -(bounds.y().round() as i32);
+        }
+    }
+    let rect = gtk::gdk::Rectangle::new(0, offset_y, anchor.width().max(1), anchor.height().max(1));
     popover.set_pointing_to(Some(&rect));
     popover.popup();
     state.borrow_mut().bubble_popover = Some(popover);
@@ -101,6 +112,9 @@ pub(crate) fn show_bubble(
     while let Some(child) = bubble.first_child() {
         bubble.remove(&child);
     }
+    bubble.set_orientation(gtk::Orientation::Horizontal);
+    bubble.set_spacing(4);
+    bubble.remove_css_class("vk-clip-menu");
     let mut buttons = Vec::new();
     // Gboard punctuation popup: 8 columns by 2 rows. Shorter lists (Arabic
     // letter forms, skin tones) keep one tidy row above the key.

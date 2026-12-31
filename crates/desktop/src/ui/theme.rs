@@ -6,6 +6,8 @@ pub(crate) struct Shell {
     pub root: GtkBox,
     pub rows_box: GtkBox,
     pub mode_button: Button,
+    /// Full-width large keyboard toggle beside the grid/X button.
+    pub expand_button: Button,
     pub emoji_button: Button,
     pub clip_button: Button,
     pub private_button: Button,
@@ -16,6 +18,9 @@ pub(crate) struct Shell {
     pub edit_button: Button,
     pub phone_button: Button,
     pub translate_button: Button,
+    pub voice_button: Button,
+    /// Floating clipboard edit card window shown above the keyboard.
+    pub clip_edit_panel: crate::clip_edit_panel::ClipEditPanel,
     pub bubble_box: GtkBox,
     pub swipe_trail: crate::swipe_ui::SwipeTrail,
     /// Separate non-focusable translation bar window shown above the keyboard.
@@ -49,6 +54,8 @@ pub(crate) struct Shell {
     /// the keyboard so suggestions never change the keyboard height.
     pub suggest_window: ApplicationWindow,
     pub style_provider: CssProvider,
+    /// Window overlay hosting the swipe trail and the corner resize handles.
+    pub overlay: gtk::Overlay,
 }
 
 /// Set once the XDG desktop portal answered a color-scheme request.
@@ -85,8 +92,40 @@ pub(crate) fn portal_prefers_light() -> Option<bool> {
 }
 
 /// True when the desktop portal answered at least once (so a watcher can poll it).
+/// Windows has no XDG portal; there the registry answers the system theme.
 pub(crate) fn portal_theme_available() -> bool {
-    PORTAL_THEME.load(std::sync::atomic::Ordering::Relaxed)
+    cfg!(target_os = "windows") || PORTAL_THEME.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Windows system light/dark preference from the current-user registry
+/// (`AppsUseLightTheme`: 1 light, 0 dark).
+#[cfg(target_os = "windows")]
+fn windows_prefers_light() -> Option<bool> {
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+    let subkey: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let value: Vec<u16> = "AppsUseLightTheme"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut data: u32 = 0;
+    let mut size: u32 = std::mem::size_of::<u32>() as u32;
+    // SAFETY: both strings are NUL-terminated UTF-16 buffers and `data` is a
+    // writable u32 with its size passed in bytes.
+    let result = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&mut data as *mut u32).cast(),
+            &mut size,
+        )
+    };
+    (result == 0).then_some(data != 0)
 }
 
 /// The GTK fallback preference captured once before Kibo sets its own
@@ -113,6 +152,10 @@ pub(crate) fn initial_gtk_prefers_light() -> bool {
 /// XDG desktop portal first (real GNOME/KDE light/dark setting), fall back to
 /// the GTK preference captured before Kibo applies its own theme.
 pub(crate) fn system_prefers_light() -> bool {
+    #[cfg(target_os = "windows")]
+    if let Some(light) = windows_prefers_light() {
+        return light;
+    }
     if gtk::is_initialized()
         && let Some(light) = portal_prefers_light()
     {

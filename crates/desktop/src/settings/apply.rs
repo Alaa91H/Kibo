@@ -77,7 +77,17 @@ pub(crate) fn apply_setting(
             || old.keyboard.emoji_button != fresh.keyboard.emoji_button
             || old.keyboard.language_beside_space != fresh.keyboard.language_beside_space
             || old.keyboard.input_languages != fresh.keyboard.input_languages
+            || old.keyboard.letter_layout != fresh.keyboard.letter_layout
+            || old.keyboard.hint_color != fresh.keyboard.hint_color
+            || old.keyboard.key_text_color != fresh.keyboard.key_text_color
+            || old.keyboard.arabic_style != fresh.keyboard.arabic_style
+            || old.keyboard.toolbar_items != fresh.keyboard.toolbar_items
+            || old.keyboard.hide_on_physical_key != fresh.keyboard.hide_on_physical_key
             || old.long_press != fresh.long_press;
+        let gif_changed = old.gifs.provider != fresh.gifs.provider
+            || old.gifs.api_key != fresh.gifs.api_key
+            || old.gifs.endpoint != fresh.gifs.endpoint
+            || old.gifs.enabled != fresh.gifs.enabled;
         let learning_changed = old.keyboard.learning != fresh.keyboard.learning;
         let gamepad_enabled = !old.keyboard.gamepad && fresh.keyboard.gamepad;
         // Record the merged pre-write config so Undo keeps manual file edits
@@ -91,6 +101,12 @@ pub(crate) fn apply_setting(
         let translation_source_changed =
             old.translation.provider != st.config.translation.provider || translation_urls_changed;
         st.config = fresh;
+        if gif_changed {
+            st.gif_results.clear();
+            st.gif_previews.clear();
+            st.gif_status = None;
+            st.gif_pending = false;
+        }
         if translation_urls_changed {
             // Server URL changes invalidate all cached checks and any probe in
             // flight; selecting another provider keeps each provider's ✓/✕.
@@ -203,4 +219,88 @@ pub(crate) fn apply_setting(
     }
     crate::settings_ui::refresh_status(state);
     Ok(())
+}
+
+/// Text form of the default value for one setting key, or `None` when the key
+/// has no single-value reset (for example the alternates editor).
+pub(crate) fn default_value(key: &str) -> Option<String> {
+    let d = domain::config::Config::default();
+    let k = &d.keyboard;
+    let b = |v: bool| {
+        if v {
+            "on".to_string()
+        } else {
+            "off".to_string()
+        }
+    };
+    Some(match key {
+        "side_margin" => k.side_margin.to_string(),
+        "bottom_margin" => k.bottom_margin.to_string(),
+        "always_on_top" => b(k.always_on_top),
+        "above_taskbar" => b(k.above_taskbar),
+        "number_row" => b(k.number_row),
+        "suggestions" => b(k.suggestions),
+        "learning" => b(k.learning),
+        "autocorrect" => b(k.autocorrect),
+        "double_space" => b(d.typing.double_space_period),
+        "punctuation_spacing" => b(d.typing.punctuation_spacing),
+        "shortcuts" => b(d.typing.shortcuts),
+        "next_word" => b(d.typing.next_word),
+        "capitalize" => b(d.typing.capitalize_sentences),
+        "middle_correction" => b(d.typing.middle_correction),
+        "nearby_correction" => b(d.typing.nearby_correction),
+        "grammar_hints" => b(d.typing.grammar_hints),
+        "key_sounds" => b(k.key_sounds),
+        "split_keyboard" => b(k.split_keyboard),
+        "rtl_ui" => b(k.rtl_ui),
+        "gestures" => b(k.gestures),
+        "swipe_typing" => b(k.swipe_typing),
+        "haptics" => b(k.haptics),
+        "gamepad" => b(k.gamepad),
+        "extra_keys" => b(k.extra_keys),
+        "hint_size" => k.hint_size.to_string(),
+        "hint_color" => k.hint_color.clone(),
+        "key_text_color" => "default".to_string(),
+        "key_spacing" => k.key_spacing.to_string(),
+        "corner_radius" => k.corner_radius.to_string(),
+        "theme" => k.theme.clone(),
+        "language" => k.language.clone(),
+        "font_size" => k.font_size.to_string(),
+        "window_width" => k.window_width.to_string(),
+        "window_height" => k.window_height.to_string(),
+        "key_width" => k.key_width.to_string(),
+        "key_height" => k.key_height.to_string(),
+        "opacity" => k.opacity.to_string(),
+        "long_press" => b(d.long_press.enabled),
+        "long_press_delay" => d.long_press.delay_ms.to_string(),
+        "digit_style" => k.digit_style.clone(),
+        "newline_key" => b(k.newline_key),
+        "emoji_button" => b(k.emoji_button),
+        "language_beside_space" => b(k.language_beside_space),
+        "arabic_style" => k.arabic_style.clone(),
+        "toolbar_items" => k.toolbar_items.clone(),
+        "hide_on_physical_key" => b(k.hide_on_physical_key),
+        "long_press_symbols" => b(d.long_press.symbols),
+        "input_languages" => k.input_languages.join(","),
+        "position_mode" => k.position_mode.clone(),
+        "position_x" => k.position_x.to_string(),
+        "position_y" => k.position_y.to_string(),
+        "letter_layout" => k.letter_layout.clone(),
+        "show_on_input" => k.show_on_input.clone(),
+        "gif_enabled" => b(d.gifs.enabled),
+        "voice_model" => d.voice.model.clone(),
+        "gif_provider" => d.gifs.provider.clone(),
+        "gif_key" => d.gifs.api_key.clone().unwrap_or_default(),
+        "gif_endpoint" => d.gifs.endpoint.clone().unwrap_or_default(),
+        "provider" => d.translation.provider.clone().unwrap_or_default(),
+        _ => return None,
+    })
+}
+
+/// Reset one setting to its default value, save it and rebuild the live UI.
+pub(crate) fn reset_key(state: &Rc<RefCell<KeyboardApp>>, key: &str) -> bool {
+    let Some(value) = default_value(key) else {
+        return false;
+    };
+    apply_setting(state, key, &value).is_ok()
 }

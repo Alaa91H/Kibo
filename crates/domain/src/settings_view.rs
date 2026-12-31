@@ -62,6 +62,12 @@ pub fn page_for_key(key: &str) -> Option<SettingsPage> {
         | "long_press_delay"
         | "alternates"
         | "key_sounds"
+        | "letter_layout"
+        | "show_on_input"
+        | "gif_provider"
+        | "gif_enabled"
+        | "gif_key"
+        | "gif_endpoint"
         | "split_keyboard"
         | "rtl_ui"
         | "gestures"
@@ -70,7 +76,11 @@ pub fn page_for_key(key: &str) -> Option<SettingsPage> {
         | "swipe_typing"
         | "haptics"
         | "gamepad"
-        | "emoji_button" => Some(SettingsPage::Keyboard),
+        | "emoji_button"
+        | "arabic_style"
+        | "hide_on_physical_key"
+        | "toolbar_items"
+        | "long_press_symbols" => Some(SettingsPage::Keyboard),
         "digit_style" | "newline_key" | "input_languages" | "position_mode" | "position_x"
         | "position_y" | "position" | "layout_file" => Some(SettingsPage::Layout),
         _ => None,
@@ -180,6 +190,12 @@ pub fn modified_keys(config: &Config) -> Vec<&'static str> {
     if kb.key_sounds != dk.key_sounds {
         keys.push("key_sounds");
     }
+    if kb.letter_layout != dk.letter_layout {
+        keys.push("letter_layout");
+    }
+    if kb.show_on_input != dk.show_on_input {
+        keys.push("show_on_input");
+    }
     if kb.split_keyboard != dk.split_keyboard {
         keys.push("split_keyboard");
     }
@@ -200,6 +216,18 @@ pub fn modified_keys(config: &Config) -> Vec<&'static str> {
     }
     if kb.gamepad != dk.gamepad {
         keys.push("gamepad");
+    }
+    if kb.arabic_style != dk.arabic_style {
+        keys.push("arabic_style");
+    }
+    if kb.hide_on_physical_key != dk.hide_on_physical_key {
+        keys.push("hide_on_physical_key");
+    }
+    if kb.toolbar_items != dk.toolbar_items {
+        keys.push("toolbar_items");
+    }
+    if config.long_press.symbols != d.long_press.symbols {
+        keys.push("long_press_symbols");
     }
     let tr = &config.translation;
     let dt = &d.translation;

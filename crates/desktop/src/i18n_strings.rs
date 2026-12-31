@@ -8,6 +8,7 @@ macro_rules! define_strings {
         /// Localized interface strings; all entries are static for the life of
         /// the process because catalogs are loaded once and cached.
         #[derive(Debug, Clone, Copy)]
+        #[allow(dead_code)]
         pub struct Strings {
             $(pub $field: &'static str,)*
         }
@@ -94,4 +95,8 @@ define_strings! {
     private_mode, private_mode_tooltip, private_mode_blocked,
     settings_keyboard_width, settings_keyboard_height, settings_key_width, settings_emoji_button,
     translate_input_translation, translate_input_app, translate_input_tooltip,
+    window_expand, window_collapse, settings_letter_layout, settings_letter_layout_auto, settings_letter_layout_qwerty, settings_letter_layout_qwertz, settings_letter_layout_azerty, settings_letter_layout_dvorak, settings_letter_layout_colemak, settings_letter_layout_arabic, settings_letter_layout_arabic_alpha, settings_show_on_input, settings_show_on_input_always, settings_show_on_input_text, settings_show_on_input_touch, settings_section_gifs, settings_gif_enabled, settings_gif_provider, settings_gif_key, settings_gif_endpoint, settings_gif_hint, emoji_gif_tab, emoji_gif_hint, emoji_gif_empty, emoji_gif_loading, emoji_gif_failed, emoji_gif_tap, emoji_gif_copy_failed,
+    settings_above_taskbar, emoji_sticker_tab, emoji_sticker_add, emoji_sticker_empty, emoji_sticker_failed,
+    voice_tooltip, settings_section_voice, settings_voice_model, settings_voice_download, settings_voice_installed, settings_voice_missing,
+    voice_downloading, voice_downloaded, voice_download_failed, voice_engine_downloading, voice_engine_downloaded, voice_engine_download_failed, clip_edit_cancel,
 }

@@ -34,6 +34,9 @@ impl KeyboardApp {
         let strings = strings(lang);
         let (layout, layout_name, active_input_language) = resolve_initial_layout(&config)?;
 
+        // Register the bundled emoji font with Pango now that GTK is up, so
+        // flags and newest emoji draw from Noto Color Emoji on Windows too.
+        crate::emoji_font::register();
         let shell = ui::build_shell(application, &strings, &config.keyboard);
         let input_source = InputSource::detect();
         let (tray_tx, tray_rx) = mpsc::channel();
@@ -75,6 +78,7 @@ impl KeyboardApp {
             crate::desktop::prepare_keyboard_window(&shell.window, above);
             crate::desktop::prepare_translate_window(&shell.translate_window);
             crate::desktop::prepare_translate_window(&shell.suggest_window);
+            crate::desktop::prepare_translate_window(&shell.clip_edit_panel.window);
         }
         #[cfg(target_os = "linux")]
         if kind == BackendKind::WaylandVkbd {
@@ -117,11 +121,15 @@ impl KeyboardApp {
         }
 
         let input_languages_applied = config.keyboard.input_languages.clone();
+        let (gif_tx, gif_rx) = mpsc::channel();
         let state = Rc::new(RefCell::new(KeyboardApp {
             window: shell.window,
+            overlay: shell.overlay,
             root: shell.root,
             rows_box: shell.rows_box,
             mode_button: shell.mode_button,
+            expand_button: shell.expand_button,
+            expanded: false,
             emoji_button: shell.emoji_button,
             clip_button: shell.clip_button,
             private_button: shell.private_button,
@@ -132,6 +140,8 @@ impl KeyboardApp {
             edit_button: shell.edit_button,
             phone_button: shell.phone_button,
             translate_button: shell.translate_button,
+            voice_button: shell.voice_button,
+            clip_edit_panel: shell.clip_edit_panel,
             bubble_box: shell.bubble_box,
             bubble_popover: None,
             bubble_buttons: Vec::new(),
@@ -197,6 +207,15 @@ impl KeyboardApp {
             emoji_page: 0,
             emoji_skin_tone: 0,
             emoji_favorite_mode: false,
+            gif_query: String::new(),
+            gif_results: Vec::new(),
+            gif_previews: HashMap::new(),
+            gif_status: None,
+            gif_pending: false,
+            gif_seq: 0,
+            gif_tx,
+            gif_rx,
+            stickers: crate::stickers::load(),
             custom_layout: None,
             layout_watcher: None,
             active_app: None,
@@ -216,6 +235,7 @@ impl KeyboardApp {
             translate_placed: false,
             x11_hidden: false,
             x11_restore_focus: previous_active,
+            #[cfg(target_os = "linux")]
             overlay_restore_focus: None,
             wayland_side: margins.0,
             wayland_bottom: margins.1,
@@ -277,11 +297,31 @@ impl KeyboardApp {
                 .connect_clicked(move |_| switch_language_from_ui(&st));
         }
         wire_page_buttons(&state);
+        crate::clip_edit_panel::wire(&state);
+        crate::stickers::wire_drop_target(&state);
+        {
+            let st = Rc::clone(&state);
+            state
+                .borrow()
+                .voice_button
+                .connect_clicked(move |_| crate::voice_ui::toggle(&st));
+        }
+        crate::voice_ui::wire_waveform(&state);
         translator::wire(&state);
         assist::wire(&state);
         window::attach_drag(&state);
         window::attach_wheel(&state);
+        window::wire_resize(&state);
+        window::spawn_auto_show(&state);
         window::spawn_height_anchor(&state);
+        crate::window::refresh_expand_button(&state.borrow());
+        {
+            let gif_state = Rc::clone(&state);
+            gtk::glib::timeout_add_local(std::time::Duration::from_millis(120), move || {
+                crate::emoji_ui::poll_gif(&gif_state);
+                gtk::glib::ControlFlow::Continue
+            });
+        }
         crate::watch::spawn(&state);
         if state.borrow().config.keyboard.key_sounds {
             crate::sound::warm_up();
@@ -364,7 +404,7 @@ impl KeyboardApp {
             // topmost or fullscreen window changes the Z order.
             let guard_state = Rc::clone(&state);
             gtk::glib::timeout_add_seconds_local(1, move || {
-                let (keyboard, bar, strip, above, bar_open) = {
+                let (keyboard, bar, strip, above, bar_open, settings) = {
                     let s = guard_state.borrow();
                     (
                         s.window.clone(),
@@ -372,6 +412,7 @@ impl KeyboardApp {
                         s.suggest_window.clone(),
                         s.config.keyboard.always_on_top,
                         s.translator_open,
+                        s.settings_window.clone(),
                     )
                 };
                 if keyboard.is_visible() && above {
@@ -382,6 +423,11 @@ impl KeyboardApp {
                 }
                 if strip.is_visible() && (above || bar_open) {
                     crate::desktop::reassert_above(&strip);
+                }
+                // The settings window opens above everything, including the
+                // topmost keyboard, so raise it last on every tick.
+                if let Some(settings) = settings.filter(|window| window.is_visible()) {
+                    crate::desktop::raise_topmost_only(settings.upcast_ref::<gtk::Window>());
                 }
                 gtk::glib::ControlFlow::Continue
             });

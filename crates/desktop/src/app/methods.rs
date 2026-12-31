@@ -25,9 +25,9 @@ impl KeyboardApp {
     }
 
     /// Update the first-use network-translation consent card visibility.
+    /// Translation is always available now, so the card never shows.
     pub fn refresh_translate_consent(&mut self) {
-        let show = self.translator_open && !self.config.translation.network_consent;
-        self.translate_consent.set_visible(show);
+        self.translate_consent.set_visible(false);
     }
 
     /// Stop the action being typed and drop queued actions (hide and quit).
@@ -95,6 +95,7 @@ impl KeyboardApp {
     /// private mode turns on. Stored history and settings stay untouched.
     fn clear_private_session(&mut self) {
         self.transient.clear();
+        crate::clip_edit_panel::hide(self);
         crate::translator::refresh(self);
         crate::translator::refresh_provider_ui(self);
         crate::voice_ui::cancel_for_private(self);
@@ -194,29 +195,26 @@ impl KeyboardApp {
             self.clip_store.reload_keep_session(&path);
         }
         if page != Page::Letters {
-            // Leaving the query input ends an unfinished emoji search.
+            // Leaving the query input ends an unfinished emoji search; the
+            // clipboard edit stays open on the arrow/edit page so its keys
+            // can scroll and move inside a long draft.
             self.transient.session_text_mut().clear_emoji_query();
+            let had_clip_edit = self.transient.clip_edit_active();
+            if page != Page::Edit {
+                self.transient.cancel_clip_edit();
+                if had_clip_edit {
+                    crate::clip_edit_panel::hide(self);
+                    self.set_status("");
+                }
+            }
         }
         if page != Page::Emoji {
             // Favorite mode is scoped to the emoji page.
             self.emoji_favorite_mode = false;
         }
-        if page != Page::Function
-            && let Some(recording) = self.transient.voice_recording_take()
-        {
-            // Leaving the Fn page abandons an unfinished recording; the
-            // temporary WAV is removed and nothing is transcribed.
-            if let Ok(path) = recording.finish() {
-                let _ = std::fs::remove_file(path);
-            }
-            self.transient.set_voice_busy(false);
-            self.emit("VKBD voice cancel reason=page_change");
-        }
-        if page != Page::Function && self.transient.voice_busy() {
-            // A transcription already running is not aborted; it still
-            // inserts its transcript when whisper-cli finishes.
-            self.emit("VKBD voice pending page_change=1");
-        }
+        // Voice input lives on the top toolbar, not on one keyboard page, so
+        // a recording or transcription keeps running while the user moves
+        // between pages. Only private mode and the window lifecycle cancel it.
         self.engine.set_page(page);
         self.symbol_page = 0;
         // A page switch ends the word being tracked for suggestions.
@@ -234,19 +232,27 @@ impl KeyboardApp {
             self.edit_select_mode = false;
             self.edit_terminal_mode = false;
         }
+        // The clipboard page shows its own empty-state row; only a watcher
+        // error stays in the status prompt above the keys.
         let msg = match page {
-            Page::Clipboard => {
-                if let Some(err) = &self.clipboard_status {
-                    format!("{}: {err}", self.strings.clipboard_watch_failed)
-                } else if self.clip_store.is_empty() {
-                    self.strings.clipboard_empty.to_string()
-                } else {
-                    String::new()
-                }
-            }
+            Page::Clipboard => match &self.clipboard_status {
+                Some(err) => format!("{}: {err}", self.strings.clipboard_watch_failed),
+                None => String::new(),
+            },
             _ => String::new(),
         };
-        self.set_status(&msg);
+        // Voice input lives on the top toolbar and keeps running across page
+        // changes, so its listening/transcribing status must survive the page
+        // switch instead of being cleared with the page prompt.
+        if self.transient.voice_recording_active() {
+            let listening = self.strings.voice_listening;
+            self.set_status(listening);
+        } else if self.transient.voice_busy() {
+            let transcribing = self.strings.voice_transcribing;
+            self.set_status(transcribing);
+        } else {
+            self.set_status(&msg);
+        }
         true
     }
 

@@ -41,12 +41,40 @@ fn temp_dir(name: &str) -> PathBuf {
     dir
 }
 
-fn write_script(path: &Path, body: &str) {
-    fs::write(path, format!("#!/bin/sh\n{body}\n")).expect("write script");
+#[derive(Clone, Copy)]
+enum FakeCli {
+    Ok,
+    Fail,
+    Blank,
+}
+
+fn write_script(path: &Path, behavior: FakeCli) -> PathBuf {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+        let body = match behavior {
+            FakeCli::Ok => "printf '[00:00:00.000 --> 00:00:01.000]  hello ١٢٣\\n[BLANK_AUDIO]\\n'",
+            FakeCli::Fail => "echo 'bad model\\nsecond line' >&2\nexit 3",
+            FakeCli::Blank => "printf '[BLANK_AUDIO]\\n'",
+        };
+        fs::write(path, format!("#!/bin/sh\n{body}\n")).expect("write script");
         fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("chmod");
+        path.to_path_buf()
+    }
+    #[cfg(not(unix))]
+    {
+        let script = path.with_extension("cmd");
+        let body = match behavior {
+            FakeCli::Ok => {
+                "@echo off\r\necho [00:00:00.000 --^> 00:00:01.000]  hello 123\r\necho [BLANK_AUDIO]\r\n"
+            }
+            FakeCli::Fail => {
+                "@echo off\r\necho bad model 1>&2\r\necho second line 1>&2\r\nexit /b 3\r\n"
+            }
+            FakeCli::Blank => "@echo off\r\necho [BLANK_AUDIO]\r\n",
+        };
+        fs::write(&script, body).expect("write script");
+        script
     }
 }
 
@@ -54,15 +82,18 @@ fn write_script(path: &Path, body: &str) {
 fn whisper_cli_path_uses_env_override_only_for_executables() {
     let _lock = ENV_LOCK.lock().expect("env lock");
     let dir = temp_dir("cli");
-    let script = dir.join("fake-whisper");
-    write_script(&script, "exit 0");
+    let script = write_script(&dir.join("fake-whisper"), FakeCli::Blank);
     let _guard = EnvGuard::set(CLI_ENV, Some(&script.to_string_lossy()));
     assert_eq!(whisper_cli_path(), Some(script.clone()));
-    fs::write(&script, "not executable").expect("rewrite");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+        fs::write(&script, "not executable").expect("rewrite");
         fs::set_permissions(&script, fs::Permissions::from_mode(0o644)).expect("chmod");
+    }
+    #[cfg(not(unix))]
+    {
+        fs::remove_file(&script).expect("remove script");
     }
     assert_ne!(whisper_cli_path(), Some(script.clone()));
     let _ = fs::remove_dir_all(&dir);
@@ -93,13 +124,9 @@ fn transcribe_runs_fake_cli_and_cleans_output() {
     let dir = temp_dir("run");
     let wav = dir.join("a.wav");
     let model = dir.join("m.bin");
-    let script = dir.join("whisper-cli");
     fs::write(&wav, b"RIFF").expect("wav");
     fs::write(&model, b"model").expect("model");
-    write_script(
-        &script,
-        "printf '[00:00:00.000 --> 00:00:01.000]  hello ١٢٣\\n[BLANK_AUDIO]\\n'",
-    );
+    let script = write_script(&dir.join("whisper-cli"), FakeCli::Ok);
     let _guard = EnvGuard::set(CLI_ENV, Some(&script.to_string_lossy()));
     let text = transcribe(&wav, &model, Some("en")).expect("transcript");
     assert_eq!(text, "hello 123");
@@ -112,15 +139,16 @@ fn transcribe_reports_nonzero_exit_and_empty_output() {
     let dir = temp_dir("fail");
     let wav = dir.join("a.wav");
     let model = dir.join("m.bin");
-    let script = dir.join("whisper-cli");
     fs::write(&wav, b"RIFF").expect("wav");
     fs::write(&model, b"model").expect("model");
-    write_script(&script, "echo 'bad model\\nsecond line' >&2\nexit 3");
+    let script = write_script(&dir.join("whisper-cli"), FakeCli::Fail);
     let _guard = EnvGuard::set(CLI_ENV, Some(&script.to_string_lossy()));
     let err = transcribe(&wav, &model, None).expect_err("exit 3");
     assert!(err.contains("exit 3"), "{err}");
     assert!(err.contains("bad model"), "{err}");
-    write_script(&script, "printf '[BLANK_AUDIO]\\n'");
+    let _ = fs::remove_file(&script);
+    let script = write_script(&dir.join("whisper-cli"), FakeCli::Blank);
+    let _guard = EnvGuard::set(CLI_ENV, Some(&script.to_string_lossy()));
     let err = transcribe(&wav, &model, None).expect_err("empty");
     assert!(err.contains("no speech text"), "{err}");
     let _ = fs::remove_dir_all(&dir);
@@ -139,6 +167,23 @@ fn download_model_validates_before_any_request() {
     assert!(err.contains("expected model size"), "{err}");
     assert!(!dest.exists());
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn sha256_matches_known_vectors() {
+    assert_eq!(
+        sha256_hex(b""),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
+    assert_eq!(
+        sha256_hex(b"abc"),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    assert_eq!(
+        sha256_hex(b"The quick brown fox jumps over the lazy dog"),
+        "d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592"
+    );
 }
 
 #[test]

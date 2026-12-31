@@ -6,6 +6,12 @@ pub enum EmojiView {
     Recent,
     Category(String),
     Search(String),
+    /// Kaomoji tab: one category id (for example `classic`).
+    Kaomoji(String),
+    /// GIF tab with the last search query.
+    Gif(String),
+    /// Local sticker gallery tab.
+    Stickers,
 }
 
 impl EmojiView {
@@ -15,8 +21,22 @@ impl EmojiView {
             Self::Recent => "recent",
             Self::Category(_) => "category",
             Self::Search(_) => "search",
+            Self::Kaomoji(_) => "kaomoji",
+            Self::Gif(_) => "gif",
+            Self::Stickers => "stickers",
         }
     }
+}
+
+/// True for the Gboard bottom-bar tabs (kaomoji and emoji).
+pub fn is_bottom_tab(action: &EmojiAction) -> bool {
+    matches!(
+        action,
+        EmojiAction::KaomojiTab
+            | EmojiAction::EmojiTab
+            | EmojiAction::GifTab
+            | EmojiAction::StickerTab
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,9 +46,40 @@ pub enum EmojiAction {
     Favorites,
     Recent,
     Search,
+    /// Skin-tone picking is handled by long-press on emoji keys; the variant
+    /// is kept for the tab-state helpers and tests.
+    #[allow(dead_code)]
     Skin,
     FavoriteMode,
+    /// Bottom bar: switch to the kaomoji grid.
+    KaomojiTab,
+    /// Bottom bar: switch back to the colored emoji grid.
+    EmojiTab,
+    /// Bottom bar: open the GIF search view.
+    GifTab,
+    /// Bottom bar: open the local sticker gallery.
+    StickerTab,
+    /// Sticker gallery: open the image picker.
+    StickerAdd,
+    /// Sticker gallery: add an image from the clipboard.
+    StickerPaste,
+    /// Sticker gallery card: copy the image file and paste it.
+    StickerPick {
+        path: String,
+        name: String,
+    },
+    /// A GIF result card: inserts (types) the GIF link.
+    GifPick {
+        url: String,
+        title: String,
+    },
+    /// Suggested GIF search below the search bar.
+    GifSuggestion(String),
+    /// Kaomoji category chip: show that category.
+    KaomojiCategory(String),
+    #[allow(dead_code)]
     Prev,
+    #[allow(dead_code)]
     Next,
     Pick {
         glyph: String,
@@ -46,6 +97,7 @@ pub fn is_tab_action(action: &EmojiAction) -> bool {
             | EmojiAction::Search
             | EmojiAction::Skin
             | EmojiAction::FavoriteMode
+            | EmojiAction::GifTab
     )
 }
 
@@ -63,6 +115,16 @@ pub fn is_active_tab(
         EmojiAction::Search => matches!(view, EmojiView::Search(_)),
         EmojiAction::Skin => skin_tone > 0,
         EmojiAction::FavoriteMode => favorite_mode,
+        EmojiAction::GifTab => matches!(view, EmojiView::Gif(_)),
+        EmojiAction::StickerTab => matches!(view, EmojiView::Stickers),
+        EmojiAction::KaomojiTab => matches!(view, EmojiView::Kaomoji(_)),
+        EmojiAction::EmojiTab => !matches!(
+            view,
+            EmojiView::Kaomoji(_) | EmojiView::Gif(_) | EmojiView::Stickers
+        ),
+        EmojiAction::KaomojiCategory(id) => {
+            matches!(view, EmojiView::Kaomoji(current) if current == id)
+        }
         _ => false,
     }
 }
@@ -110,12 +172,12 @@ pub(crate) fn is_emoji_glyph(glyph: &str) -> bool {
     known_emoji(glyph)
 }
 
-/// Hide emoji glyphs the bundled color emoji font cannot draw (partial glyph
-/// fallback, KBoard port K8). The emoji font is registered before GTK starts;
-/// coverage is checked against that font itself, never against text fallback
-/// fonts such as DejaVu, which would render monochrome symbols or tofu boxes
-/// instead of color emoji. When the emoji font is unavailable the emoji items
-/// are hidden rather than shown as symbols.
+/// Hide emoji glyphs the resolved color emoji font cannot draw (partial glyph
+/// fallback, KBoard port K8). Coverage is checked against the bundled font or
+/// the platform color emoji fallback, never against text fallback fonts such
+/// as DejaVu, which would render monochrome symbols or tofu boxes instead of
+/// color emoji. If no color emoji family is available the items are kept so
+/// the emoji page never goes empty.
 pub(crate) fn keep_supported(
     items: Vec<EmojiItem>,
     widget: &gtk4::ApplicationWindow,
@@ -124,7 +186,7 @@ pub(crate) fn keep_supported(
         return items;
     }
     let Some(checker) = crate::emoji_font::Checker::new(widget) else {
-        return items.into_iter().filter(|item| !item.emoji).collect();
+        return items;
     };
     items
         .into_iter()

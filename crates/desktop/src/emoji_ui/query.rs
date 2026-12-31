@@ -63,6 +63,13 @@ pub fn handle_query_control(
             let chars = query.chars().count();
             st.transient.session_text_mut().clear_emoji_query();
             st.set_page(Page::Emoji);
+            if matches!(st.emoji_view, EmojiView::Gif(_)) {
+                set_view(&mut st, EmojiView::Gif(query.clone()));
+                drop(st);
+                start_gif_search(state, query);
+                crate::rows::request_rebuild(state);
+                return true;
+            }
             if query.is_empty() {
                 set_view(&mut st, EmojiView::Category("smileys".into()));
             } else {

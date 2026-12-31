@@ -204,6 +204,7 @@ dependencies = [
  "gdk4-x11",
  "gtk4",
  "gtk4-layer-shell",
+ "pango",
  "platform",
  "serde_json",
  "windows-sys 0.101.0",

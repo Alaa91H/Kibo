@@ -1,5 +1,29 @@
 use super::*;
 
+thread_local! {
+    /// Timer that keeps the settings window in the topmost band while visible.
+    static TOPMOST_GUARD: RefCell<Option<glib::SourceId>> = const { RefCell::new(None) };
+}
+
+/// Cancel and forget the topmost guard timer, if one is stored. Safe to call
+/// when no timer is stored; the timer removes itself when it returns Break,
+/// so callers must not remove the same id twice.
+pub(crate) fn stop_topmost_guard() {
+    TOPMOST_GUARD.with(|slot| {
+        if let Some(source) = slot.borrow_mut().take() {
+            source.remove();
+        }
+    });
+}
+
+/// Forget the timer id from inside the timer itself returning Break; GLib
+/// removes that source after the callback returns.
+fn forget_topmost_guard() {
+    TOPMOST_GUARD.with(|slot| {
+        let _ = slot.borrow_mut().take();
+    });
+}
+
 /// Open the settings window, or present it when it already exists.
 pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     // Rebuild the window each time so its controls show the current config
@@ -7,9 +31,12 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     let existing = state.borrow().settings_window.clone();
     if let Some(window) = existing {
         window.set_visible(false);
+        window.destroy();
         state.borrow_mut().settings_window = None;
     }
+    stop_topmost_guard();
     clear_handles(state);
+    set_row_state(state);
     let (strings, config) = {
         let st = state.borrow();
         (st.strings, st.config.clone())
@@ -17,8 +44,8 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     let window = Window::builder()
         .title(strings.settings_title)
         .resizable(true)
-        .default_width(600)
-        .default_height(720)
+        .default_width(680)
+        .default_height(760)
         .build();
     window.set_can_focus(true);
     let rtl = {
@@ -200,6 +227,7 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         let st = Rc::clone(state);
         window.connect_close_request(move |win| {
             win.set_visible(false);
+            stop_topmost_guard();
             clear_handles(&st);
             st.borrow().emit("VKBD settings closed");
             glib::Propagation::Stop
@@ -220,6 +248,33 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         SettingsPage::Appearance.name()
     ));
     window.present();
+    // Keep the settings window above the keyboard and every other window.
+    let top_window = window.clone();
+    crate::desktop::raise_and_topmost(top_window.upcast_ref::<gtk::Window>());
+    window.connect_map(move |_| {
+        crate::desktop::raise_and_topmost(top_window.upcast_ref::<gtk::Window>());
+    });
+    // GTK may not have a native surface yet when present() returns; assert the
+    // topmost state again once the window is mapped and laid out.
+    let delayed = window.clone();
+    glib::timeout_add_local_once(std::time::Duration::from_millis(180), move || {
+        crate::desktop::raise_and_topmost(delayed.upcast_ref::<gtk::Window>());
+    });
+    // Keep the settings window in the topmost band while it is visible: GTK
+    // reorders the native window on some configure/state events.
+    let guard = window.clone();
+    let source = glib::timeout_add_local(std::time::Duration::from_millis(400), move || {
+        if guard.is_visible() {
+            crate::desktop::raise_topmost_only(guard.upcast_ref::<gtk::Window>());
+            glib::ControlFlow::Continue
+        } else {
+            // The timer removes itself when it returns Break; forget its id so
+            // reopening the settings window does not try to remove it again.
+            forget_topmost_guard();
+            glib::ControlFlow::Break
+        }
+    });
+    TOPMOST_GUARD.with(|slot| *slot.borrow_mut() = Some(source));
     state.borrow().emit("VKBD settings open");
 }
 

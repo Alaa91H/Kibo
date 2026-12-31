@@ -32,21 +32,22 @@ pub(crate) fn refresh(st: &mut KeyboardApp) {
     };
     let input_active = st.translator_open && st.translator_input_active;
     st.translate_input.update(&text, cursor, input_active);
-    let target = st.config.translation.target.to_uppercase();
-    st.translate_target.set_label(&format!("→ {target}"));
+    let target = st.config.translation.target.clone();
+    st.translate_target
+        .set_label(&crate::translator::language_pill_label(&target, None));
     let source = st.config.translation.source.clone();
     let source_label = if source.eq_ignore_ascii_case("auto") {
         // TL-09: show the locally detected language while typing so the user
         // can correct it with the source picker before translating.
         let auto = st.strings.language_auto;
         match domain::translate::detect(&text) {
-            Some(lang) => format!("{auto} ({})", lang.code.to_uppercase()),
+            Some(lang) => format!("{auto} · {}", lang.name_native),
             None => auto.to_string(),
         }
     } else {
-        source.to_uppercase()
+        crate::translator::language_pill_label(&source, None)
     };
-    st.translate_source.set_label(&format!("{source_label} →"));
+    st.translate_source.set_label(&source_label);
     // Typing-target switch: amber when keys edit the translation buffer,
     // green when keys go to the focused main app window for corrections.
     let (focus_label, focus_tip) = if st.translator_input_active {
@@ -69,10 +70,9 @@ pub(crate) fn refresh(st: &mut KeyboardApp) {
         st.translate_focus.remove_css_class("vk-chip-active");
         st.translate_focus.add_css_class("vk-input-app-active");
     }
-    // First-use consent card: shown while the user has not yet allowed
-    // network translation (TL-17); hidden once consent is granted.
-    st.translate_consent
-        .set_visible(st.translator_open && !st.config.translation.network_consent);
+    // Translation works automatically without an approval prompt; the old
+    // consent button is never shown.
+    st.translate_consent.set_visible(false);
 }
 
 /// Re-apply the localized texts of the translation bar (called after a
@@ -88,7 +88,9 @@ pub(crate) fn refresh_strings(st: &mut KeyboardApp) {
     st.translate_consent.set_label(s.translate_consent);
     st.translate_consent
         .set_tooltip_text(Some(s.translate_consent_hint));
-    st.translate_run.set_label(s.translate_run);
+    st.translate_run.set_tooltip_text(Some(s.translate_run));
+    st.translate_run
+        .update_property(&[gtk4::accessible::Property::Label(s.translate_run)]);
     st.translate_undo
         .set_tooltip_text(Some(s.translate_undo_tooltip));
     st.translate_close.set_tooltip_text(Some(s.translate_close));
@@ -241,7 +243,17 @@ pub(crate) fn on_bar_map(state: &Rc<RefCell<KeyboardApp>>) {
     });
 }
 
+/// Native pill label for one translation language code: the language's own
+/// name (for example `العربية`, `Deutsch`), with the code as a fallback.
+pub(crate) fn language_pill_label(code: &str, fallback: Option<&str>) -> String {
+    match find_language(code) {
+        Some(lang) => lang.name_native.to_string(),
+        None => fallback.unwrap_or(code).to_string(),
+    }
+}
+
 /// Grant network-translation consent from the first-use card and save it.
+/// Kept for compatibility: translation is available automatically now.
 pub(crate) fn allow_network(state: &Rc<RefCell<KeyboardApp>>) {
     let mut st = state.borrow_mut();
     st.config.translation.network_consent = true;

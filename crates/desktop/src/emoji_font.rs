@@ -1,14 +1,15 @@
-//! Bundled color emoji font (Noto Color Emoji, SIL OFL 1.1).
+//! Color emoji font resolution (Noto Color Emoji, SIL OFL 1.1).
 //!
 //! The keyboard ships `data/fonts/ColorEmojiFont-Regular.ttf` (Noto Color
-//! Emoji 2.055, SIL OFL 1.1, with the font family renamed to `Kibo Color
-//! Emoji` to keep it distinct from system fonts) and registers it with the
-//! process fontconfig configuration before GTK creates its first font map.
-//! Emoji keys, tabs, toolbar chips, popup choices and emoji suggestions then
-//! all resolve to real color emoji glyphs, even on a system with only text
-//! fonts (where emoji used to render as tofu boxes or monochrome symbols).
-//! `emoji_ui::keep_supported` only keeps emoji whose glyphs this font covers,
-//! so the grid never shows unsupported symbols.
+//! Emoji 2.055, SIL OFL 1.1, with the font family renamed to
+//! `Color Emoji Font` to keep it distinct from system fonts) and registers it
+//! with fontconfig before GTK creates its first font map. GTK on Windows uses
+//! Pango's DirectWrite backend, which ignores fontconfig application fonts, so
+//! resolution falls back to the platform color emoji family there (`Segoe UI
+//! Emoji`, `Apple Color Emoji`, `Noto Color Emoji`). Emoji keys, tabs, toolbar
+//! chips, popup choices and suggestions then resolve to real color emoji
+//! glyphs on every supported platform. `emoji_ui::keep_supported` only removes
+//! emoji the resolved font cannot draw.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -19,6 +20,27 @@ use gtk4::prelude::{ButtonExt as _, Cast as _, FontExt as _, IsA, WidgetExt as _
 pub(crate) const EMOJI_FONT_FAMILY: &str = "Color Emoji Font";
 /// Path of the bundled font relative to a Kibo data directory.
 pub(crate) const FONT_RELATIVE_PATH: &str = "fonts/ColorEmojiFont-Regular.ttf";
+
+/// Color emoji families in resolution order: the bundled font first, then the
+/// platform emoji font when the toolkit ignores application fonts.
+fn candidate_families() -> &'static [&'static str] {
+    #[cfg(target_os = "windows")]
+    {
+        &[EMOJI_FONT_FAMILY, "Segoe UI Emoji"]
+    }
+    #[cfg(target_os = "macos")]
+    {
+        &[EMOJI_FONT_FAMILY, "Apple Color Emoji"]
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        &[EMOJI_FONT_FAMILY, "Noto Color Emoji"]
+    }
+    #[cfg(not(any(unix, target_os = "windows")))]
+    {
+        &[EMOJI_FONT_FAMILY]
+    }
+}
 
 /// Candidate data directories in lookup order: explicit data directory,
 /// user data, XDG system data, standard prefixes, the executable's bundle
@@ -95,46 +117,84 @@ mod fontconfig {
     }
 }
 
-/// Pango attributes that force the bundled color emoji font on a label.
+fn family_description(family: &str) -> gtk4::pango::FontDescription {
+    let mut desc = gtk4::pango::FontDescription::new();
+    desc.set_family(family);
+    desc.set_absolute_size(24.0 * f64::from(gtk4::pango::SCALE));
+    desc
+}
+
+/// Pick the first color emoji family available to the widget's Pango context.
+/// Cached for the life of the process: the font map does not change at run
+/// time, and rebuilding the emoji grid must not probe every family per key.
+fn resolve_family(widget: &impl IsA<gtk4::Widget>) -> Option<&'static str> {
+    if !gtk4::is_initialized() {
+        return None;
+    }
+    static FAMILY: OnceLock<Option<&'static str>> = OnceLock::new();
+    *FAMILY.get_or_init(|| {
+        let context = widget.create_pango_context();
+        for &family in candidate_families() {
+            let desc = family_description(family);
+            if let Some(font) = context.load_font(&desc)
+                && font
+                    .describe()
+                    .family()
+                    .is_some_and(|found| found.as_str() == family)
+            {
+                return Some(family);
+            }
+        }
+        None
+    })
+}
+
+/// Pango attributes that force a color emoji family on a label.
 /// GTK CSS font-family rules were not applied by the Pango layout here, so
 /// emoji labels set the family directly through Pango attributes as well.
 /// The language `und-zsye` (Unicode emoji language) tells Pango to pick the
 /// emoji font ahead of text fallbacks such as DejaVu, which would otherwise
 /// win for emoji they cover and draw them as monochrome symbols.
-pub(crate) fn emoji_attributes() -> gtk4::pango::AttrList {
+fn emoji_attributes_for(family: &str) -> gtk4::pango::AttrList {
     let attrs = gtk4::pango::AttrList::new();
-    attrs.insert(gtk4::pango::AttrString::new_family(EMOJI_FONT_FAMILY));
+    attrs.insert(gtk4::pango::AttrString::new_family(family));
     attrs.insert(gtk4::pango::AttrLanguage::new(
         &gtk4::pango::Language::from_string("und-zsye"),
     ));
     attrs
 }
 
-/// Coverage check against the bundled color emoji font loaded on one
+/// Coverage check against the resolved color emoji font loaded on one
 /// widget's Pango context. Emoji labels must use the emoji family and the
-/// `und-zsye` language (see `emoji_attributes`) so Pango resolves them to the
-/// bundled color font, never to a text fallback font.
+/// `und-zsye` language (see `emoji_attributes_for`) so Pango resolves them to
+/// the color font, never to a text fallback font.
 pub(crate) struct Checker {
+    family: &'static str,
     font: gtk4::pango::Font,
     layout: gtk4::pango::Layout,
 }
 
 impl Checker {
     pub(crate) fn new(widget: &impl IsA<gtk4::Widget>) -> Option<Self> {
+        let family = resolve_family(widget)?;
         let context = widget.create_pango_context();
-        let desc = gtk4::pango::FontDescription::from_string(&format!("{} 24", EMOJI_FONT_FAMILY));
+        let desc = family_description(family);
         let font = context.load_font(&desc)?;
         let family_matches = font
             .describe()
             .family()
-            .is_some_and(|family| family == EMOJI_FONT_FAMILY);
+            .is_some_and(|found| found.as_str() == family);
         if !family_matches {
             return None;
         }
         let layout = gtk4::pango::Layout::new(&context);
         layout.set_font_description(Some(&desc));
-        layout.set_attributes(Some(&emoji_attributes()));
-        Some(Self { font, layout })
+        layout.set_attributes(Some(&emoji_attributes_for(family)));
+        Some(Self {
+            family,
+            font,
+            layout,
+        })
     }
 
     pub(crate) fn supports(&self, glyph: &str) -> bool {
@@ -146,14 +206,29 @@ impl Checker {
     }
 }
 
-/// True when the bundled color emoji font can draw every visible character of
-/// `glyph` without falling back to text fonts. Outside a running GTK session
+/// True when the resolved color emoji font can draw every visible character
+/// of `glyph` without falling back to text fonts. When no color emoji family
+/// is available the glyph is kept so the page still shows emoji through the
+/// toolkit's fallback instead of going empty. Outside a running GTK session
 /// (unit tests) it returns true so layout data stays intact.
 pub(crate) fn glyph_supported(widget: &impl IsA<gtk4::Widget>, glyph: &str) -> bool {
     if !gtk4::is_initialized() {
         return true;
     }
-    Checker::new(widget).is_some_and(|checker| checker.supports(glyph))
+    Checker::new(widget).is_none_or(|checker| checker.supports(glyph))
+}
+
+/// True when the default UI font stack can draw every visible character of
+/// `text` without missing-glyph boxes. Kaomoji use text fonts, not the color
+/// emoji font, so they are checked this way instead of with `glyph_supported`.
+pub(crate) fn text_supported(widget: &impl IsA<gtk4::Widget>, text: &str) -> bool {
+    if !gtk4::is_initialized() {
+        return true;
+    }
+    let context = widget.create_pango_context();
+    let layout = gtk4::pango::Layout::new(&context);
+    layout.set_text(text);
+    layout.unknown_glyphs_count() == 0
 }
 
 /// Byte ranges of emoji clusters inside mixed text (for example clipboard
@@ -202,7 +277,10 @@ pub(crate) fn emoji_ranges(text: &str) -> Vec<(usize, usize)> {
     ranges
 }
 
-fn attr_list_for_ranges(ranges: &[(usize, usize)]) -> Option<gtk4::pango::AttrList> {
+fn attr_list_for_ranges(
+    ranges: &[(usize, usize)],
+    emoji_family: &str,
+) -> Option<gtk4::pango::AttrList> {
     if ranges.is_empty() {
         return None;
     }
@@ -210,7 +288,7 @@ fn attr_list_for_ranges(ranges: &[(usize, usize)]) -> Option<gtk4::pango::AttrLi
     let language = gtk4::pango::Language::from_string("und-zsye");
     for &(start, end) in ranges {
         let mut family: gtk4::pango::Attribute =
-            gtk4::pango::AttrString::new_family(EMOJI_FONT_FAMILY).into();
+            gtk4::pango::AttrString::new_family(emoji_family).into();
         family.set_start_index(start as u32);
         family.set_end_index(end as u32);
         attrs.insert(family);
@@ -248,7 +326,7 @@ pub(crate) fn sanitize_mixed_emoji(
         let supported = if initialized {
             checker
                 .as_ref()
-                .is_some_and(|checker| checker.supports(cluster))
+                .is_none_or(|checker| checker.supports(cluster))
         } else {
             true
         };
@@ -259,7 +337,9 @@ pub(crate) fn sanitize_mixed_emoji(
     }
     out.push_str(&text[cursor..]);
     let cleaned = out.trim().to_string();
-    let attrs = attr_list_for_ranges(&emoji_ranges(&cleaned));
+    let attrs = checker
+        .as_ref()
+        .and_then(|checker| attr_list_for_ranges(&emoji_ranges(&cleaned), checker.family));
     (cleaned, attrs)
 }
 
@@ -282,13 +362,16 @@ pub(crate) fn apply_mixed_button_emoji(button: &gtk4::Button, text: &str) {
     }
 }
 
-/// Force the color emoji font on a button's child label.
+/// Force the resolved color emoji font on a button's child label.
 pub(crate) fn apply_button_font(button: &gtk4::Button) {
     if let Some(label) = button
         .child()
         .and_then(|child| child.downcast::<gtk4::Label>().ok())
     {
-        label.set_attributes(Some(&emoji_attributes()));
+        match resolve_family(button) {
+            Some(family) => label.set_attributes(Some(&emoji_attributes_for(family))),
+            None => label.set_attributes(None),
+        }
     }
 }
 
@@ -308,10 +391,10 @@ pub(crate) fn clear_button_font(button: &gtk4::Button) {
 /// keeps the grid free of unsupported glyphs either way.
 pub(crate) fn register() -> bool {
     static REGISTERED: OnceLock<bool> = OnceLock::new();
-    *REGISTERED.get_or_init(|| {
-        let Some(path) = font_path() else {
-            return false;
-        };
+    let Some(path) = font_path() else {
+        return false;
+    };
+    let mut ok = *REGISTERED.get_or_init(|| {
         #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
         {
             fontconfig::add_file(path)
@@ -321,7 +404,20 @@ pub(crate) fn register() -> bool {
             let _ = path;
             false
         }
-    })
+    });
+    // Windows Pango uses DirectWrite and ignores fontconfig fonts; register
+    // the bundled file with the default Pango font map once GTK is up so
+    // regional-indicator flags render from the bundled Noto Color Emoji.
+    if gtk4::is_initialized() {
+        let context = gtk4::pango::Context::new();
+        if let Some(map) = context.font_map() {
+            use gtk4::pango::prelude::FontMapExt as _;
+            if map.add_font_file(path).is_ok() {
+                ok = true;
+            }
+        }
+    }
+    ok
 }
 
 #[cfg(test)]

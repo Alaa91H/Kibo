@@ -80,10 +80,58 @@ pub fn show_window(state: &Rc<RefCell<KeyboardApp>>) {
                     .then(|| s.suggest_window.clone()),
             )
         };
+        let (saved_pos, placed, mode, width, height) = {
+            let s = state.borrow();
+            let (target_w, target_h) = crate::window::target_content_size(&s);
+            let width = if s.window.width() >= 4 {
+                s.window.width()
+            } else {
+                target_w as i32
+            };
+            let height = if s.window.height() >= 4 {
+                s.window.height()
+            } else {
+                target_h as i32
+            };
+            (
+                s.x11_pos,
+                s.x11_placed,
+                s.config.keyboard.position_mode.clone(),
+                width,
+                height,
+            )
+        };
         crate::desktop::show_no_focus(&window, above);
+        // Returning from minimize/tray must put the keyboard back at the
+        // exact place it had before hiding (including a dragged free-mode
+        // position), not let Windows or GTK re-center it. Hidden GTK windows
+        // can report 1x1 sizes, so fall back to the target content size.
+        if placed && mode == POSITION_FREE && width >= 4 && height >= 4 {
+            crate::desktop::place_window(&window, saved_pos.0, saved_pos.1, width, height, above);
+        }
         let delayed = Rc::clone(state);
+        let window_delayed = window.clone();
         glib::timeout_add_local_once(Duration::from_millis(80), move || {
-            apply_position(&delayed, false);
+            let (placed, mode, width, height, pos, above, fallback) = {
+                let s = delayed.borrow();
+                let (target_w, target_h) = crate::window::target_content_size(&s);
+                (
+                    s.x11_placed,
+                    s.config.keyboard.position_mode.clone(),
+                    s.window.width(),
+                    s.window.height(),
+                    s.x11_pos,
+                    s.config.keyboard.always_on_top,
+                    (target_w as i32, target_h as i32),
+                )
+            };
+            let width = if width >= 4 { width } else { fallback.0 };
+            let height = if height >= 4 { height } else { fallback.1 };
+            if placed && mode == POSITION_FREE {
+                crate::desktop::place_window(&window_delayed, pos.0, pos.1, width, height, above);
+            } else {
+                apply_position(&delayed, false);
+            }
         });
         if bar_open {
             crate::desktop::show_no_focus(&bar, true);
@@ -94,11 +142,14 @@ pub fn show_window(state: &Rc<RefCell<KeyboardApp>>) {
             crate::suggest_window::schedule_refresh();
         }
     }
+    let clipboard_open = state.borrow().page() == crate::app::Page::Clipboard && is_shown(state);
+    crate::window::set_keyboard_scroll_capture(clipboard_open);
 }
 
 /// Hide the keyboard window (quit keeps running in the tray). Hiding also
 /// stops the action being typed and drops queued injections.
 pub fn hide_window(state: &Rc<RefCell<KeyboardApp>>) {
+    crate::window::set_keyboard_scroll_capture(false);
     {
         let mut s = state.borrow_mut();
         s.injector.cancel();
@@ -112,6 +163,7 @@ pub fn hide_window(state: &Rc<RefCell<KeyboardApp>>) {
         s.reset_bubble();
         crate::suggest_window::update_visibility(&mut s, false);
         crate::translator::hide_bar_window(&mut s);
+        crate::clip_edit_panel::hide(&mut s);
         #[cfg(target_os = "linux")]
         if s.backend == BackendKind::X11Xtest {
             // Iconify instead of un-mapping through GTK: the window manager maps

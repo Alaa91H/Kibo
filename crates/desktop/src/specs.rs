@@ -7,10 +7,7 @@ use domain::pages::{GBOARD_SYMBOLS_PAGE1, GBOARD_SYMBOLS_PAGE2, PHONE_ROWS};
 use platform::inject::{ControlKey, Modifier};
 
 use crate::app::{KeyKind, KeySpec, KeyboardApp};
-use crate::emoji_ui::{self, EmojiAction};
-
-/// Longest label shown on a clipboard history button.
-const CLIPBOARD_LABEL_CHARS: usize = 28;
+use crate::emoji_ui::{self, EmojiAction, EmojiView};
 
 /// Language-neutral labels for the control row.
 const TAB_LABEL: &str = "⇥";

@@ -157,6 +157,31 @@ pub(crate) fn paste(state: &Rc<RefCell<KeyboardApp>>) {
     }
 }
 
+/// Send one paste chord after a file (sticker or GIF) was put on the system
+/// clipboard; the clipboard content is left untouched.
+pub(crate) fn paste_copied_file(state: &Rc<RefCell<KeyboardApp>>) {
+    let terminal = state.borrow().edit_terminal_mode;
+    let mods = copy_modifiers(terminal);
+    let mut st = state.borrow_mut();
+    st.break_word();
+    crate::assist::refresh(&mut st);
+    st.emit(&format!(
+        "VKBD edit paste_file mods={}",
+        rows::mods_string(&mods)
+    ));
+    rows::queue_injection(
+        &mut st,
+        InjectionTag::Chord {
+            mods: rows::mods_string(&mods),
+            key: ControlKey::KeyV,
+        },
+        InjectAction::TapChord {
+            mods: mods.clone(),
+            key: ControlKey::KeyV,
+        },
+    );
+}
+
 /// Paste a long clipboard-page entry: put the text on the system clipboard,
 /// send one Ctrl+V chord and restore the previous clipboard text afterwards
 /// when it is still ours. Falls back to typing the text when the clipboard

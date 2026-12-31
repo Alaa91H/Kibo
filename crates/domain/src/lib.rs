@@ -20,6 +20,7 @@
 pub mod alternates;
 pub mod app_rules;
 mod arabic;
+pub mod arabic_styles;
 pub mod autocorrect;
 pub mod clipboard_chip;
 mod clipboard_crypto;

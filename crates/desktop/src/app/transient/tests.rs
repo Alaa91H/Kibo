@@ -101,3 +101,24 @@ fn finish_translation_and_invalidate_voice_clear_pending_state() {
     assert!(!state.voice_busy());
     assert_eq!(state.voice_seq(), 1);
 }
+
+#[test]
+fn clip_edit_cursor_inserts_and_deletes_in_the_middle() {
+    let mut state = TransientState::new();
+    state.start_clip_edit("abcd");
+    assert_eq!(state.clip_edit_cursor(), 4);
+    state.move_clip_cursor(-2);
+    assert_eq!(state.clip_edit_cursor(), 2);
+    state.push_clip_edit("X");
+    assert_eq!(state.clip_edit_draft(), "abXcd");
+    assert_eq!(state.clip_edit_cursor(), 3);
+    state.pop_clip_edit();
+    assert_eq!(state.clip_edit_draft(), "abcd");
+    assert_eq!(state.clip_edit_cursor(), 2);
+    state.move_clip_cursor(isize::MIN);
+    state.push_clip_edit("Z");
+    assert_eq!(state.clip_edit_draft(), "Zabcd");
+    state.move_clip_cursor(isize::MAX);
+    state.move_clip_cursor(5);
+    assert_eq!(state.clip_edit_cursor(), 5);
+}

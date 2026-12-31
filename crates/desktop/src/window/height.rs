@@ -62,30 +62,56 @@ pub(crate) fn spawn_height_anchor(state: &Rc<RefCell<KeyboardApp>>) {
         if width < 2 || height < 2 {
             return ControlFlow::Continue;
         }
+        // First time the mapped window reports a real size: place it now. The
+        // startup placement can run before GTK finishes layout (1x1 window), so
+        // this is the reliable moment to apply the configured position.
+        if !placed {
+            #[cfg(not(target_os = "linux"))]
+            {
+                let (new_x, new_y, above) = {
+                    let s = st.borrow();
+                    let (x, y) = desired_position(&s.config.keyboard, width, height);
+                    (x, y, s.config.keyboard.always_on_top)
+                };
+                let mut s = st.borrow_mut();
+                crate::desktop::place_window(&s.window, new_x, new_y, width, height, above);
+                s.x11_pos = (new_x, new_y);
+                s.x11_placed = true;
+                crate::translator::sync_bar(&mut s);
+                crate::suggest_window::sync_position(&mut s);
+                crate::clip_edit_panel::sync_panel(&s);
+                println!(
+                    "VKBD position mode={} x={new_x} y={new_y} pinned=0",
+                    s.config.keyboard.position_mode
+                );
+                last_size.set((width, height));
+                return ControlFlow::Continue;
+            }
+            #[cfg(target_os = "linux")]
+            {
+                last_size.set((width, height));
+                return ControlFlow::Continue;
+            }
+        }
         let (previous_w, previous_h) = last_size.get();
-        if !placed || previous_w == 0 || previous_h == 0 {
+        if previous_w == 0 || previous_h == 0 {
             last_size.set((width, height));
             return ControlFlow::Continue;
         }
         if (width, height) == (previous_w, previous_h) {
             return ControlFlow::Continue;
         }
-        let (left, right, top, bottom, mode) = {
+        let (left, right, top, bottom, bottom_margin, mode) = {
             let s = st.borrow();
-            let (left, right, top, bottom) = match crate::app::monitor_geometry() {
-                Some(area) => (
-                    area.x(),
-                    area.x() + area.width(),
-                    area.y(),
-                    area.y() + area.height(),
-                ),
-                None => (i32::MIN / 2, i32::MAX / 2, i32::MIN / 2, i32::MAX / 2),
-            };
+            let rect = crate::window::work_rect(s.config.keyboard.above_taskbar);
+            let (left, right, top, bottom) =
+                (rect.x, rect.x + rect.width, rect.y, rect.y + rect.height);
             (
                 left,
                 right,
                 top,
                 bottom,
+                crate::window::effective_bottom_margin(&s.config.keyboard),
                 s.config.keyboard.position_mode.clone(),
             )
         };
@@ -93,10 +119,20 @@ pub(crate) fn spawn_height_anchor(state: &Rc<RefCell<KeyboardApp>>) {
         // free mode keeps the bottom edge where the user left it and only
         // moves left when a wider window would leave the monitor.
         let (new_x, new_y) = if mode == POSITION_FREE {
-            (
-                clamped_x(x, width, left, right),
-                anchored_y(y, previous_h, height, top, bottom),
-            )
+            // Keep the draggable window's bottom edge above the configured
+            // bottom margin (the taskbar strip) when a page changes height.
+            let bottom_edge = (bottom - bottom_margin.max(0)).max(top);
+            let lowest = (bottom_edge - height).max(top);
+            // When the window already sits flush on the taskbar edge (or was
+            // just resized there), snap its bottom to that edge instead of
+            // trusting the previous height, which may belong to an earlier
+            // size pass. A window the user dragged upward keeps its bottom.
+            let new_y = if y + height >= bottom_edge - 4 {
+                (bottom_edge - height).clamp(top, lowest)
+            } else {
+                anchored_y(y, previous_h, height, top, bottom_edge)
+            };
+            (clamped_x(x, width, left, right), new_y)
         } else {
             let s = st.borrow();
             desired_position(&s.config.keyboard, width, height)

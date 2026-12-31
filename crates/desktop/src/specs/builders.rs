@@ -122,12 +122,29 @@ fn emoji_comma_key(arabic_script: bool, digits_arabic: bool) -> KeySpec {
 /// period, Enter. Every key stays on one compact row.
 pub(crate) fn bottom_row(st: &KeyboardApp) -> Vec<KeySpec> {
     let space_label = space_language_label(st);
-    bottom_row_specs(BottomRowInput {
-        arabic_script: st.layout.id().is_arabic_script(),
+    let arabic_script = st.layout.id().is_arabic_script();
+    let mut keys = bottom_row_specs(BottomRowInput {
+        arabic_script,
         digits_arabic: st.digits_are_arabic(),
         space_label: &space_label,
         enter_label: st.strings.enter,
-    })
+    });
+    // Arabic keyboards get a dedicated writing-style key beside Enter: it
+    // cycles off, dense/Quranic tashkeel, both Arabizi spellings and word
+    // elongation. Other layouts keep the exact six-key bottom row.
+    if arabic_script && st.layout.id().input_code() == "ara" {
+        let style = st.config.keyboard.arabic_style.as_str();
+        let key = KeySpec {
+            kind: KeyKind::ArabicStyle,
+            label: domain::arabic_styles::style_badge(style).to_string(),
+        };
+        let enter = keys.pop();
+        keys.push(key);
+        if let Some(enter) = enter {
+            keys.push(enter);
+        }
+    }
+    keys
 }
 
 pub(crate) fn bottom_row_specs(input: BottomRowInput<'_>) -> Vec<KeySpec> {
@@ -151,9 +168,21 @@ pub(crate) fn bottom_row_specs(input: BottomRowInput<'_>) -> Vec<KeySpec> {
             kind: KeyKind::Text(" ".into()),
             label: space_label.to_string(),
         },
-        styled_key(digits_arabic, "."),
+        tashkeel_dot_key(arabic_script, digits_arabic),
         control_key(ControlKey::Enter, enter_label),
     ]
+}
+
+/// The period key: on Arabic keyboards the right-hand dot key opens the
+/// diacritics (tashkeel) list on long-press and shows the shadda mark above
+/// the dot, like the reference keyboard; other layouts keep a plain dot.
+fn tashkeel_dot_key(arabic_script: bool, digits_arabic: bool) -> KeySpec {
+    let mut key = styled_key(digits_arabic, ".");
+    if arabic_script {
+        let dot = if digits_arabic { "\u{0660}" } else { "." };
+        key.label = format!("\u{0651}\n{dot}");
+    }
+    key
 }
 
 /// Bottom row for the two Gboard-style symbols pages. Page 1 keeps the
@@ -177,7 +206,7 @@ pub(crate) fn symbols_bottom_row(st: &KeyboardApp, page: usize) -> Vec<KeySpec> 
             kind: KeyKind::Text(" ".into()),
             label: space_label,
         });
-        keys.push(styled_key(digits_arabic, "."));
+        keys.push(tashkeel_dot_key(arabic_script, digits_arabic));
     } else {
         keys.push(styled_key(digits_arabic, "«"));
         keys.push(page_key);
@@ -325,8 +354,11 @@ pub(crate) fn letters_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     // Esc, Tab, Delete, Home/End, PageUp/PageDown and the arrows live on the
     // Fn page (top bar shortcut), the arrows also on the Edit page.
     let home = rows.len() - 1;
-    // The reference Arabic row is ten letters plus Backspace, without Shift.
-    if custom || !st.layout.id().is_arabic_script() {
+    // Shift is only shown when the layout really has shifted letters
+    // (Latin and other cased scripts). Arabic, Hebrew, CJK, Indic, Thai and
+    // other unicameral scripts keep the row without an inactive Shift key.
+    let has_shift = custom || st.layout.row_texts(false) != st.layout.row_texts(true);
+    if has_shift {
         rows[home].insert(
             0,
             KeySpec {
@@ -377,10 +409,11 @@ pub(crate) fn function_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     rows
 }
 
-/// Text-editing panel (completion plan Phase 3): arrows, selection mode,
-/// clipboard actions, history, word jumps and terminal mode. Pasting always
-/// goes through `KeyKind::EditPaste` so forbidden digits are converted first.
-pub(crate) fn edit_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
+/// Text-editing page in the Gboard layout: one tall Left arrow, the Up /
+/// Select / Down column, one tall Right arrow and the All / Copy / Paste
+/// column, then a bottom row Home / End / Backspace. The desktop keyboard
+/// mounts these eleven keys in a spanning grid (see `rows::build`).
+pub(crate) fn edit_grid_keys(st: &KeyboardApp) -> Vec<KeySpec> {
     let s = &st.strings;
     let arrow = |key: ControlKey, label: &str| {
         if st.edit_select_mode {
@@ -390,50 +423,51 @@ pub(crate) fn edit_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
         }
     };
     let copy_mods = crate::edit::copy_modifiers(st.edit_terminal_mode);
-    let select = KeySpec {
-        kind: KeyKind::EditSelect,
-        label: s.edit_select.to_string(),
-    };
-    let terminal = KeySpec {
-        kind: KeyKind::EditTerminal,
-        label: s.edit_terminal.to_string(),
-    };
     vec![
-        vec![
-            chord_key(vec![Modifier::Ctrl], ControlKey::Left, "⇤"),
-            arrow(ControlKey::Left, LEFT_LABEL),
-            arrow(ControlKey::Right, RIGHT_LABEL),
-            chord_key(vec![Modifier::Ctrl], ControlKey::Right, "⇥"),
-            control_key(ControlKey::Home, HOME_LABEL),
-            control_key(ControlKey::End, END_LABEL),
-        ],
-        vec![
-            select,
-            chord_key(vec![Modifier::Ctrl], ControlKey::KeyA, s.edit_all),
-            chord_key(copy_mods.clone(), ControlKey::KeyC, s.edit_copy),
-            chord_key(copy_mods, ControlKey::KeyX, s.edit_cut),
-            KeySpec {
-                kind: KeyKind::EditPaste,
-                label: s.edit_paste.to_string(),
-            },
-            chord_key(vec![Modifier::Ctrl], ControlKey::KeyZ, s.edit_undo),
-            chord_key(vec![Modifier::Ctrl], ControlKey::KeyY, s.edit_redo),
-        ],
-        vec![
-            control_key(ControlKey::Backspace, s.backspace),
-            control_key(ControlKey::Delete, DELETE_LABEL),
-            arrow(ControlKey::Up, UP_LABEL),
-            arrow(ControlKey::Down, DOWN_LABEL),
-            terminal,
-        ],
-        vec![
-            KeySpec {
-                kind: KeyKind::Text(" ".into()),
-                label: s.space.to_string(),
-            },
-            control_key(ControlKey::Enter, s.enter),
-        ],
+        arrow(ControlKey::Left, LEFT_LABEL),
+        arrow(ControlKey::Up, UP_LABEL),
+        KeySpec {
+            kind: KeyKind::EditSelect,
+            label: s.edit_select.to_string(),
+        },
+        arrow(ControlKey::Down, DOWN_LABEL),
+        arrow(ControlKey::Right, RIGHT_LABEL),
+        chord_key(vec![Modifier::Ctrl], ControlKey::KeyA, s.edit_all),
+        chord_key(copy_mods.clone(), ControlKey::KeyC, s.edit_copy),
+        KeySpec {
+            kind: KeyKind::EditPaste,
+            label: s.edit_paste.to_string(),
+        },
+        control_key(ControlKey::Home, HOME_LABEL),
+        control_key(ControlKey::End, END_LABEL),
+        control_key(ControlKey::Backspace, s.backspace),
     ]
+}
+
+/// Secondary compact row of the text-editing page: word jumps, Delete, Cut,
+/// Undo, Redo and terminal mode. Pasting always goes through
+/// `KeyKind::EditPaste` so forbidden digits are converted first.
+pub(crate) fn edit_utility_keys(st: &KeyboardApp) -> Vec<KeySpec> {
+    let s = &st.strings;
+    let copy_mods = crate::edit::copy_modifiers(st.edit_terminal_mode);
+    vec![
+        chord_key(vec![Modifier::Ctrl], ControlKey::Left, "⇤"),
+        chord_key(vec![Modifier::Ctrl], ControlKey::Right, "⇥"),
+        control_key(ControlKey::Delete, DELETE_LABEL),
+        chord_key(copy_mods, ControlKey::KeyX, s.edit_cut),
+        chord_key(vec![Modifier::Ctrl], ControlKey::KeyZ, s.edit_undo),
+        chord_key(vec![Modifier::Ctrl], ControlKey::KeyY, s.edit_redo),
+        KeySpec {
+            kind: KeyKind::EditTerminal,
+            label: s.edit_terminal.to_string(),
+        },
+    ]
+}
+
+/// Text-editing page rows: the key grid (mounted as a spanning grid) and the
+/// compact secondary row.
+pub(crate) fn edit_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
+    vec![edit_grid_keys(st), edit_utility_keys(st)]
 }
 
 pub(crate) fn symbols_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {

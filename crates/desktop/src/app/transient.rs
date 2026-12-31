@@ -11,11 +11,25 @@ use crate::voice_ui::{VoiceEvent, VoiceState, new_state};
 
 use super::SessionText;
 
+/// Longest clipboard text accepted while editing an entry.
+const CLIP_EDIT_MAX_CHARS: usize = 2000;
+
+/// In-keyboard edit of one clipboard entry: the original text and the draft
+/// typed on the letter keys (saved with Enter, cancelled with Escape).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ClipEdit {
+    pub(crate) old: String,
+    pub(crate) draft: String,
+    /// Insertion cursor as a character index into `draft`.
+    pub(crate) cursor: usize,
+}
+
 /// Text, pending work, worker channels, probe tracker and voice state that
 /// belong to the current session. Call `clear` when private mode turns on so
 /// no transient field is missed.
 pub(crate) struct TransientState {
     session_text: SessionText,
+    clip_edit: Option<ClipEdit>,
     provider_probe: ProbeTracker,
     translator_pending: bool,
     translator_seq: u64,
@@ -34,6 +48,7 @@ impl TransientState {
         let (provider_probe_tx, provider_probe_rx) = mpsc::channel();
         Self {
             session_text: SessionText::default(),
+            clip_edit: None,
             provider_probe: ProbeTracker::default(),
             translator_pending: false,
             translator_seq: 0,
@@ -47,12 +62,103 @@ impl TransientState {
         }
     }
 
+    pub(crate) fn voice_recording_active(&self) -> bool {
+        self.voice.recording.is_some()
+    }
+
     pub(crate) fn session_text(&self) -> &SessionText {
         &self.session_text
     }
 
     pub(crate) fn session_text_mut(&mut self) -> &mut SessionText {
         &mut self.session_text
+    }
+
+    pub(crate) fn clip_edit_active(&self) -> bool {
+        self.clip_edit.is_some()
+    }
+
+    pub(crate) fn clip_edit_draft(&self) -> &str {
+        self.clip_edit
+            .as_ref()
+            .map(|edit| edit.draft.as_str())
+            .unwrap_or("")
+    }
+
+    /// Cursor position as a character index (for the edit card display).
+    pub(crate) fn clip_edit_cursor(&self) -> usize {
+        self.clip_edit.as_ref().map(|edit| edit.cursor).unwrap_or(0)
+    }
+
+    pub(crate) fn start_clip_edit(&mut self, text: &str) {
+        // Start from the existing entry so Backspace and typing edit it in
+        // place, capped at the same limit as typed additions.
+        let draft: String = text.chars().take(CLIP_EDIT_MAX_CHARS).collect();
+        let cursor = draft.chars().count();
+        self.clip_edit = Some(ClipEdit {
+            old: text.to_string(),
+            draft,
+            cursor,
+        });
+    }
+
+    fn char_to_byte(text: &str, index: usize) -> usize {
+        text.char_indices()
+            .nth(index)
+            .map(|(byte, _)| byte)
+            .unwrap_or(text.len())
+    }
+
+    pub(crate) fn push_clip_edit(&mut self, text: &str) {
+        let Some(edit) = self.clip_edit.as_mut() else {
+            return;
+        };
+        let added = text.chars().count();
+        if edit.draft.chars().count() + added > CLIP_EDIT_MAX_CHARS {
+            return;
+        }
+        let cursor = edit.cursor.min(edit.draft.chars().count());
+        let byte = Self::char_to_byte(&edit.draft, cursor);
+        edit.draft.insert_str(byte, text);
+        edit.cursor = cursor + added;
+    }
+
+    pub(crate) fn pop_clip_edit(&mut self) {
+        let Some(edit) = self.clip_edit.as_mut() else {
+            return;
+        };
+        let len = edit.draft.chars().count();
+        let cursor = edit.cursor.min(len);
+        if cursor == 0 {
+            return;
+        }
+        let start = Self::char_to_byte(&edit.draft, cursor - 1);
+        let end = Self::char_to_byte(&edit.draft, cursor);
+        edit.draft.replace_range(start..end, "");
+        edit.cursor = cursor - 1;
+    }
+
+    /// Move the edit cursor: `-1` left, `1` right, or clamp to start/end.
+    pub(crate) fn move_clip_cursor(&mut self, delta: isize) {
+        if let Some(edit) = self.clip_edit.as_mut() {
+            let len = edit.draft.chars().count();
+            let next = if delta == isize::MIN {
+                0
+            } else if delta == isize::MAX {
+                len
+            } else {
+                edit.cursor.saturating_add_signed(delta)
+            };
+            edit.cursor = next.min(len);
+        }
+    }
+
+    pub(crate) fn cancel_clip_edit(&mut self) {
+        self.clip_edit = None;
+    }
+
+    pub(crate) fn take_clip_edit(&mut self) -> Option<ClipEdit> {
+        self.clip_edit.take()
     }
 
     pub(crate) fn provider_probe(&self) -> &ProbeTracker {
@@ -160,6 +266,7 @@ impl TransientState {
     /// the queued voice flag without needing GTK.
     pub(crate) fn clear(&mut self) {
         self.session_text.clear();
+        self.clip_edit = None;
         self.provider_probe.clear();
         self.cancel_translation();
         self.translator_target_window = None;

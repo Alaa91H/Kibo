@@ -31,7 +31,13 @@ pub(crate) fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
     // is active on an Arabic-script layout; every other text path stays Latin.
     let text = {
         let st = state.borrow();
-        key_text_for_injection(&st, raw)
+        let typed = key_text_for_injection(&st, raw);
+        let style = st.config.keyboard.arabic_style.as_str();
+        if st.layout.id().is_arabic_script() && !domain::arabic_styles::is_word_style(style) {
+            domain::arabic_styles::transform(style, &typed)
+        } else {
+            typed
+        }
     };
     let had_latched = {
         let mut st = state.borrow_mut();
@@ -41,9 +47,49 @@ pub(crate) fn press_text(state: &Rc<RefCell<KeyboardApp>>, raw: &str) {
         let separator = is_autocorrect_separator(&text);
         let typed = st.engine.word().to_string();
         let typed_chars = typed.chars().count();
+        // Word styles (ornate frames and dialect vocabularies) rewrite the
+        // completed raw word when a separator is typed. This runs first so a
+        // punctuation separator or a double space never skips the style.
+        let word_style = st.config.keyboard.arabic_style.clone();
+        if separator
+            && st.layout.id().is_arabic_script()
+            && domain::arabic_styles::is_word_style(&word_style)
+            && !typed.is_empty()
+        {
+            let styled = domain::arabic_styles::transform_word(&word_style, &typed);
+            if styled != typed {
+                let backspaces = st.engine.raw_len();
+                let now = st.now_ms();
+                st.engine.replace_with(&styled, now);
+                st.engine.on_text(&text, now);
+                let replaced = format!("{styled}{text}");
+                replace_typing_word(&mut st, typed_chars, &replaced);
+                if text == " " {
+                    remember_completed_word(&mut st, &styled);
+                } else {
+                    st.engine.clear_word_context();
+                }
+                crate::assist::refresh(&mut st);
+                st.clear_oneshot_modifiers();
+                st.emit("VKBD arabic style word applied=true");
+                queue_injection(
+                    &mut st,
+                    InjectionTag::Key {
+                        label: display_label(&styled),
+                        text: styled.clone(),
+                    },
+                    InjectAction::Replace {
+                        backspaces,
+                        text: replaced,
+                    },
+                );
+                applied = true;
+            }
+        }
         // KBoard port K2: a second space after a word replaces the first
         // space with a period and a space.
-        if st.config.typing.double_space_period
+        if !applied
+            && st.config.typing.double_space_period
             && domain::typing::is_double_space(&st.typing_aid, &text)
         {
             let now = st.now_ms();

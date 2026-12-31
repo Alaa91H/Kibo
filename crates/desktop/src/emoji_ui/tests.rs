@@ -2,11 +2,15 @@ use super::*;
 
 #[test]
 fn page_count_rounds_up_and_keeps_one_page_for_empty() {
-    assert_eq!(page_count(0), 1);
-    assert_eq!(page_count(1), 1);
-    assert_eq!(page_count(PAGE_SIZE), 1);
-    assert_eq!(page_count(PAGE_SIZE + 1), 2);
-    assert_eq!(page_count(200), 7);
+    let emoji_view = EmojiView::Category("smileys".into());
+    assert_eq!(view_page_count(&emoji_view, 0), 1);
+    assert_eq!(view_page_count(&emoji_view, 1), 1);
+    assert_eq!(view_page_count(&emoji_view, PAGE_SIZE), 1);
+    assert_eq!(view_page_count(&emoji_view, PAGE_SIZE + 1), 2);
+    assert_eq!(view_page_count(&emoji_view, 200), 7);
+    let kaomoji_view = EmojiView::Kaomoji("classic".into());
+    assert_eq!(view_page_count(&kaomoji_view, KAOMOJI_PAGE_SIZE), 1);
+    assert_eq!(view_page_count(&kaomoji_view, KAOMOJI_PAGE_SIZE + 1), 2);
 }
 
 #[test]
@@ -104,4 +108,15 @@ fn emoji_glyph_check_accepts_skin_popup_options_only() {
     assert!(!is_emoji_glyph("ى"));
     assert!(!is_emoji_glyph("ئ"));
     assert!(!is_emoji_glyph("ٱ"));
+}
+
+#[test]
+fn gif_copy_status_only_updates_the_current_gif_results() {
+    let copied = gif_copy_status(true, false, true, true, "Copy GIF", "GIF copy failed");
+    assert_eq!(copied.as_deref(), Some("Copy GIF"));
+    let failed = gif_copy_status(true, false, true, false, "Copy GIF", "GIF copy failed");
+    assert_eq!(failed.as_deref(), Some("GIF copy failed"));
+    assert!(gif_copy_status(false, false, true, true, "Copy GIF", "GIF copy failed").is_none());
+    assert!(gif_copy_status(true, true, true, true, "Copy GIF", "GIF copy failed").is_none());
+    assert!(gif_copy_status(true, false, false, true, "Copy GIF", "GIF copy failed").is_none());
 }

@@ -39,6 +39,11 @@ pub fn choose(
     Some(ClipboardBackend::MacosPasteboard)
 }
 
+/// Files on the clipboard are only read on Windows (CF_HDROP).
+pub fn read_file_list() -> Vec<std::path::PathBuf> {
+    Vec::new()
+}
+
 fn read_text() -> Option<String> {
     let output = Command::new("/usr/bin/pbpaste").output().ok()?;
     if !output.status.success() {

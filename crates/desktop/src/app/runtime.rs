@@ -301,6 +301,7 @@ pub(crate) fn refresh_runtime(st: &mut KeyboardApp) {
     };
     st.window.set_direction(direction);
     st.translate_window.set_direction(direction);
+    st.clip_edit_panel.window.set_direction(direction);
     st.suggest_window.set_direction(direction);
     if let Some(window) = &st.settings_window {
         window.set_direction(direction);

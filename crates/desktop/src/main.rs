@@ -6,6 +6,7 @@
 
 mod app;
 mod assist;
+mod clip_edit_panel;
 mod clipboard;
 mod clipboard_cli;
 mod clipboard_window;
@@ -32,6 +33,7 @@ mod settings_layout;
 mod settings_ui;
 mod sound;
 mod specs;
+mod stickers;
 mod suggest_window;
 mod swipe_ui;
 mod toolbar_icons;

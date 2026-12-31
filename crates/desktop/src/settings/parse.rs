@@ -9,6 +9,7 @@ pub(crate) enum MarginSetting {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FlagSetting {
     AlwaysOnTop,
+    AboveTaskbar,
     NumberRow,
     Suggestions,
     Learning,
@@ -32,6 +33,9 @@ pub(crate) enum FlagSetting {
     NewlineKey,
     EmojiButton,
     LanguageBesideSpace,
+    GifEnabled,
+    HideOnPhysicalKey,
+    LongPressSymbols,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +46,9 @@ pub(crate) enum TextSetting {
     Language,
     DigitStyle,
     PositionMode,
+    LetterLayout,
+    ShowOnInput,
+    GifProvider,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,13 +79,26 @@ pub(crate) enum SettingValue {
     KeyTextColor(Option<String>),
     InputLanguages(Vec<String>),
     Position(u32, u32),
+    /// GIF provider API key; an empty string clears it.
+    GifKey(String),
+    /// Custom GIF provider endpoint URL; an empty string clears it.
+    GifEndpoint(String),
+    /// Primary offline voice model id (`tiny`, `base` or `small`).
+    VoiceModel(String),
+    /// Arabic writing style id from `domain::arabic_styles::STYLES`.
+    ArabicStyle(String),
+    /// Ordered comma-separated toolbar button ids.
+    ToolbarItems(String),
 }
 
 impl SettingValue {
-    /// True when the value is safe for normal runtime logs; layout paths and
-    /// server URLs stay private.
+    /// True when the value is safe for normal runtime logs; layout paths,
+    /// server URLs and API keys stay private.
     pub(crate) fn log_is_public(&self) -> bool {
-        !matches!(self, Self::LayoutFile(_) | Self::Url(_))
+        !matches!(
+            self,
+            Self::LayoutFile(_) | Self::Url(_) | Self::GifKey(_) | Self::GifEndpoint(_)
+        )
     }
 
     /// True when the value can change the window's size, margins or screen
@@ -88,6 +108,7 @@ impl SettingValue {
             self,
             Self::Margin(..)
                 | Self::Position(..)
+                | Self::Flag(FlagSetting::AboveTaskbar, _)
                 | Self::Text(TextSetting::PositionMode, _)
                 | Self::Number(
                     NumberSetting::PositionX
@@ -224,6 +245,9 @@ pub(crate) fn parse_setting(key: &str, value: &str) -> Result<SettingValue, &'st
         "always_on_top" => parse_bool(value)
             .map(|v| SettingValue::Flag(FlagSetting::AlwaysOnTop, v))
             .ok_or("invalid always_on_top"),
+        "above_taskbar" => parse_bool(value)
+            .map(|v| SettingValue::Flag(FlagSetting::AboveTaskbar, v))
+            .ok_or("invalid above_taskbar"),
         "number_row" => parse_bool(value)
             .map(|v| SettingValue::Flag(FlagSetting::NumberRow, v))
             .ok_or("invalid number_row"),
@@ -347,6 +371,40 @@ pub(crate) fn parse_setting(key: &str, value: &str) -> Result<SettingValue, &'st
         "long_press_delay" => parse_u32(value, LONG_PRESS_DELAY_MIN_MS, LONG_PRESS_DELAY_MAX_MS)
             .map(SettingValue::LongPressDelay)
             .ok_or("invalid long_press_delay"),
+        "long_press_symbols" => parse_bool(value)
+            .map(|v| SettingValue::Flag(FlagSetting::LongPressSymbols, v))
+            .ok_or("invalid long_press_symbols"),
+        "hide_on_physical_key" => parse_bool(value)
+            .map(|v| SettingValue::Flag(FlagSetting::HideOnPhysicalKey, v))
+            .ok_or("invalid hide_on_physical_key"),
+        "arabic_style" => {
+            let style = value.trim().to_ascii_lowercase();
+            domain::arabic_styles::STYLES
+                .contains(&style.as_str())
+                .then_some(SettingValue::ArabicStyle(style))
+                .ok_or("invalid arabic_style")
+        }
+        "toolbar_items" => {
+            let raw = value.trim().to_ascii_lowercase();
+            let mut out: Vec<&str> = Vec::new();
+            for part in raw.split(',') {
+                let id = part.trim();
+                if id.is_empty() {
+                    continue;
+                }
+                if !domain::config::TOOLBAR_IDS.contains(&id) {
+                    return Err("invalid toolbar_items");
+                }
+                if !out.contains(&id) {
+                    out.push(id);
+                }
+            }
+            if out.is_empty() {
+                Err("invalid toolbar_items")
+            } else {
+                Ok(SettingValue::ToolbarItems(out.join(",")))
+            }
+        }
         "digit_style" => match value {
             DIGIT_STYLE_LATIN | DIGIT_STYLE_ARABIC => Ok(SettingValue::Text(
                 TextSetting::DigitStyle,
@@ -385,6 +443,52 @@ pub(crate) fn parse_setting(key: &str, value: &str) -> Result<SettingValue, &'st
         "position_y" => parse_u32(value, 0, 100)
             .map(|v| SettingValue::Number(NumberSetting::PositionY, v))
             .ok_or("invalid position_y"),
+        "letter_layout" => {
+            let layout = value.trim();
+            domain::config::LETTER_LAYOUTS
+                .contains(&layout)
+                .then(|| SettingValue::Text(TextSetting::LetterLayout, layout.to_string()))
+                .ok_or("invalid letter_layout")
+        }
+        "show_on_input" => {
+            let mode = value.trim();
+            domain::config::SHOW_ON_INPUT_MODES
+                .contains(&mode)
+                .then(|| SettingValue::Text(TextSetting::ShowOnInput, mode.to_string()))
+                .ok_or("invalid show_on_input")
+        }
+        "gif_provider" => {
+            let provider = value.trim().to_ascii_lowercase();
+            domain::config::GIF_PROVIDERS
+                .contains(&provider.as_str())
+                .then_some(SettingValue::Text(TextSetting::GifProvider, provider))
+                .ok_or("invalid gif_provider")
+        }
+        "gif_enabled" => parse_bool(value)
+            .map(|v| SettingValue::Flag(FlagSetting::GifEnabled, v))
+            .ok_or("invalid gif_enabled"),
+        "gif_key" => {
+            let key = value.trim();
+            let ok =
+                key.is_empty() || (key.len() <= 128 && key.chars().all(|c| c.is_ascii_graphic()));
+            ok.then(|| SettingValue::GifKey(key.to_string()))
+                .ok_or("invalid gif_key")
+        }
+        "gif_endpoint" => {
+            let endpoint = value.trim();
+            if endpoint.is_empty() {
+                return Ok(SettingValue::GifEndpoint(String::new()));
+            }
+            domain::gif::validate_endpoint(endpoint)
+                .map(|()| SettingValue::GifEndpoint(endpoint.to_string()))
+                .map_err(|_| "invalid gif_endpoint")
+        }
+        "voice_model" => {
+            let id = value.trim().to_ascii_lowercase();
+            domain::voice::model(&id)
+                .map(|entry| SettingValue::VoiceModel(entry.id.to_string()))
+                .ok_or("invalid voice_model")
+        }
         _ => Err("unknown setting"),
     }
 }

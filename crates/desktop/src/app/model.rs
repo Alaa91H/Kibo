@@ -25,19 +25,35 @@ pub enum KeyKind {
     /// Translation language picker: current page indicator (1/4).
     LanguagePageIndicator,
     /// Clipboard page toolbar: pause or resume watching.
+    #[allow(dead_code)]
     ClipPause,
     /// Clipboard page toolbar: clear unpinned items (two clicks confirm).
+    #[allow(dead_code)]
     ClipClear,
     /// Clipboard page toolbar: open the focusable clipboard manager window.
+    #[allow(dead_code)]
     ClipManage,
     /// Clipboard page toolbar: cycle All/Text/Links/OTP filter.
+    #[allow(dead_code)]
     ClipFilter,
     /// Clipboard page controls: previous/next page and page indicator.
+    #[allow(dead_code)]
     ClipPagePrev,
+    #[allow(dead_code)]
     ClipPageNext,
+    #[allow(dead_code)]
     ClipPageIndicator,
     /// Clipboard page banner shown while saving new copies is paused; clicking resumes.
     ClipPausedBanner,
+    /// Clipboard page header title (non-interactive, transparent).
+    #[allow(dead_code)]
+    PageTitle,
+    /// Section label above a card group (pinned / recent / emoji group).
+    SectionLabel,
+    /// Empty clipboard state message card.
+    ClipEmpty,
+    /// Invisible half-cell that keeps an odd last clipboard card half width.
+    ClipSpacer,
     /// Emoji page controls and items (KBoard port Phase K5 UI).
     Emoji(crate::emoji_ui::EmojiAction),
     /// Push-to-talk microphone key on the Fn page (KBoard K8).
@@ -50,12 +66,33 @@ pub enum KeyKind {
     SymbolsPage(usize),
     /// Return from the symbols page to the letters page.
     LettersPage,
+    /// Cycle the Arabic writing style (tashkeel, Arabizi, elongation, ...).
+    ArabicStyle,
 }
 
 #[derive(Debug, Clone)]
 pub struct KeySpec {
     pub kind: KeyKind,
     pub label: String,
+}
+
+/// Message from a background GIF worker: one search reply or one preview image.
+pub enum GifEvent {
+    Search {
+        seq: u64,
+        query: String,
+        result: Result<Vec<domain::gif::GifResult>, String>,
+    },
+    Preview {
+        seq: u64,
+        url: String,
+        bytes: Vec<u8>,
+    },
+    /// Result of copying a picked GIF (file plus link, or link fallback).
+    Copied {
+        url: String,
+        result: Result<(), String>,
+    },
 }
 
 /// A key button in the current rows, used for geometry reports in tests.
@@ -69,10 +106,16 @@ pub struct KeyWidget {
 
 pub struct KeyboardApp {
     pub window: ApplicationWindow,
+    /// Root overlay: rows plus the swipe trail and corner resize handles.
+    pub overlay: gtk::Overlay,
     /// Root content box; its size request follows `window_width`/`window_height`.
     pub root: gtk::Box,
     pub rows_box: gtk::Box,
     pub mode_button: Button,
+    /// Expand/collapse the keyboard into the full-width large layout.
+    pub expand_button: Button,
+    /// True while the expanded full-width layout is active.
+    pub expanded: bool,
     pub emoji_button: Button,
     pub clip_button: Button,
     pub private_button: Button,
@@ -84,6 +127,10 @@ pub struct KeyboardApp {
     pub edit_button: Button,
     pub phone_button: Button,
     pub translate_button: Button,
+    /// Top toolbar microphone: toggles voice recording / transcription.
+    pub voice_button: Button,
+    /// Floating clipboard edit card window shown above the keyboard.
+    pub clip_edit_panel: crate::clip_edit_panel::ClipEditPanel,
     pub bubble_box: gtk::Box,
     /// Floating popover that hosts the shared bubble box, centered above the
     /// held key (alternates, skin tones and clipboard actions all use it).
@@ -172,6 +219,18 @@ pub struct KeyboardApp {
     pub emoji_page: usize,
     pub emoji_skin_tone: u8,
     pub emoji_favorite_mode: bool,
+    /// GIF tab state: last query, results, status line, worker channel.
+    pub gif_query: String,
+    pub gif_results: Vec<domain::gif::GifResult>,
+    /// Decoded preview thumbnails keyed by the GIF media URL.
+    pub gif_previews: HashMap<String, gtk::gdk::Texture>,
+    pub gif_status: Option<String>,
+    pub gif_pending: bool,
+    pub gif_seq: u64,
+    pub gif_tx: mpsc::Sender<GifEvent>,
+    pub gif_rx: Receiver<GifEvent>,
+    /// Local sticker gallery shown in the emoji bottom bar.
+    pub stickers: Vec<crate::stickers::Sticker>,
     /// Custom JSON key layout loaded from `keyboard.layout_file` (KBoard K3).
     pub custom_layout: Option<domain::layout_json::CustomLayout>,
     /// Watches the custom layout file for edits made while Kibo runs.
@@ -200,6 +259,7 @@ pub struct KeyboardApp {
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub x11_restore_focus: Option<u32>,
     /// Foreign window that had focus before an overlay window mapped.
+    #[cfg(target_os = "linux")]
     pub overlay_restore_focus: Option<u32>,
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub wayland_side: i32,

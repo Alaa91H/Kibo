@@ -12,9 +12,59 @@
 
 use std::ffi::OsStr;
 use std::fs;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+static ACTIVE_PATH: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+static WAVE_LEVEL: AtomicU16 = AtomicU16::new(0);
+
+/// Current microphone level (0–1000) measured from the real PCM samples of
+/// the active recording, so the keyboard can draw a live waveform.
+pub fn current_level() -> u16 {
+    let Some(path) = ACTIVE_PATH
+        .get_or_init(|| Mutex::new(None))
+        .lock()
+        .ok()
+        .and_then(|guard| guard.clone())
+    else {
+        return 0;
+    };
+    let Ok(mut file) = fs::File::open(&path) else {
+        return 0;
+    };
+    let len = file.metadata().map(|meta| meta.len()).unwrap_or(0);
+    if len <= 3200 {
+        return 0;
+    }
+    let start = len.saturating_sub(3200);
+    if file.seek(SeekFrom::Start(start)).is_err() {
+        return 0;
+    }
+    let mut bytes = Vec::with_capacity(3200);
+    if file.take(3200).read_to_end(&mut bytes).is_err() || bytes.len() < 2 {
+        return 0;
+    }
+    let mut sum = 0.0f64;
+    let mut count = 0usize;
+    for pair in bytes.chunks_exact(2) {
+        let sample = i16::from_le_bytes([pair[0], pair[1]]);
+        let value = f64::from(sample);
+        sum += value * value;
+        count += 1;
+    }
+    if count == 0 {
+        return 0;
+    }
+    let rms = (sum / count as f64).sqrt();
+    let level = ((rms / 32_768.0) * 6_000.0).clamp(0.0, 1_000.0) as u16;
+    WAVE_LEVEL.store(level, Ordering::Relaxed);
+    level
+}
 
 /// Session recorder used for push-to-talk capture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,6 +195,10 @@ impl Recording {
         // Hand the WAV to the caller and disarm the Drop cleanup.
         let finished = self.path.clone();
         self.path = PathBuf::new();
+        if let Ok(mut guard) = ACTIVE_PATH.get_or_init(|| Mutex::new(None)).lock() {
+            *guard = None;
+        }
+        WAVE_LEVEL.store(0, Ordering::Relaxed);
         Ok(finished)
     }
 }
@@ -183,7 +237,11 @@ pub fn start() -> Result<Recording, String> {
         .stderr(Stdio::null())
         .spawn()
         .map_err(|err| format!("start {}: {err}", tool.binary()))?;
-    Ok(Recording { child, path, tool })
+    let recording = Recording { child, path, tool };
+    if let Ok(mut guard) = ACTIVE_PATH.get_or_init(|| Mutex::new(None)).lock() {
+        *guard = Some(recording.path.clone());
+    }
+    Ok(recording)
 }
 
 #[cfg(test)]

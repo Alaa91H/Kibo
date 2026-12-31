@@ -86,6 +86,7 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
         | KeyKind::EditSelect
         | KeyKind::EditTerminal
         | KeyKind::EditPaste
+        | KeyKind::ArabicStyle
         | KeyKind::ClipPause
         | KeyKind::ClipClear
         | KeyKind::ClipManage
@@ -94,6 +95,10 @@ pub(crate) fn handle_key(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) -> bo
         | KeyKind::ClipPageNext
         | KeyKind::ClipPageIndicator
         | KeyKind::ClipPausedBanner
+        | KeyKind::PageTitle
+        | KeyKind::SectionLabel
+        | KeyKind::ClipEmpty
+        | KeyKind::ClipSpacer
         | KeyKind::Emoji(_)
         | KeyKind::SwitchLayout
         | KeyKind::SymbolsPage(_)
@@ -303,15 +308,9 @@ pub(crate) fn request(state: &Rc<RefCell<KeyboardApp>>) {
         accept_outcome(&mut st, outcome, &text, &scope);
         return;
     }
-    let consent = cfg.network_consent;
-    // First-use consent: nothing is sent and no worker starts until the user
-    // presses the consent button in the panel.
-    if provider.requires_network() && !consent {
-        let hint = st.strings.translate_consent_hint;
-        st.set_status(hint);
-        st.emit("VKBD translate consent=required");
-        return;
-    }
+    // Network translation is available automatically: no approval prompt is
+    // shown and no consent flag blocks the request.
+    let consent = true;
     // A new request cancels the previous one (it cannot be pending here) and
     // remembers which window had focus so a moved focus is detected.
     let (seq, tx, cancel_flag) = st

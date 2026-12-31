@@ -194,7 +194,10 @@ fn run_inner(args: TranslateArgs) -> Result<(), String> {
             Some(tr.source.clone())
         }
     });
-    let consent = args.allow_network || tr.network_consent;
+    // Translation runs without a consent prompt (the flag is kept for CLI
+    // compatibility).
+    let consent = true;
+    let _ = args.allow_network;
     let outcome = translate::run(Request {
         text: &text,
         source: source.as_deref(),

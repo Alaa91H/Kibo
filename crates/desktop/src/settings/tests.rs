@@ -55,7 +55,7 @@ fn new_setting_values_reach_the_config() {
         SettingValue::Flag(FlagSetting::NewlineKey, true),
         SettingValue::Flag(FlagSetting::EmojiButton, false),
         SettingValue::Number(NumberSetting::WindowWidth, 700),
-        SettingValue::Number(NumberSetting::WindowHeight, 240),
+        SettingValue::Number(NumberSetting::WindowHeight, 360),
         SettingValue::Number(NumberSetting::KeyWidth, 125),
         SettingValue::Number(NumberSetting::KeyHeight, 34),
         SettingValue::Number(NumberSetting::FontSize, 24),
@@ -75,7 +75,7 @@ fn new_setting_values_reach_the_config() {
     assert!(cfg.keyboard.language_beside_space);
     assert!(!cfg.keyboard.emoji_button);
     assert_eq!(cfg.keyboard.window_width, 700);
-    assert_eq!(cfg.keyboard.window_height, 240);
+    assert_eq!(cfg.keyboard.window_height, 360);
     assert_eq!(cfg.keyboard.key_width, 125);
     assert_eq!(cfg.keyboard.key_height, 34);
     assert_eq!(cfg.keyboard.font_size, 24);
@@ -136,7 +136,7 @@ fn every_setting_key_parses_and_changes_config() {
         ("language", "ar"),
         ("font_size", "20"),
         ("window_width", "700"),
-        ("window_height", "240"),
+        ("window_height", "360"),
         ("key_width", "120"),
         ("key_height", "50"),
         ("emoji_button", "off"),
@@ -152,8 +152,9 @@ fn every_setting_key_parses_and_changes_config() {
         ("position", "25,60"),
         ("position_x", "40"),
         ("position_y", "60"),
+        ("gif_endpoint", "http://127.0.0.1:8765"),
     ];
-    assert_eq!(entries.len(), 50);
+    assert_eq!(entries.len(), 51);
     for (key, value) in entries {
         let expected_position = matches!(
             key,
@@ -224,5 +225,38 @@ fn setting_log_visibility_allows_public_values_and_rejects_unknown() {
     assert!(matches!(
         parse_setting("future_secret", "x"),
         Err("unknown setting")
+    ));
+}
+
+#[test]
+fn gif_endpoint_accepts_https_localhost_http_and_empty() {
+    for value in [
+        "https://gifs.example",
+        "http://127.0.0.1:8765",
+        "http://localhost:9000",
+    ] {
+        assert!(matches!(
+            parse_setting("gif_endpoint", value),
+            Ok(SettingValue::GifEndpoint(ref url)) if url == value
+        ));
+    }
+    assert!(matches!(
+        parse_setting("gif_endpoint", "  "),
+        Ok(SettingValue::GifEndpoint(ref url)) if url.is_empty()
+    ));
+    for value in [
+        "http://gifs.example",
+        "ftp://x",
+        "https://a b",
+        "https://user@x",
+    ] {
+        assert_eq!(
+            parse_setting("gif_endpoint", value).err(),
+            Some("invalid gif_endpoint")
+        );
+    }
+    assert!(matches!(
+        parse_setting("gif_endpoint", "http://127.0.0.1:8765"),
+        Ok(ref value) if !value.log_is_public()
     ));
 }

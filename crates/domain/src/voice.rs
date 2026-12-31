@@ -58,6 +58,12 @@ pub fn voice_data_dir() -> Option<PathBuf> {
     Some(crate::paths::data_home()?.join("kibo").join("voice"))
 }
 
+/// Folder where Kibo installs the whisper.cpp command line tool and its
+/// shared libraries when the user downloads the engine from the settings.
+pub fn engine_dir() -> Option<PathBuf> {
+    Some(voice_data_dir()?.join("whisper.cpp"))
+}
+
 /// Default path of `model`'s GGML file, or `None` when no data directory is known.
 pub fn model_path(model: &VoiceModel) -> Option<PathBuf> {
     voice_data_dir().map(|dir| dir.join(model.file))

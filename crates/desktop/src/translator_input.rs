@@ -27,7 +27,8 @@ fn show_layout(cr: &gtk::cairo::Context, layout: &pango::Layout) {
     }
 }
 
-const PAD_X: f64 = 10.0;
+const FIELD_RADIUS: f64 = 22.0;
+const PAD_X: f64 = 16.0;
 
 #[derive(Clone)]
 struct Render {
@@ -49,7 +50,7 @@ impl TranslateInput {
     pub(crate) fn new(placeholder: &str) -> Self {
         let area = DrawingArea::new();
         area.add_css_class("vk-translate-input");
-        area.set_content_height(36);
+        area.set_content_height(48);
         area.set_hexpand(true);
         area.set_halign(Align::Fill);
         area.set_valign(Align::Center);
@@ -291,12 +292,13 @@ fn draw_input(
         f64::from(color.blue()),
     );
     let focused = render.active;
-    // Field surface and border: active target gets a clear accent outline.
-    rounded_rect(cr, 1.0, 1.0, w - 2.0, h - 2.0, 8.0);
-    cr.set_source_rgba(red, green, blue, if focused { 0.14 } else { 0.07 });
+    // Field surface and border: a thin outline pill like the reference bar;
+    // the active typing target gets a brighter outline.
+    rounded_rect(cr, 1.0, 1.0, w - 2.0, h - 2.0, FIELD_RADIUS);
+    cr.set_source_rgba(red, green, blue, if focused { 0.07 } else { 0.04 });
     cr.fill_preserve().ok();
-    cr.set_source_rgba(red, green, blue, if focused { 0.85 } else { 0.30 });
-    cr.set_line_width(if focused { 1.6 } else { 1.0 });
+    cr.set_source_rgba(red, green, blue, if focused { 0.80 } else { 0.42 });
+    cr.set_line_width(if focused { 1.5 } else { 1.1 });
     cr.stroke().ok();
 
     let empty = render.text.is_empty();
@@ -314,11 +316,11 @@ fn draw_input(
     let origin_y = (h - geo.layout_h) / 2.0;
 
     cr.save().ok();
-    rounded_rect(cr, 2.0, 2.0, w - 4.0, h - 4.0, 7.0);
+    rounded_rect(cr, 2.0, 2.0, w - 4.0, h - 4.0, FIELD_RADIUS - 1.0);
     cr.clip();
     cr.move_to(geo.origin_x, origin_y);
     if empty {
-        cr.set_source_rgba(red, green, blue, 0.48);
+        cr.set_source_rgba(red, green, blue, 0.55);
     } else {
         cr.set_source_rgba(red, green, blue, 1.0);
     }

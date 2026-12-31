@@ -90,12 +90,12 @@ fn read_from_keeps_manual_edits_for_the_next_save() {
 fn phase1_settings_defaults_and_lenient_values() {
     let config = Config::default();
     assert!(config.keyboard.number_row);
-    assert_eq!(config.keyboard.theme, "dark");
+    assert_eq!(config.keyboard.theme, "system");
     assert_eq!(config.keyboard.language, "system");
     assert_eq!(config.keyboard.font_size, 22);
     assert_eq!(config.keyboard.key_height, 34);
     assert_eq!(config.keyboard.window_width, 461);
-    assert_eq!(config.keyboard.window_height, 212);
+    assert_eq!(config.keyboard.window_height, 350);
     assert_eq!(config.keyboard.key_width, 100);
     assert!(config.keyboard.emoji_button);
     assert_eq!(config.keyboard.opacity, 100);
@@ -216,9 +216,9 @@ fn corner_radius_and_system_theme_are_validated() {
 }
 
 #[test]
-fn language_and_theme_defaults_are_dark_and_validate_codes() {
+fn language_and_theme_defaults_follow_system_and_validate_codes() {
     let config = Config::default();
-    assert_eq!(config.keyboard.theme, "dark");
+    assert_eq!(config.keyboard.theme, "system");
     assert_eq!(config.keyboard.language, "system");
     let (parsed, warnings) =
         Config::from_json_report(r#"{"keyboard":{"language":"ar","theme":"dark"}}"#)
@@ -323,8 +323,8 @@ fn completion_plan_extensions_parse_leniently_and_roundtrip() {
     assert!(config.keyboard.gestures);
     assert_eq!(config.keyboard.layout_file, None);
     assert!(config.typing.grammar_hints);
-    assert!(!config.gifs.enabled);
-    assert!(!config.gifs.network_consent);
+    assert!(config.gifs.enabled);
+    assert!(config.gifs.network_consent);
     assert_eq!(config.voice.model, "base");
     assert!(config.apps.is_empty());
 

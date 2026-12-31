@@ -1,9 +1,10 @@
 //! `kibo voice`: offline voice input through an external whisper.cpp CLI.
 //!
 //! Kibo does not bundle a speech model. `status` reports what is available,
-//! `fetch-model` downloads a Whisper model only with explicit consent, and
-//! `transcribe` runs the installed `whisper-cli` on a WAV file. Missing tools
-//! or models fail with a reason (never a fake success).
+//! `fetch-engine` downloads the official whisper.cpp CLI on Windows with
+//! explicit consent, `fetch-model` downloads a Whisper model, and `transcribe`
+//! runs the installed `whisper-cli` on a WAV file. Missing tools or models
+//! fail with a reason (never a fake success).
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -11,12 +12,20 @@ use std::process::ExitCode;
 use clap::Subcommand;
 use domain::config::Config;
 use domain::voice::{MODELS, installed_model, model, model_path, voice_status};
-use platform::voice::{download_model, expected_bytes, transcribe, whisper_cli_path};
+use platform::voice::{
+    download_engine, download_model, expected_bytes, transcribe, whisper_cli_path,
+};
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum VoiceCommand {
     /// Show whether whisper-cli and the Whisper model are available
     Status,
+    /// Download and install the official whisper.cpp CLI (needs --consent)
+    FetchEngine {
+        /// Explicit consent to download whisper.cpp from GitHub
+        #[arg(long)]
+        consent: bool,
+    },
     /// Download a Whisper model (needs --consent; https link only)
     FetchModel {
         /// Model id: tiny, base or small (default: voice.model or base)
@@ -78,6 +87,11 @@ fn execute(command: VoiceCommand) -> Result<(), String> {
             if let Some(path) = cli {
                 println!("whisper-cli: {}", path.display());
             }
+        }
+        VoiceCommand::FetchEngine { consent } => {
+            let consent = consent || config.voice.network_consent;
+            let bytes = download_engine(consent)?;
+            println!("VKBD voice engine_downloaded=true bytes={bytes}");
         }
         VoiceCommand::FetchModel {
             model: model_id,

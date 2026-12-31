@@ -196,6 +196,33 @@ impl Config {
         if !valid_position_mode(&self.keyboard.position_mode) {
             anyhow::bail!("keyboard.position_mode must be 'free', 'center' or 'custom'");
         }
+        if !valid_letter_layout(&self.keyboard.letter_layout) {
+            anyhow::bail!(
+                "keyboard.letter_layout must be one of: {}",
+                LETTER_LAYOUTS.join(", ")
+            );
+        }
+        if !valid_show_on_input(&self.keyboard.show_on_input) {
+            anyhow::bail!(
+                "keyboard.show_on_input must be one of: {}",
+                SHOW_ON_INPUT_MODES.join(", ")
+            );
+        }
+        if !valid_gif_provider(&self.gifs.provider) {
+            anyhow::bail!("gifs.provider must be one of: {}", GIF_PROVIDERS.join(", "));
+        }
+        if !valid_arabic_style(&self.keyboard.arabic_style) {
+            anyhow::bail!(
+                "keyboard.arabic_style must be one of: {}",
+                crate::arabic_styles::STYLES.join(", ")
+            );
+        }
+        if !valid_toolbar_items(&self.keyboard.toolbar_items) {
+            anyhow::bail!(
+                "keyboard.toolbar_items must list known button ids from: {}",
+                TOOLBAR_IDS.join(", ")
+            );
+        }
         if self.keyboard.position_x > 100 || self.keyboard.position_y > 100 {
             anyhow::bail!("keyboard.position_x and position_y must be between 0 and 100");
         }
@@ -247,14 +274,15 @@ impl Config {
             );
         }
         if let Some(key) = &self.gifs.api_key
+            && !key.trim().is_empty()
             && !valid_api_key(key)
         {
             anyhow::bail!("gifs.api_key must be printable ASCII without spaces");
         }
         if let Some(endpoint) = &self.gifs.endpoint
-            && !valid_url(endpoint)
+            && let Err(err) = crate::gif::validate_endpoint(endpoint)
         {
-            anyhow::bail!("gifs.endpoint must be an http(s) URL without spaces");
+            anyhow::bail!("gifs.endpoint: {err}");
         }
         if crate::voice::model(&self.voice.model).is_none() {
             anyhow::bail!(

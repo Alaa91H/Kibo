@@ -1,5 +1,84 @@
 use super::*;
 
+/// Message strings shown while one voice model or engine download runs.
+struct VoiceDownloadText {
+    downloading: &'static str,
+    downloaded: &'static str,
+    failed: &'static str,
+}
+
+/// Run one voice model or engine download on a worker thread, show its
+/// progress in the shared status label and log the result. A shared `busy`
+/// flag ignores extra clicks while a download runs. On success the installed
+/// message stays visible briefly before the page reopens to refresh labels.
+fn wire_voice_download<F>(
+    state: &Rc<RefCell<KeyboardApp>>,
+    status: &Label,
+    label: &str,
+    log_event: &'static str,
+    text: VoiceDownloadText,
+    busy: Rc<std::cell::Cell<bool>>,
+    task: F,
+) where
+    F: FnOnce() -> Result<u64, String> + Send + 'static,
+{
+    if busy.replace(true) {
+        return;
+    }
+    let label = label.to_string();
+    status.set_text(&format!("{} ({label})", text.downloading));
+    let (tx, rx) = std::sync::mpsc::channel::<Result<u64, String>>();
+    let worker_state = Rc::clone(state);
+    let done_status = status.clone();
+    let done_label = label.clone();
+    glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
+        match rx.try_recv() {
+            Ok(result) => {
+                let message = match &result {
+                    Ok(bytes) => {
+                        let st = worker_state.borrow();
+                        st.emit(&format!(
+                            "VKBD voice {log_event}=true label={done_label} bytes={bytes}"
+                        ));
+                        text.downloaded.to_string()
+                    }
+                    Err(err) => {
+                        let st = worker_state.borrow();
+                        st.emit(&format!(
+                            "VKBD voice {log_event}_failed label={done_label} error=\"{}\"",
+                            escape(err)
+                        ));
+                        format!("{}: {err}", text.failed)
+                    }
+                };
+                done_status.set_text(&message);
+                if result.is_ok() {
+                    let reopen_state = Rc::clone(&worker_state);
+                    let reopen_busy = Rc::clone(&busy);
+                    glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(1200),
+                        move || {
+                            reopen_busy.set(false);
+                            reopen_on_page(&reopen_state, SettingsPage::Keyboard.name());
+                        },
+                    );
+                } else {
+                    busy.set(false);
+                }
+                glib::ControlFlow::Break
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                busy.set(false);
+                glib::ControlFlow::Break
+            }
+        }
+    });
+    std::thread::spawn(move || {
+        let _ = tx.send(task());
+    });
+}
+
 pub(super) fn appearance_page(
     state: &Rc<RefCell<KeyboardApp>>,
     strings: &Strings,
@@ -76,6 +155,12 @@ pub(super) fn appearance_page(
         strings.settings_always_on_top,
         "always_on_top",
         config.keyboard.always_on_top,
+    );
+    appearance.switch(
+        &grid_state,
+        strings.settings_above_taskbar,
+        "above_taskbar",
+        config.keyboard.above_taskbar,
     );
     appearance.spin(
         &grid_state,
@@ -158,33 +243,15 @@ pub(super) fn appearance_page(
         f64::from(HINT_SIZE_MAX),
         f64::from(config.keyboard.hint_size),
     );
-    let hint_color = ColorDialogButton::new(None);
-    if let Ok(rgba) = gtk::gdk::RGBA::parse(config.keyboard.hint_color.as_str()) {
-        hint_color.set_rgba(&rgba);
-    }
-    hint_color.set_halign(Align::End);
-    hint_color.set_tooltip_text(Some(strings.settings_hint_color));
-    {
-        let st = Rc::clone(state);
-        hint_color.connect_rgba_notify(move |button| {
-            let color = button.rgba();
-            let hex = format!(
-                "#{:02x}{:02x}{:02x}",
-                (color.red().clamp(0.0, 1.0) * 255.0).round() as u8,
-                (color.green().clamp(0.0, 1.0) * 255.0).round() as u8,
-                (color.blue().clamp(0.0, 1.0) * 255.0).round() as u8
-            );
-            // Apply only a real change, so opening the picker adds no undo step.
-            if st.borrow().config.keyboard.hint_color != hex {
-                let _ = apply_setting(&st, "hint_color", &hex);
-            }
-        });
-    }
+    let hint_color = color_picker(
+        state,
+        &config.keyboard.hint_color,
+        "hint_color",
+        SettingsPage::Appearance.name(),
+    );
     appearance.add(strings.settings_hint_color, &hint_color, "hint_color");
     // Key letter and digit accent color. With no override the button shows
-    // the theme text color; reset clears the override.
-    let key_color_box = GtkBox::new(Orientation::Horizontal, 6);
-    let key_color = ColorDialogButton::new(None);
+    // the theme text color; the reset icon on the row clears the override.
     let default_key_color = if ui::theme_is_light(&config.keyboard) {
         "#0e232b"
     } else {
@@ -195,40 +262,12 @@ pub(super) fn appearance_page(
         .key_text_color
         .as_deref()
         .unwrap_or(default_key_color);
-    if let Ok(rgba) = gtk::gdk::RGBA::parse(initial_key_color) {
-        key_color.set_rgba(&rgba);
-    }
-    key_color.set_halign(Align::End);
-    key_color.set_tooltip_text(Some(strings.settings_key_text_color));
-    {
-        let st = Rc::clone(state);
-        key_color.connect_rgba_notify(move |button| {
-            let color = button.rgba();
-            let hex = format!(
-                "#{:02x}{:02x}{:02x}",
-                (color.red().clamp(0.0, 1.0) * 255.0).round() as u8,
-                (color.green().clamp(0.0, 1.0) * 255.0).round() as u8,
-                (color.blue().clamp(0.0, 1.0) * 255.0).round() as u8
-            );
-            if st.borrow().config.keyboard.key_text_color.as_deref() != Some(hex.as_str()) {
-                let _ = apply_setting(&st, "key_text_color", &hex);
-            }
-        });
-    }
-    let key_color_reset = Button::with_label(strings.settings_default_value);
-    key_color_reset.set_tooltip_text(Some(strings.settings_default_value));
-    {
-        let st = Rc::clone(state);
-        key_color_reset.connect_clicked(move |_| {
-            if apply_setting(&st, "key_text_color", "default").is_ok() {
-                // Rebuild the page so the color swatch shows the theme color
-                // again instead of the old custom color.
-                reopen_on_page(&st, SettingsPage::Appearance.name());
-            }
-        });
-    }
-    key_color_box.append(&key_color);
-    key_color_box.append(&key_color_reset);
+    let key_color_box = color_picker(
+        state,
+        initial_key_color,
+        "key_text_color",
+        SettingsPage::Appearance.name(),
+    );
     key_color_box.set_halign(Align::End);
     appearance.add(
         strings.settings_key_text_color,
@@ -325,6 +364,63 @@ pub(super) fn keyboard_page(
     let grid_state = Rc::clone(state);
     let mut keyboard = PageBuilder::new(SettingsPage::Keyboard, Rc::clone(&rows));
     keyboard.section(strings.settings_section_layout);
+    // Letter layout: well-known regional key orders for Latin and Arabic.
+    let layout_labels = [
+        strings.settings_letter_layout_auto,
+        strings.settings_letter_layout_qwerty,
+        strings.settings_letter_layout_qwertz,
+        strings.settings_letter_layout_azerty,
+        strings.settings_letter_layout_dvorak,
+        strings.settings_letter_layout_colemak,
+        strings.settings_letter_layout_arabic,
+        strings.settings_letter_layout_arabic_alpha,
+    ];
+    let layout_values = domain::config::LETTER_LAYOUTS;
+    let layout_box = DropDown::from_strings(&layout_labels);
+    layout_box.set_halign(Align::End);
+    layout_box.set_selected(
+        layout_values
+            .iter()
+            .position(|value| *value == config.keyboard.letter_layout)
+            .unwrap_or(0) as u32,
+    );
+    {
+        let st = Rc::clone(state);
+        layout_box.connect_selected_notify(move |combo| {
+            let value = layout_values
+                .get(combo.selected() as usize)
+                .copied()
+                .unwrap_or(domain::config::LETTER_LAYOUT_AUTO);
+            let _ = apply_setting(&st, "letter_layout", value);
+        });
+    }
+    keyboard.add(strings.settings_letter_layout, &layout_box, "letter_layout");
+    // When the keyboard shows up: always, for text fields, or on touch screens.
+    let show_labels = [
+        strings.settings_show_on_input_always,
+        strings.settings_show_on_input_text,
+        strings.settings_show_on_input_touch,
+    ];
+    let show_values = domain::config::SHOW_ON_INPUT_MODES;
+    let show_box = DropDown::from_strings(&show_labels);
+    show_box.set_halign(Align::End);
+    show_box.set_selected(
+        show_values
+            .iter()
+            .position(|value| *value == config.keyboard.show_on_input)
+            .unwrap_or(0) as u32,
+    );
+    {
+        let st = Rc::clone(state);
+        show_box.connect_selected_notify(move |combo| {
+            let value = show_values
+                .get(combo.selected() as usize)
+                .copied()
+                .unwrap_or(domain::config::SHOW_ON_INPUT_ALWAYS);
+            let _ = apply_setting(&st, "show_on_input", value);
+        });
+    }
+    keyboard.add(strings.settings_show_on_input, &show_box, "show_on_input");
     for (title, key, active) in [
         (
             strings.settings_emoji_button,
@@ -372,6 +468,57 @@ pub(super) fn keyboard_page(
     ] {
         keyboard.switch(&grid_state, title, key, active);
     }
+    // Writing style and physical-keyboard options. Labels follow the UI
+    // language (Arabic/English) and stay inside this section.
+    let ar_ui = state.borrow().lang == Lang::Ar;
+    let style_title = if ar_ui {
+        "نمط الكتابة العربية"
+    } else {
+        "Arabic writing style"
+    };
+    let style_labels: Vec<&'static str> = domain::arabic_styles::STYLES
+        .iter()
+        .map(|style| domain::arabic_styles::style_name(style))
+        .collect();
+    let style_box = DropDown::from_strings(&style_labels);
+    style_box.set_halign(Align::End);
+    style_box.set_selected(
+        domain::arabic_styles::STYLES
+            .iter()
+            .position(|style| *style == config.keyboard.arabic_style)
+            .unwrap_or(0) as u32,
+    );
+    {
+        let st = Rc::clone(state);
+        style_box.connect_selected_notify(move |combo| {
+            let value = domain::arabic_styles::STYLES
+                .get(combo.selected() as usize)
+                .copied()
+                .unwrap_or(domain::arabic_styles::STYLE_OFF);
+            let _ = apply_setting(&st, "arabic_style", value);
+        });
+    }
+    keyboard.add(style_title, &style_box, "arabic_style");
+    keyboard.switch(
+        &grid_state,
+        if ar_ui {
+            "رموز النقر المطول"
+        } else {
+            "Long-press symbols"
+        },
+        "long_press_symbols",
+        config.long_press.symbols,
+    );
+    keyboard.switch(
+        &grid_state,
+        if ar_ui {
+            "إغلاق الكيبورد عند ضغط مفتاح حقيقي"
+        } else {
+            "Hide when a physical key is pressed"
+        },
+        "hide_on_physical_key",
+        config.keyboard.hide_on_physical_key,
+    );
     keyboard.section(strings.settings_section_long_press);
     keyboard.switch(
         &grid_state,
@@ -387,6 +534,354 @@ pub(super) fn keyboard_page(
         f64::from(LONG_PRESS_DELAY_MAX_MS),
         f64::from(config.long_press.delay_ms),
     );
+    keyboard.section(strings.settings_section_gifs);
+    keyboard.switch(
+        &grid_state,
+        strings.settings_gif_enabled,
+        "gif_enabled",
+        config.gifs.enabled,
+    );
+    let provider_labels = ["KLIPY", "GIPHY", "Tenor", "Custom"];
+    let provider_values = domain::config::GIF_PROVIDERS;
+    let provider_box = DropDown::from_strings(&provider_labels);
+    provider_box.set_halign(Align::End);
+    provider_box.set_selected(
+        provider_values
+            .iter()
+            .position(|value| *value == config.gifs.provider)
+            .unwrap_or(0) as u32,
+    );
+    {
+        let st = Rc::clone(state);
+        provider_box.connect_selected_notify(move |combo| {
+            let value = provider_values
+                .get(combo.selected() as usize)
+                .copied()
+                .unwrap_or(domain::config::GIF_PROVIDER_KLIPY);
+            if apply_setting(&st, "gif_provider", value).is_ok() {
+                reopen_on_page(&st, SettingsPage::Keyboard.name());
+            }
+        });
+    }
+    keyboard.add(strings.settings_gif_provider, &provider_box, "gif_provider");
+    let gif_endpoint = Entry::new();
+    gif_endpoint.set_placeholder_text(Some("https://example.com"));
+    gif_endpoint.set_text(config.gifs.endpoint.as_deref().unwrap_or(""));
+    gif_endpoint.set_width_chars(18);
+    gif_endpoint.set_max_width_chars(32);
+    gif_endpoint.set_halign(Align::End);
+    {
+        let st = Rc::clone(state);
+        let entry = gif_endpoint.clone();
+        gif_endpoint.connect_activate(move |_| {
+            let _ = apply_setting(&st, "gif_endpoint", entry.text().trim());
+        });
+    }
+    keyboard.add(strings.settings_gif_endpoint, &gif_endpoint, "gif_endpoint");
+    let gif_key = Entry::new();
+    gif_key.set_placeholder_text(Some(strings.settings_gif_hint));
+    gif_key.set_text(config.gifs.api_key.as_deref().unwrap_or(""));
+    gif_key.set_width_chars(18);
+    gif_key.set_max_width_chars(32);
+    gif_key.set_halign(Align::End);
+    {
+        let st = Rc::clone(state);
+        let entry = gif_key.clone();
+        gif_key.connect_activate(move |_| {
+            let _ = apply_setting(&st, "gif_key", entry.text().trim());
+        });
+    }
+    keyboard.add(strings.settings_gif_key, &gif_key, "gif_key");
+    keyboard.note(strings.settings_gif_hint);
+
+    // Voice input: pick the primary offline provider model and download any
+    // of the offered models (tiny, base, small) with one click.
+    keyboard.section(strings.settings_section_voice);
+    let voice_models = domain::voice::MODELS;
+    let voice_box = DropDown::from_strings(&["tiny", "base", "small"]);
+    voice_box.set_halign(Align::End);
+    voice_box.set_selected(
+        voice_models
+            .iter()
+            .position(|entry| entry.id == config.voice.model)
+            .unwrap_or(1) as u32,
+    );
+    {
+        let st = Rc::clone(state);
+        voice_box.connect_selected_notify(move |combo| {
+            let id = voice_models
+                .get(combo.selected() as usize)
+                .map(|entry| entry.id)
+                .unwrap_or(domain::voice::DEFAULT_MODEL);
+            let _ = apply_setting(&st, "voice_model", id);
+        });
+    }
+    keyboard.add(strings.settings_voice_model, &voice_box, "voice_model");
+    let voice_panel = GtkBox::new(Orientation::Vertical, 6);
+    let voice_status = Label::new(Some(""));
+    voice_status.add_css_class("vk-settings-note");
+    voice_status.set_halign(Align::Start);
+    voice_status.set_xalign(0.0);
+    voice_status.set_wrap(true);
+    let voice_busy = Rc::new(std::cell::Cell::new(false));
+    for entry in voice_models {
+        let row = GtkBox::new(Orientation::Horizontal, 8);
+        let installed = domain::voice::is_model_installed(entry);
+        let state_text = if installed {
+            strings.settings_voice_installed
+        } else {
+            strings.settings_voice_missing
+        };
+        let name = Label::new(Some(&format!(
+            "{} ({}) · {} — {state_text}",
+            entry.id,
+            entry.file,
+            format_bytes(entry.approx_bytes)
+        )));
+        name.set_halign(Align::Start);
+        name.set_xalign(0.0);
+        name.set_hexpand(true);
+        name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let button =
+            Button::with_label(&format!("{} {}", strings.settings_voice_download, entry.id));
+        button.set_focus_on_click(false);
+        button.set_visible(!installed);
+        {
+            let st = Rc::clone(state);
+            let status = voice_status.clone();
+            let busy = Rc::clone(&voice_busy);
+            let text = VoiceDownloadText {
+                downloading: strings.voice_downloading,
+                downloaded: strings.voice_downloaded,
+                failed: strings.voice_download_failed,
+            };
+            button.connect_clicked(move |_| {
+                wire_voice_download(
+                    &st,
+                    &status,
+                    entry.id,
+                    "model_downloaded",
+                    VoiceDownloadText {
+                        downloading: text.downloading,
+                        downloaded: text.downloaded,
+                        failed: text.failed,
+                    },
+                    Rc::clone(&busy),
+                    move || crate::voice_ui::download_voice_model(entry),
+                );
+            });
+        }
+        row.append(&name);
+        row.append(&button);
+        voice_panel.append(&row);
+    }
+    // whisper.cpp engine: one click downloads the official Windows build,
+    // verifies its checksum and installs whisper-cli.exe with its DLLs next
+    // to the models. Other systems install whisper-cli with their package
+    // manager, so the row is Windows-only.
+    #[cfg(target_os = "windows")]
+    {
+        let row = GtkBox::new(Orientation::Horizontal, 8);
+        let installed = platform::voice::whisper_cli_path().is_some();
+        let state_text = if installed {
+            strings.settings_voice_installed
+        } else {
+            strings.settings_voice_missing
+        };
+        let name = Label::new(Some(&format!(
+            "whisper-cli (whisper.cpp {}) · {} — {state_text}",
+            platform::voice::ENGINE_VERSION,
+            format_bytes(platform::voice::ENGINE_APPROX_BYTES)
+        )));
+        name.set_halign(Align::Start);
+        name.set_xalign(0.0);
+        name.set_hexpand(true);
+        name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let button =
+            Button::with_label(&format!("{} whisper-cli", strings.settings_voice_download));
+        button.set_focus_on_click(false);
+        button.set_visible(!installed);
+        {
+            let st = Rc::clone(state);
+            let status = voice_status.clone();
+            let busy = Rc::clone(&voice_busy);
+            let text = VoiceDownloadText {
+                downloading: strings.voice_engine_downloading,
+                downloaded: strings.voice_engine_downloaded,
+                failed: strings.voice_engine_download_failed,
+            };
+            button.connect_clicked(move |_| {
+                wire_voice_download(
+                    &st,
+                    &status,
+                    "whisper-cli",
+                    "engine_downloaded",
+                    VoiceDownloadText {
+                        downloading: text.downloading,
+                        downloaded: text.downloaded,
+                        failed: text.failed,
+                    },
+                    Rc::clone(&busy),
+                    crate::voice_ui::download_voice_engine,
+                );
+            });
+        }
+        row.append(&name);
+        row.append(&button);
+        voice_panel.append(&row);
+    }
+    voice_panel.append(&voice_status);
+    keyboard.widget_row(
+        &voice_panel,
+        &format!(
+            "{} voice model tiny base small {}",
+            strings.settings_section_voice, strings.settings_voice_download
+        ),
+        false,
+    );
+    keyboard.note(strings.voice_unavailable);
+
+    // Toolbar editor: visibility checkbox and up/down order buttons for every
+    // toolbar button. Changes save through `toolbar_items` and refresh the
+    // live toolbar at once.
+    keyboard.section(if ar_ui {
+        "تعديل الشريط العلوي"
+    } else {
+        "Top toolbar"
+    });
+    let toolbar_panel = GtkBox::new(Orientation::Vertical, 4);
+    let mut order: Vec<&'static str> = config
+        .keyboard
+        .toolbar_items
+        .split(',')
+        .filter_map(|id| {
+            domain::config::TOOLBAR_IDS
+                .iter()
+                .copied()
+                .find(|known| *known == id.trim())
+        })
+        .collect();
+    if order.is_empty() {
+        order.extend(domain::config::DEFAULT_TOOLBAR_ITEMS.split(','));
+    }
+    let label_for = |id: &str| -> String {
+        let ar = ar_ui;
+        match (id, ar) {
+            ("keypad", true) => "لوحة الرموز / إغلاق".into(),
+            ("keypad", false) => "Symbols / Close".into(),
+            ("expand", true) => "تكبير / تصغير".into(),
+            ("expand", false) => "Expand / Collapse".into(),
+            ("clip", true) => "الحافظة".into(),
+            ("clip", false) => "Clipboard".into(),
+            ("edit", true) => "تحرير النص".into(),
+            ("edit", false) => "Text editing".into(),
+            ("translate", true) => "الترجمة".into(),
+            ("translate", false) => "Translate".into(),
+            ("voice", true) => "الصوت".into(),
+            ("voice", false) => "Voice".into(),
+            ("emoji", true) => "الإيموجي".into(),
+            ("emoji", false) => "Emoji".into(),
+            ("fn", true) => "أزرار الوظائف".into(),
+            ("fn", false) => "Function keys".into(),
+            ("phone", true) => "لوحة الهاتف".into(),
+            ("phone", false) => "Phone pad".into(),
+            ("settings", true) => "الإعدادات".into(),
+            ("settings", false) => "Settings".into(),
+            _ => id.to_string(),
+        }
+    };
+    let mut all_order = order.clone();
+    for id in domain::config::TOOLBAR_IDS {
+        if !all_order.contains(&id) {
+            all_order.push(id);
+        }
+    }
+    for id in all_order {
+        let row = GtkBox::new(Orientation::Horizontal, 6);
+        let check = gtk::CheckButton::new();
+        check.set_active(order.contains(&id));
+        {
+            let st = Rc::clone(state);
+            let id = id.to_string();
+            let current_order = order.clone();
+            check.connect_toggled(move |button| {
+                let mut next = current_order.clone();
+                if button.is_active() {
+                    if !next.contains(&id.as_str()) {
+                        next.push(&id);
+                    }
+                } else {
+                    next.retain(|entry| *entry != id);
+                }
+                if next.is_empty() {
+                    button.set_active(true);
+                    return;
+                }
+                let value = next.join(",");
+                if apply_setting(&st, "toolbar_items", &value).is_ok() {
+                    reopen_on_page(&st, SettingsPage::Keyboard.name());
+                }
+            });
+        }
+        row.append(&check);
+        let name = Label::new(Some(&label_for(id)));
+        name.set_halign(Align::Start);
+        name.set_xalign(0.0);
+        name.set_hexpand(true);
+        row.append(&name);
+        let position = order.iter().position(|entry| *entry == id);
+        let up = Button::with_label("↑");
+        let down = Button::with_label("↓");
+        up.set_sensitive(position.is_some_and(|index| index > 0));
+        down.set_sensitive(position.is_some_and(|index| index + 1 < order.len()));
+        {
+            let st = Rc::clone(state);
+            let current = order.clone();
+            let id = id.to_string();
+            up.connect_clicked(move |_| {
+                let mut next = current.clone();
+                if let Some(index) = next.iter().position(|entry| *entry == id)
+                    && index > 0
+                {
+                    next.swap(index - 1, index);
+                    let value = next.join(",");
+                    if apply_setting(&st, "toolbar_items", &value).is_ok() {
+                        reopen_on_page(&st, SettingsPage::Keyboard.name());
+                    }
+                }
+            });
+        }
+        {
+            let st = Rc::clone(state);
+            let current = order.clone();
+            let id = id.to_string();
+            down.connect_clicked(move |_| {
+                let mut next = current.clone();
+                if let Some(index) = next.iter().position(|entry| *entry == id)
+                    && index + 1 < next.len()
+                {
+                    next.swap(index, index + 1);
+                    let value = next.join(",");
+                    if apply_setting(&st, "toolbar_items", &value).is_ok() {
+                        reopen_on_page(&st, SettingsPage::Keyboard.name());
+                    }
+                }
+            });
+        }
+        row.append(&up);
+        row.append(&down);
+        toolbar_panel.append(&row);
+    }
+    keyboard.widget_row(
+        &toolbar_panel,
+        if ar_ui {
+            "ترتيب وإظهار أزرار الشريط العلوي"
+        } else {
+            "Toolbar button order and visibility"
+        },
+        false,
+    );
+
     // Long-press alternate editor: key label + space-separated symbols.
     // The title sits above the controls so long translations and placeholder
     // examples never push the settings grid wider than the window.
@@ -441,4 +936,17 @@ pub(super) fn keyboard_page(
     );
 
     keyboard
+}
+
+/// Human-readable byte size for model and engine rows (for example `148 MB`).
+fn format_bytes(bytes: u64) -> String {
+    const MB: f64 = 1024.0 * 1024.0;
+    let mb = bytes as f64 / MB;
+    if mb >= 1024.0 {
+        format!("{:.2} GB", mb / 1024.0)
+    } else if mb >= 10.0 {
+        format!("{mb:.0} MB")
+    } else {
+        format!("{mb:.1} MB")
+    }
 }

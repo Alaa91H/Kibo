@@ -7,17 +7,23 @@
 //! the file is not found, nothing is played; the keyboard never fails because
 //! of sound.
 
+#[cfg(not(target_os = "windows"))]
 use std::path::PathBuf;
+#[cfg(not(target_os = "windows"))]
 use std::process::{Command, Stdio};
+#[cfg(not(target_os = "windows"))]
 use std::sync::OnceLock;
 
+#[cfg(not(target_os = "windows"))]
 type Player = (&'static str, &'static [&'static str]);
 
+#[cfg(not(target_os = "windows"))]
 fn which(program: &str) -> bool {
     std::env::var_os("PATH")
         .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
 }
 
+#[cfg(not(target_os = "windows"))]
 fn player() -> Option<Player> {
     static PLAYER: OnceLock<Option<Player>> = OnceLock::new();
     *PLAYER.get_or_init(|| {
@@ -39,6 +45,7 @@ fn player() -> Option<Player> {
 
 /// Resolved click sound, cached after the first lookup so a key click never
 /// touches the filesystem.
+#[cfg(not(target_os = "windows"))]
 fn sound_path() -> Option<&'static PathBuf> {
     static PATH: OnceLock<Option<PathBuf>> = OnceLock::new();
     PATH.get_or_init(resolve_sound_path).as_ref()
@@ -46,6 +53,7 @@ fn sound_path() -> Option<&'static PathBuf> {
 
 /// First existing click sound: `$KIBO_DATA_DIR`, the XDG data directories,
 /// then `data/sounds/click.wav` next to the binary or the working directory.
+#[cfg(not(target_os = "windows"))]
 fn resolve_sound_path() -> Option<PathBuf> {
     let mut candidates = Vec::new();
     if let Some(dir) = std::env::var_os("KIBO_DATA_DIR").filter(|value| !value.is_empty()) {
@@ -74,14 +82,53 @@ fn resolve_sound_path() -> Option<PathBuf> {
 
 /// Resolve the sound file and the player once when the keyboard starts.
 pub(crate) fn warm_up() {
-    let _ = sound_path();
-    let _ = player();
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = sound_path();
+        let _ = player();
+    }
 }
 
-/// Play one click when the caller has `keyboard.key_sounds` enabled. Spawns
-/// the player with silent stdio and reaps it on a helper thread, so the GTK
-/// loop never waits for the sound.
+/// Windows playback through winmm `PlaySoundW` with the click WAV embedded in
+/// the executable: no external player is installed on a stock Windows system,
+/// so the session-player lookup above never found anything there. `SND_ASYNC`
+/// returns at once and the sound never blocks the GTK loop.
+#[cfg(target_os = "windows")]
+mod windows_click {
+    use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
+
+    static CLICK: &[u8] = include_bytes!("../../../data/sounds/click.wav");
+
+    pub(super) fn play() {
+        if CLICK.len() < 44 {
+            return;
+        }
+        // SAFETY: `PlaySoundW` with `SND_MEMORY` reads the RIFF image at the
+        // pointer until it returns; the static bytes stay alive forever and
+        // `SND_ASYNC` makes the call return immediately.
+        unsafe {
+            PlaySoundW(
+                CLICK.as_ptr().cast::<u16>(),
+                std::ptr::null_mut(),
+                SND_MEMORY | SND_ASYNC | SND_NODEFAULT,
+            );
+        }
+    }
+}
+
+/// Play one click when the caller has `keyboard.key_sounds` enabled. On
+/// Windows the embedded WAV plays through winmm; elsewhere it spawns the
+/// first available session player with silent stdio and reaps it on a helper
+/// thread, so the GTK loop never waits for the sound.
 pub(crate) fn play_click() {
+    #[cfg(target_os = "windows")]
+    windows_click::play();
+    #[cfg(not(target_os = "windows"))]
+    play_click_external();
+}
+
+#[cfg(not(target_os = "windows"))]
+fn play_click_external() {
     let Some((program, prefix)) = player() else {
         return;
     };

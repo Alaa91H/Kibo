@@ -7,6 +7,7 @@ pub(crate) fn apply_to_config(config: &mut domain::config::Config, parsed: Setti
         SettingValue::Margin(MarginSetting::Side, v) => kb.side_margin = v,
         SettingValue::Margin(MarginSetting::Bottom, v) => kb.bottom_margin = v,
         SettingValue::Flag(FlagSetting::AlwaysOnTop, v) => kb.always_on_top = v,
+        SettingValue::Flag(FlagSetting::AboveTaskbar, v) => kb.above_taskbar = v,
         SettingValue::Flag(FlagSetting::NumberRow, v) => kb.number_row = v,
         SettingValue::Flag(FlagSetting::Suggestions, v) => kb.suggestions = v,
         SettingValue::Flag(FlagSetting::Learning, v) => kb.learning = v,
@@ -32,6 +33,10 @@ pub(crate) fn apply_to_config(config: &mut domain::config::Config, parsed: Setti
         SettingValue::Flag(FlagSetting::NewlineKey, v) => kb.newline_key = v,
         SettingValue::Flag(FlagSetting::EmojiButton, v) => kb.emoji_button = v,
         SettingValue::Flag(FlagSetting::LanguageBesideSpace, v) => kb.language_beside_space = v,
+        SettingValue::Flag(FlagSetting::HideOnPhysicalKey, v) => kb.hide_on_physical_key = v,
+        SettingValue::Flag(FlagSetting::LongPressSymbols, v) => config.long_press.symbols = v,
+        SettingValue::ArabicStyle(v) => kb.arabic_style = v,
+        SettingValue::ToolbarItems(v) => kb.toolbar_items = v,
         SettingValue::Text(TextSetting::Provider, v) => {
             config.translation.provider = (!v.is_empty()).then_some(v)
         }
@@ -42,6 +47,13 @@ pub(crate) fn apply_to_config(config: &mut domain::config::Config, parsed: Setti
         SettingValue::Text(TextSetting::Language, v) => kb.language = v,
         SettingValue::Text(TextSetting::DigitStyle, v) => kb.digit_style = v,
         SettingValue::Text(TextSetting::PositionMode, v) => kb.position_mode = v,
+        SettingValue::Text(TextSetting::LetterLayout, v) => kb.letter_layout = v,
+        SettingValue::Text(TextSetting::ShowOnInput, v) => kb.show_on_input = v,
+        SettingValue::Text(TextSetting::GifProvider, v) => config.gifs.provider = v,
+        SettingValue::Flag(FlagSetting::GifEnabled, v) => config.gifs.enabled = v,
+        SettingValue::GifKey(v) => config.gifs.api_key = (!v.is_empty()).then_some(v),
+        SettingValue::GifEndpoint(v) => config.gifs.endpoint = (!v.is_empty()).then_some(v),
+        SettingValue::VoiceModel(v) => config.voice.model = v,
         SettingValue::KeyTextColor(v) => kb.key_text_color = v,
         SettingValue::InputLanguages(v) => kb.input_languages = v,
         SettingValue::Position(x, y) => {

@@ -150,6 +150,21 @@ pub(crate) fn attach_alternates(
     button.add_controller(press);
 }
 
+/// Shift/Caps Lock must see every tap, including the second tap of a fast
+/// double tap. GtkButton's own click gesture turns a fast double click into a
+/// single activation, so Shift is sent on each GestureClick release instead.
+pub(crate) fn attach_shift_tap(button: &Button, state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
+    let press = gtk::GestureClick::new();
+    press.set_button(1);
+    press.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let st = Rc::clone(state);
+    let kind = kind.clone();
+    press.connect_released(move |_, _, _, _| {
+        on_key_clicked(&st, &kind);
+    });
+    button.add_controller(press);
+}
+
 /// Hold an emoji that has skin tones: after the long-press delay a popup
 /// with the default glyph and the five skin variants opens above the key and
 /// stays while the finger is down. Sliding over an option highlights it;

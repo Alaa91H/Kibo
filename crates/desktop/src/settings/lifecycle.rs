@@ -92,6 +92,7 @@ pub(crate) fn close_settings(state: &Rc<RefCell<KeyboardApp>>) {
     let window = state.borrow().settings_window.clone();
     if let Some(window) = window {
         window.set_visible(false);
+        crate::settings_ui::stop_topmost_guard();
         crate::settings_ui::clear_handles(state);
         state.borrow().emit("VKBD settings closed");
     }
