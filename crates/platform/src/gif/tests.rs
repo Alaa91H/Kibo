@@ -5,6 +5,7 @@ use domain::translate::TranslateError;
 use std::sync::Mutex;
 
 /// Clipboard tests share one system clipboard; run them one at a time.
+#[cfg(target_os = "windows")]
 static CLIPBOARD_LOCK: Mutex<()> = Mutex::new(());
 
 struct FakeTransport {
