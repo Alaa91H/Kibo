@@ -11,7 +11,9 @@ mod suggestion_strip;
 use finish::finish_rows;
 use helpers::*;
 use key_style::{KeyStyle, apply_key_style};
-pub(crate) use scroll::{clear_clipboard_scroll, scroll_clipboard};
+pub(crate) use scroll::clear_clipboard_scroll;
+#[cfg(target_os = "windows")]
+pub(crate) use scroll::scroll_clipboard;
 use suggestion_strip::build_gif_suggestion_strip;
 
 /// Create the key buttons for the current layout, replacing the old rows.
