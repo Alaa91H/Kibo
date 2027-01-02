@@ -1,14 +1,18 @@
 # Rust build output
-target/
+/target/
 # Packaging output
-dist/
-build-flatpak/
+/dist/
+/build-flatpak/
 # Spike runtime artefacts
 spikes/.run/
 *.log
 
 # Local evidence reports
 phase0-report/
+
+# Local development notes
+*.local.md
+.local/
 
 # Editors / OS
 .idea/
@@ -19,4 +23,4 @@ phase0-report/
 __pycache__/
 
 # Packaging staging
-build/
+/build/

@@ -6,7 +6,7 @@ Kibo is released from `main` only. This document describes versioning, supported
 
 - Versions come only from git tags named `vMAJOR.MINOR.PATCH` (pre-release suffixes are allowed).
 - `Cargo.toml` keeps `0.0.0` as a placeholder. `scripts/set-version.sh` derives the version from the tag and updates `[workspace.package].version` and all four workspace crate entries in `Cargo.lock`.
-- Untagged builds package as `0.0.0`; CI derives and verifies the version from a `v*` tag and publishes only for tags.
+- Untagged builds package as `0.0.0`; CI derives the version once from a `v*` tag and passes it to every package job, and publishes only for tags.
 - Release history is recorded in `CHANGELOG.md`. Each tagged release publishes release notes taken verbatim from the matching version section.
 
 ## Supported targets
@@ -43,12 +43,13 @@ Linux desktop injection and focus-free windows require X11, Sway/wlroots or Hypr
 
 Linux artifacts follow the `<name>-<os>-<distribution>-<architecture>-<version>.<extension>` naming pattern, where `<distribution>` is `deb`, `rpm`, `arch`, `alpine`, `appimage`, `flatpak` or `generic` and `<architecture>` is `x86_64` or `aarch64`. Published releases include a single `SHA256SUMS` file and no per-asset `.sha256` sidecars.
 
-All native Linux packages install the binary to `/usr/bin/kibo`, private libraries to `/usr/lib/kibo`, data (including the bundled `fonts/ColorEmojiFont-Regular.ttf` color emoji font and its OFL license) to `/usr/share/kibo/data`, desktop files to `/usr/share/applications`, the official dark minimal icon to `/usr/share/icons/hicolor/scalable/apps/io.github.alaa91h.Kibo.svg`, AppStream metadata to `/usr/share/metainfo`, the manual page to `/usr/share/man/man1` and documentation to `/usr/share/doc/kibo`. Windows packaging uses `packaging/windows/kibo.ico`, macOS uses `packaging/macos/Kibo.icns`, and Android uses `android/res/drawable/ic_kibo.xml`.
+All native Linux packages install the binary to `/usr/bin/kibo`, private libraries to `/usr/lib/kibo`, data (including the bundled `fonts/ColorEmojiFont-Regular.ttf` color emoji font and its OFL license) to `/usr/share/kibo/data`, desktop files to `/usr/share/applications`, the official dark minimal icon to `/usr/share/icons/hicolor/scalable/apps/io.github.alaa91h.Kibo.svg`, AppStream metadata to `/usr/share/metainfo`, the manual page to `/usr/share/man/man1` and documentation to `/usr/share/doc/kibo`. Windows packaging uses `packaging/windows/kibo.ico`, macOS uses `packaging/macos/Kibo.icns`, and Android uses `android/res/drawable/ic_launcher.xml`.
 
 ## CI and release process
 
 `.github/workflows/ci.yml` is the single workflow file. It contains:
 
+- `version`: derives the release version once from a `v*` tag (`0.0.0` otherwise) with `scripts/set-version.sh` and exposes it as a job output.
 - `check`: formatting, Clippy with warnings denied, `cargo-deny` policy check, workspace unit tests, translation CLI suite and debug build.
 - `linux-packages`: Ubuntu 24.04 x86_64 and aarch64 builds of the tarball, Debian package, RPM, Arch package and AppImage, with version verification and artifact upload.
 - `alpine`: native Alpine 3.25 x86_64 and aarch64 builds of the Alpine package with simulated install check.
@@ -56,7 +57,7 @@ All native Linux packages install the binary to `/usr/bin/kibo`, private librari
 - `windows`: x86_64 UCRT64 and arm64 CLANGARM64 portable ZIP and Inno Setup 7 installer builds, with a silent install/tray/background/command/uninstall smoke test on Windows runners.
 - `macos`: x86_64 and arm64 bundles built against conda-forge GTK4, with dependency and signature verification.
 - `android`: universal APK build with manifest, SDK level and `classes.dex` checks.
-- `release`: tag-gated job that checks out the repository, downloads all artifacts, generates a single `SHA256SUMS` file, extracts the matching `CHANGELOG.md` section as release notes and publishes the GitHub release for a `v*` tag.
+- `release`: tag-gated job that checks out the repository, downloads all artifacts, generates a single `SHA256SUMS` file, extracts the matching `CHANGELOG.md` section as release notes and publishes the GitHub release for a `v*` tag (an existing release for the tag is updated with the current assets and notes).
 
 The workflow uses current action releases (`actions/checkout@v7.0.1`, `actions/cache@v6.1.0`, `actions/upload-artifact@v7.0.2`, `actions/download-artifact@v8.0.2`, `actions/setup-java@v6.3.0`, `Swatinem/rust-cache@v2.9.3`, `EmbarkStudios/cargo-deny-action@v2.1.5`, `msys2/setup-msys2@v2.35.0`) and Inno Setup 7.1.1.
 
