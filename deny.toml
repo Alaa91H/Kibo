@@ -13,11 +13,7 @@ unmaintained = "workspace"
 [bans]
 multiple-versions = "warn"
 wildcards = "allow"
-# ksni 0.4.0 still pins zruntime 0.2 while zbus 6 uses zruntime 0.3; both are
-# maintained releases and no single zruntime version satisfies both yet.
-skip = [
-    { crate = "zruntime@0.2.5", reason = "ksni 0.4.0 pins zruntime 0.2 while zbus 6 uses zruntime 0.3" },
-]
+skip = []
 # Everything comes from the workspace lockfile; ring provides the local
 # clipboard encryption.
 deny = []
