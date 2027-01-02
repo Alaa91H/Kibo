@@ -1,5 +1,6 @@
 //! Download, checksum and installation of the whisper.cpp engine.
 
+#[cfg(target_os = "windows")]
 use super::*;
 
 /// Approximate size of the official Windows whisper.cpp archive.

@@ -366,11 +366,11 @@ pub fn expected_bytes(model: &VoiceModel) -> Option<u64> {
 }
 
 mod engine;
-#[cfg(test)]
+pub use engine::download_engine;
+#[cfg(all(test, target_os = "windows"))]
 use engine::sha256_hex;
-pub use engine::{
-    ENGINE_APPROX_BYTES, ENGINE_DOWNLOAD_URL, ENGINE_SHA256, ENGINE_VERSION, download_engine,
-};
+#[cfg(target_os = "windows")]
+pub use engine::{ENGINE_APPROX_BYTES, ENGINE_DOWNLOAD_URL, ENGINE_SHA256, ENGINE_VERSION};
 
 #[cfg(test)]
 mod tests;
