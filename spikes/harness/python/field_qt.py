@@ -71,7 +71,7 @@ class Field(QWidget):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
-    ap.add_argument("--title", default="Kibo Field (Qt5)")
+    ap.add_argument("--title", default="Field (Qt5)")
     ap.add_argument("--initial", default="")
     args = ap.parse_args()
     app = QApplication([sys.argv[0]])

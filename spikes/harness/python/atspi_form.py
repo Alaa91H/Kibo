@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kibo Phase 0 S7 test form: a normal entry, a password entry and a button.
+"""Phase 0 S7 test form: a normal entry, a password entry and a button.
 
 Focus moves are driven by timers and logged with MARK lines so the spike log
 correlates AT-SPI events with the widget that received focus.
@@ -13,7 +13,7 @@ from gi.repository import GLib, Gtk  # noqa: E402
 
 class FormWindow(Gtk.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="Kibo AT-SPI test form")
+        super().__init__(application=app, title="AT-SPI test form")
         self.set_default_size(420, 220)
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -45,7 +45,7 @@ class FormWindow(Gtk.ApplicationWindow):
 
 class FormApp(Gtk.Application):
     def __init__(self):
-        super().__init__(application_id="io.github.alahu.KiboSpikeAtspiForm")
+        super().__init__(application_id="io.github.alahu.FieldForm")
 
     def do_activate(self):
         self.win = FormWindow(self)

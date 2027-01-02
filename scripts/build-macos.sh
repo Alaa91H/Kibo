@@ -63,6 +63,16 @@ export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
 export LIBRARY_PATH="$GTK_PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 export RUSTFLAGS="${RUSTFLAGS:-} -Lnative=$GTK_PREFIX/lib -C link-arg=-Wl,-headerpad_max_install_names"
 
+# When building from an exact v* tag, write that version into the workspace
+# manifest and lockfile so the binary reports the release version.
+VERSION_TAG="${GITHUB_REF_NAME:-}"
+if [[ "$VERSION_TAG" != v* ]]; then
+  VERSION_TAG=$(git -C "$ROOT" describe --tags --exact-match --match 'v*' 2>/dev/null || true)
+fi
+if [[ "$VERSION_TAG" == v* ]]; then
+  bash "$ROOT/scripts/set-version.sh" "$VERSION_TAG" >/dev/null
+fi
+
 if [ -n "$TARGET" ]; then
   cargo build --release --locked --target "$TARGET" -p desktop
   BIN="$ROOT/target/$TARGET/release/kibo"

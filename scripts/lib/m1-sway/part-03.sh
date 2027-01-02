@@ -264,7 +264,7 @@ sleep 0.3
 sleep 0.5
 "$KIBO" show > /dev/null 2>&1
 sleep 0.6
-swaymsg -q '[title="KiboField"] focus' 2>/dev/null
+swaymsg -q '[title="FieldWindow"] focus' 2>/dev/null
 sleep 0.2
 click_label "⌫"
 if wait_field "${TXT_AC1}the"; then pass "B3 hide clears the autocorrect undo (Backspace deletes one character, no old typo restored)"; else fail "B3 stale autocorrect undo after hide: got \"$(field_get text)\" expected \"${TXT_AC1}the\""; fi
@@ -288,7 +288,7 @@ PY
 # =====================================================================
 echo ""
 echo "=== Phase C: tray icon with mock StatusNotifierWatcher ==="
-SNI="$HOME/kibo-target-sni/debug/kibo-sni"
+SNI="$HOME/spike-target-sni/debug/sni"
 if [ -x "$SNI" ]; then
   "$SNI" --mock-watcher --run-for 40 > "$RT/mock-sni.log" 2>&1 &
   SNI_PID=$!

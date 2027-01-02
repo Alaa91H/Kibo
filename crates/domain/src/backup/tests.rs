@@ -31,7 +31,7 @@ fn tampered_data_or_checksum_is_rejected() {
     let mut bad_hex = bundle.clone();
     bad_hex.files.get_mut("config").unwrap().data = "zz".into();
     assert!(bad_hex.to_json().is_err());
-    assert!(BackupBundle::from_json("{\"kibo_backup\":99}").is_err());
+    assert!(BackupBundle::from_json("{\"backup_version\":99}").is_err());
     assert!(BackupBundle::from_json("not json").is_err());
 }
 
@@ -41,7 +41,7 @@ fn unknown_files_versions_and_oversize_are_rejected() {
     files.insert("secret".into(), b"x".to_vec());
     assert!(create_bundle(files, 1).is_err());
     let mut bundle = create_bundle(sample(), 1).expect("bundle");
-    bundle.kibo_backup = 2;
+    bundle.backup_version = 2;
     assert!(bundle.to_json().is_err());
     let big = vec![0u8; MAX_FILE_BYTES + 1];
     assert!(encode_entry(&big).is_err());

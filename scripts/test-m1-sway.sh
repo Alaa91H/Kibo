@@ -11,7 +11,7 @@ set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 SPIKES=$ROOT/spikes
 KIBO="$HOME/kibo-target-product/debug/kibo"
-INJECT="$HOME/kibo-target-inject/debug/kibo-inject"
+INJECT="$HOME/spike-target-inject/debug/inject"
 OUT=$ROOT/target/test-logs/sway
 LOG=$OUT/m1-sway.log
 mkdir -p "$OUT"

@@ -220,10 +220,7 @@ fn staging_path(target: &Path, index: usize) -> PathBuf {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| "file".into());
-    target.with_file_name(format!(
-        ".{name}.kibo-backup-{}-{index}.tmp",
-        std::process::id()
-    ))
+    target.with_file_name(format!(".{name}.backup-{}-{index}.tmp", std::process::id()))
 }
 
 fn stage_write(target: &Path, tmp: &Path, bytes: &[u8], private: bool) -> std::io::Result<()> {

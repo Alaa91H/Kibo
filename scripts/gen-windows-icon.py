@@ -4,7 +4,7 @@
 Pure Python (no Pillow or SVG tools): renders an anti-aliased 128-unit design
 space into multi-size Windows ICO and macOS ICNS files, and can write preview
 PNGs (--preview). The same geometry is mirrored in packaging/io.github.alaa91h.Kibo.svg
-(Linux, Flatpak, AppImage, deb, rpm) and android/res/drawable/ic_kibo.xml.
+(Linux, Flatpak, AppImage, deb, rpm) and android/res/drawable/ic_launcher.xml.
 """
 
 import math

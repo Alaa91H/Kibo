@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Kibo Phase 0, test S5 (input source) self-test.
-# Runs kibo-inputsrc against headless Sway (wlroots 0.17) and Xvfb + Openbox/XKB.
+# Phase 0, test S5 (input source) self-test.
+# Runs inputsrc against headless Sway (wlroots 0.17) and Xvfb + Openbox/XKB.
 # Evidence logs: target/test-logs/wsl-sway/inputsrc-selftest.log
 #                target/test-logs/xvfb/inputsrc-selftest.log
 set -u
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-BIN="${KIBO_INPUTSRC_BIN:-$HOME/kibo-target-inputsrc/debug/kibo-inputsrc}"
+BIN="${SPIKE_INPUTSRC_BIN:-$HOME/spike-target-inputsrc/debug/inputsrc}"
 SWAY_DIR="$ROOT/target/test-logs/wsl-sway"
 X11_DIR="$ROOT/target/test-logs/xvfb"
 mkdir -p "$SWAY_DIR" "$X11_DIR"
@@ -38,7 +38,7 @@ fi
 # A. Sway IPC adapter in headless Sway
 # ---------------------------------------------------------------------------
 {
-  echo "=== Kibo Phase 0 S5 input-source selftest: Sway adapter ==="
+  echo "=== Phase 0 S5 input-source selftest: Sway adapter ==="
   echo "# harness: WSL2 Ubuntu 24.04, headless Sway (WLR_BACKENDS=headless, pixman renderer)"
   echo "# note: no physical keyboard is attached to this headless compositor"
   echo "# date: $DATE"
@@ -50,13 +50,13 @@ fi
 
 echo "=== A. Sway IPC adapter (headless Sway) ==="
 
-RT=/tmp/kibo-rt-inputsrc
+RT=/tmp/spike-rt-inputsrc
 rm -rf "$RT"
 mkdir -p "$RT"
 chmod 700 "$RT"
-CONF=/tmp/kibo-inputsrc-sway.conf
+CONF=/tmp/spike-inputsrc-sway.conf
 printf 'xwayland disable\n' >"$CONF"
-SWAY_STDERR=/tmp/kibo-inputsrc-sway-stderr.log
+SWAY_STDERR=/tmp/spike-inputsrc-sway-stderr.log
 env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$RT" WLR_BACKENDS=headless WLR_RENDERER=pixman \
   WLR_LIBINPUT_NO_DEVICES=1 sway -c "$CONF" >"$SWAY_STDERR" 2>&1 &
 SWAY_PID=$!
@@ -81,7 +81,7 @@ else
   OUT=$("$BIN" detect 2>&1)
   RC=$?
   {
-    echo "\$ kibo-inputsrc detect"
+    echo "\$ inputsrc detect"
     echo "$OUT"
     echo "(exit=$RC)"
     echo
@@ -95,7 +95,7 @@ else
   OUT=$("$BIN" sway --check 2>&1)
   RC=$?
   {
-    echo "\$ kibo-inputsrc sway --check"
+    echo "\$ inputsrc sway --check"
     echo "$OUT"
     echo "(exit=$RC)"
     echo
@@ -108,10 +108,10 @@ else
   KEYBOARD_COUNT=$(echo "$OUT" | grep -oE 'keyboards=[0-9]+' | head -1 | cut -d= -f2)
   KEYBOARD_COUNT=${KEYBOARD_COUNT:-0}
 
-  OUT=$("$BIN" sway --next --identifier "kibo-no-such-keyboard" 2>&1)
+  OUT=$("$BIN" sway --next --identifier "no-such-keyboard" 2>&1)
   RC=$?
   {
-    echo "\$ kibo-inputsrc sway --next --identifier kibo-no-such-keyboard"
+    echo "\$ inputsrc sway --next --identifier no-such-keyboard"
     echo "$OUT"
     echo "(exit=$RC)"
     echo
@@ -126,7 +126,7 @@ else
     OUT=$("$BIN" sway --next 2>&1)
     RC=$?
     {
-      echo "\$ kibo-inputsrc sway --next"
+      echo "\$ inputsrc sway --next"
       echo "$OUT"
       echo "(exit=$RC)"
       echo
@@ -138,7 +138,7 @@ else
     fi
 
     {
-      echo "\$ kibo-inputsrc sway --watch --seconds 3   (trigger: second process runs --next after 0.8s)"
+      echo "\$ inputsrc sway --watch --seconds 3   (trigger: second process runs --next after 0.8s)"
       (sleep 0.8 && "$BIN" sway --next) &
       "$BIN" sway --watch --seconds 3 2>&1
       wait
@@ -153,7 +153,7 @@ else
     OUT=$("$BIN" sway --next 2>&1)
     RC=$?
     {
-      echo "\$ kibo-inputsrc sway --next"
+      echo "\$ inputsrc sway --next"
       echo "$OUT"
       echo "(exit=$RC)"
       echo
@@ -167,7 +167,7 @@ else
     OUT=$("$BIN" sway --watch --seconds 1 2>&1)
     RC=$?
     {
-      echo "\$ kibo-inputsrc sway --watch --seconds 1"
+      echo "\$ inputsrc sway --watch --seconds 1"
       echo "$OUT"
       echo "(exit=$RC)"
       echo
@@ -188,7 +188,7 @@ fi
 # B. X11 XKB adapter under Xvfb
 # ---------------------------------------------------------------------------
 {
-  echo "=== Kibo Phase 0 S5 input-source selftest: X11 XKB adapter ==="
+  echo "=== Phase 0 S5 input-source selftest: X11 XKB adapter ==="
   echo "# harness: WSL2 Ubuntu 24.04, Xvfb :92 (1280x800x24 -noreset) + XKB keymap us,ara"
   echo "# date: $DATE"
   echo "# uname: $UNAME"
@@ -203,7 +203,7 @@ DISP=:92
 rm -f /tmp/.X92-lock /tmp/.X11-unix/X92
 # -noreset keeps the XKB keymap across client disconnects (each CLI run is a
 # separate X client; without -noreset Xvfb resets to the default keymap).
-Xvfb "$DISP" -screen 0 1280x800x24 -nolisten tcp -noreset >/tmp/kibo-inputsrc-xvfb.log 2>&1 &
+Xvfb "$DISP" -screen 0 1280x800x24 -nolisten tcp -noreset >/tmp/spike-inputsrc-xvfb.log 2>&1 &
 XVFB_PID=$!
 for _ in $(seq 1 60); do
   if DISPLAY="$DISP" xdpyinfo >/dev/null 2>&1; then break; fi
@@ -212,9 +212,9 @@ done
 
 if ! DISPLAY="$DISP" xdpyinfo >/dev/null 2>&1; then
   fail "Xvfb did not start on $DISP"
-  echo "FAIL: Xvfb did not start; see /tmp/kibo-inputsrc-xvfb.log" >>"$X11_LOG"
+  echo "FAIL: Xvfb did not start; see /tmp/spike-inputsrc-xvfb.log" >>"$X11_LOG"
 else
-  DISPLAY="$DISP" setxkbmap -layout us,ara >/tmp/kibo-inputsrc-setxkbmap.log 2>&1
+  DISPLAY="$DISP" setxkbmap -layout us,ara >/tmp/spike-inputsrc-setxkbmap.log 2>&1
   export DISPLAY="$DISP"
   export XDG_SESSION_TYPE=x11
   unset WAYLAND_DISPLAY SWAYSOCK I3SOCK
@@ -228,7 +228,7 @@ else
   OUT=$("$BIN" detect 2>&1)
   RC=$?
   {
-    echo "\$ kibo-inputsrc detect"
+    echo "\$ inputsrc detect"
     echo "$OUT"
     echo "(exit=$RC)"
     echo
@@ -242,7 +242,7 @@ else
   OUT=$("$BIN" x11 --check 2>&1)
   RC=$?
   {
-    echo "\$ kibo-inputsrc x11 --check"
+    echo "\$ inputsrc x11 --check"
     echo "$OUT"
     echo "(exit=$RC)"
     echo
@@ -256,7 +256,7 @@ else
   OUT=$("$BIN" x11 --next 2>&1)
   RC=$?
   {
-    echo "\$ kibo-inputsrc x11 --next"
+    echo "\$ inputsrc x11 --next"
     echo "$OUT"
     echo "(exit=$RC)"
     echo
@@ -270,7 +270,7 @@ else
   OUT=$("$BIN" x11 --check 2>&1)
   RC=$?
   {
-    echo "\$ kibo-inputsrc x11 --check   (separate process re-read)"
+    echo "\$ inputsrc x11 --check   (separate process re-read)"
     echo "$OUT"
     echo "(exit=$RC)"
     echo
@@ -283,18 +283,18 @@ else
 
   # Watch: start watching (initial group=1), then trigger an external change.
   # External client: xdotool sends the ISO_Next_Group keysym (XKB group action).
-  WATCH_OUT=/tmp/kibo-inputsrc-x11-watch.log
+  WATCH_OUT=/tmp/spike-inputsrc-x11-watch.log
   : >"$WATCH_OUT"
   "$BIN" x11 --watch --seconds 3 >"$WATCH_OUT" 2>&1 &
   WATCH_PID=$!
   sleep 0.9
-  DISPLAY="$DISP" xdotool key ISO_Next_Group >/tmp/kibo-inputsrc-xdotool.log 2>&1
+  DISPLAY="$DISP" xdotool key ISO_Next_Group >/tmp/spike-inputsrc-xdotool.log 2>&1
   wait "$WATCH_PID" 2>/dev/null
   TRIGGER="xdotool key ISO_Next_Group (separate X client)"
   if ! grep -q "^event group=" "$WATCH_OUT"; then
-    # Fallback external client: a second kibo-inputsrc process (same public XKB API).
+    # Fallback external client: a second inputsrc process (same public XKB API).
     "$BIN" x11 --next >/dev/null 2>&1
-    WATCH2_OUT=/tmp/kibo-inputsrc-x11-watch2.log
+    WATCH2_OUT=/tmp/spike-inputsrc-x11-watch2.log
     : >"$WATCH2_OUT"
     CURRENT_GROUP=$("$BIN" x11 --check 2>&1 | grep -oE 'group=[0-9]+' | head -1 | cut -d= -f2)
     "$BIN" x11 --watch --seconds 3 >"$WATCH2_OUT" 2>&1 &
@@ -305,11 +305,11 @@ else
     # Only keep the second watch log if it captured an event.
     if grep -q "^event group=" "$WATCH2_OUT"; then
       cp "$WATCH2_OUT" "$WATCH_OUT"
-      TRIGGER="second kibo-inputsrc process (xdotool ISO_Next_Group produced no StateNotify on Xvfb; watch started at group=${CURRENT_GROUP:-?})"
+      TRIGGER="second inputsrc process (xdotool ISO_Next_Group produced no StateNotify on Xvfb; watch started at group=${CURRENT_GROUP:-?})"
     fi
   fi
   {
-    echo "\$ kibo-inputsrc x11 --watch --seconds 3   (external trigger: $TRIGGER)"
+    echo "\$ inputsrc x11 --watch --seconds 3   (external trigger: $TRIGGER)"
     cat "$WATCH_OUT"
     echo
   } >>"$X11_LOG"

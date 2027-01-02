@@ -90,7 +90,7 @@ start_field
 sleep 0.3
 "$KIBO" show > /dev/null 2>&1
 sleep 0.4
-swaymsg -q '[title="KiboField"] focus' 2>/dev/null
+swaymsg -q '[title="FieldWindow"] focus' 2>/dev/null
 sleep 0.2
 click_label "Space"; sleep 0.2
 click_label "Space"; sleep 0.3
@@ -215,7 +215,7 @@ sleep 0.2
 sleep 0.3
 "$KIBO" show > /dev/null 2>&1
 sleep 0.4
-swaymsg -q '[title="KiboField"] focus' 2>/dev/null
+swaymsg -q '[title="FieldWindow"] focus' 2>/dev/null
 sleep 0.2
 if [ "$(geom page)" = "letters" ]; then pass "F hide cancels an unfinished emoji search"; else fail "F page after hide during search: $(geom page)"; fi
 click_label "a"

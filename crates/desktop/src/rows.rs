@@ -46,21 +46,25 @@ pub(crate) fn request_rebuild(state: &Rc<RefCell<KeyboardApp>>) {
 mod bubble;
 mod build;
 mod clipboard;
+mod clipboard_actions;
 mod geometry;
 mod gestures;
 mod injection;
 mod keys;
 mod style_menu;
+mod toolbar_state;
 mod typing;
 
 pub(crate) use bubble::*;
 pub(crate) use build::*;
 pub(crate) use clipboard::*;
+pub(crate) use clipboard_actions::*;
 pub(crate) use geometry::*;
 pub(crate) use gestures::*;
 pub(crate) use injection::*;
 pub(crate) use keys::*;
 pub(crate) use style_menu::*;
+pub(crate) use toolbar_state::*;
 pub(crate) use typing::*;
 
 #[cfg(test)]

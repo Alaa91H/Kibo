@@ -27,7 +27,7 @@ final class ImeStatus {
             return false;
         }
         for (InputMethodInfo info : methods) {
-            if (isKiboMethod(context, info)) {
+            if (isImeMethod(context, info)) {
                 return true;
             }
         }
@@ -38,7 +38,7 @@ final class ImeStatus {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             InputMethodInfo current = Api34.currentInputMethod(context);
             if (current != null) {
-                return isKiboMethod(context, current);
+                return isImeMethod(context, current);
             }
         }
         try {
@@ -47,16 +47,16 @@ final class ImeStatus {
             String packageName = context.getPackageName();
             return current != null
                     && (current.startsWith(packageName + "/")
-                    || current.startsWith(KiboImeService.class.getName()));
+                    || current.startsWith(ImeService.class.getName()));
         } catch (SecurityException error) {
             return false;
         }
     }
 
-    private static boolean isKiboMethod(Context context, InputMethodInfo info) {
+    private static boolean isImeMethod(Context context, InputMethodInfo info) {
         return info != null
                 && context.getPackageName().equals(info.getPackageName())
-                && KiboImeService.class.getName().equals(info.getServiceName());
+                && ImeService.class.getName().equals(info.getServiceName());
     }
 
     @android.annotation.TargetApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)

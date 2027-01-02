@@ -116,6 +116,18 @@ cp data/emoji.json data/kaomoji.json "$OUT/assets/"
   --version-code "$VERSION_CODE" \
   --version-name "$VERSION"
 
+# javac/java on Windows use ';' between classpath entries and Windows paths.
+OUT_CP="$OUT"
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    CP_SEP=';'
+    if command -v cygpath >/dev/null 2>&1; then
+      OUT_CP=$(cygpath -w "$OUT")
+    fi
+    ;;
+  *) CP_SEP=':' ;;
+esac
+
 SOURCES=$(find android/java "$OUT/gen" -name '*.java' | sort)
 # shellcheck disable=SC2086
 "$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:all,-options -classpath "$PLATFORM_JAR" -d "$OUT/classes" $SOURCES
@@ -126,12 +138,12 @@ if [ -n "$TEST_SOURCES" ]; then
   mkdir -p "$OUT/classes-test"
   # shellcheck disable=SC2086
   "$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:all,-options \
-    -classpath "$PLATFORM_JAR:$OUT/classes" -d "$OUT/classes-test" $TEST_SOURCES
+    -classpath "$PLATFORM_JAR${CP_SEP}$OUT_CP/classes" -d "$OUT/classes-test" $TEST_SOURCES
   for test_file in $(find android/test -name '*Test.java' | sort); do
     rel="${test_file#android/test/}"
     test_class="${rel%.java}"
     test_class="${test_class//\//.}"
-    "$JAVA" -cp "$OUT/classes-test:$OUT/classes" "$test_class"
+    "$JAVA" -cp "$OUT_CP/classes-test${CP_SEP}$OUT_CP/classes" "$test_class"
   done
 fi
 "$D8" --release --min-api 21 --lib "$PLATFORM_JAR" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class' | sort)

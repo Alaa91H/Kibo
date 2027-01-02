@@ -120,7 +120,7 @@ class FieldApp(Gtk.Application):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
-    ap.add_argument("--title", default="Kibo Field (GTK4)")
+    ap.add_argument("--title", default="Field (GTK4)")
     ap.add_argument("--initial", default="")
     args = ap.parse_args()
     app = FieldApp(args.out, args.title, args.initial)

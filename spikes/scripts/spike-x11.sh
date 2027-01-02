@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Kibo Phase 0 — X11 session (Xvfb + openbox): S1, S2, S3, S4 with XTest injection
+# Phase 0 — X11 session (Xvfb + openbox): S1, S2, S3, S4 with XTest injection
 # and the GTK4 overlay using WM_HINTS input=False + _NET_WM_STATE_ABOVE.
 set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 SPIKES=$ROOT/spikes
-INJECT="$HOME/kibo-target-inject/debug/kibo-inject"
-OVERLAY="$HOME/kibo-target-overlay/debug/kibo-overlay"
+INJECT="$HOME/spike-target-inject/debug/inject"
+OVERLAY="$HOME/spike-target-overlay/debug/overlay"
 OUT=$ROOT/target/test-logs/xvfb
 LOG=$OUT/x11-spike.log
 mkdir -p "$OUT"
@@ -17,14 +17,14 @@ fail() { echo "FAIL $*"; FAIL=$((FAIL+1)); }
 check_eq() { if [ "$2" = "$3" ]; then pass "$1 text=\"$3\""; else fail "$1 expected=\"$2\" got=\"$3\""; fi; }
 expect_near() { local d=$(( $2 > $3 ? $2 - $3 : $3 - $2 )); if [ "$d" -le "$4" ]; then pass "$1 ($3 ~ $2)"; else fail "$1 expected≈$2 got=$3"; fi; }
 
-echo "=== Kibo Phase 0: X11 spike (Xvfb + openbox) ==="
+echo "=== Phase 0: X11 spike (Xvfb + openbox) ==="
 echo "date: $(date -u +%FT%TZ)"
 echo "kernel: $(uname -sr)"
 echo "xvfb: $(Xvfb -version 2>&1 | grep -m1 'X.Org X Server' | tr -d '\n')"
 echo "openbox: $(openbox --version 2>&1 | head -1)"
 echo "gtk: $(pkg-config --modversion gtk4)"
 
-RT=$(mktemp -d /tmp/kibo-rt-x11.XXXXXX); chmod 700 "$RT"
+RT=$(mktemp -d /tmp/spike-rt-x11.XXXXXX); chmod 700 "$RT"
 XVFB_PID=""; OB_PID=""; FIELD_PID=""; OV_PID=""
 cleanup() {
   exec 4>&- 2>/dev/null
@@ -52,11 +52,11 @@ start_field() {
   stop_field
   rm -f "$RT/field.json" "$RT/field.log"
   GDK_BACKEND=x11 GTK_USE_PORTAL=0 GSK_RENDERER=cairo python3 "$SPIKES/harness/python/field_gtk.py" \
-    --out "$RT/field.json" --title "KiboField" >"$RT/field.log" 2>&1 &
+    --out "$RT/field.json" --title "Field" >"$RT/field.log" 2>&1 &
   FIELD_PID=$!
   for _ in $(seq 1 80); do [ -s "$RT/field.json" ] && break; sleep 0.1; done
   sleep 0.3
-  FIELD_XID=$(xdotool search --name '^KiboField$' 2>/dev/null | head -1)
+  FIELD_XID=$(xdotool search --name '^Field$' 2>/dev/null | head -1)
   [ -n "$FIELD_XID" ] && xdotool windowactivate --sync "$FIELD_XID" 2>/dev/null
   [ -n "$FIELD_XID" ] && xdotool windowfocus --sync "$FIELD_XID" 2>/dev/null
   for _ in $(seq 1 30); do [ "$(field_get active)" = "True" ] && break; sleep 0.1; done
@@ -253,12 +253,12 @@ echo "--- Qt5 field app (S1/S2) ---"
 stop_field
 rm -f "$RT/qt.json" "$RT/qt.log"
 GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb python3 "$SPIKES/harness/python/field_qt.py" \
-  --out "$RT/qt.json" --title "KiboFieldQt" >"$RT/qt.log" 2>&1 &
+  --out "$RT/qt.json" --title "FieldQt" >"$RT/qt.log" 2>&1 &
 QT_PID=$!
 QT_OK=0
 for _ in $(seq 1 40); do [ -s "$RT/qt.json" ] && { QT_OK=1; break; }; sleep 0.1; done
 if [ "$QT_OK" = "1" ]; then
-  QX=$(xdotool search --name '^KiboFieldQt$' 2>/dev/null | head -1)
+  QX=$(xdotool search --name '^FieldQt$' 2>/dev/null | head -1)
   xdotool windowactivate --sync "$QX" 2>/dev/null; xdotool windowfocus --sync "$QX" 2>/dev/null
   sleep 0.4
   for _ in $(seq 1 5); do "$INJECT" xtest-key --layout us --keysym a >/dev/null; done

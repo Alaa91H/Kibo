@@ -25,6 +25,16 @@ export PATH="$PREFIX/bin:$PATH"
 pkg-config --exists gtk4 || { echo "build-windows: GTK4 development files not found in $PREFIX" >&2; exit 1; }
 echo "GTK4 $(pkg-config --modversion gtk4) · $MSYSTEM"
 
+# When building from an exact v* tag, write that version into the workspace
+# manifest and lockfile so the binary reports the release version.
+VERSION_TAG="${GITHUB_REF_NAME:-}"
+if [[ "$VERSION_TAG" != v* ]]; then
+  VERSION_TAG=$(git -C "$ROOT" describe --tags --exact-match --match 'v*' 2>/dev/null || true)
+fi
+if [[ "$VERSION_TAG" == v* ]]; then
+  bash "$ROOT/scripts/set-version.sh" "$VERSION_TAG" >/dev/null
+fi
+
 cargo build --release --locked -p desktop
 EXE="$ROOT/target/release/kibo.exe"
 [ -f "$EXE" ] || { echo "build-windows: $EXE was not produced" >&2; exit 1; }

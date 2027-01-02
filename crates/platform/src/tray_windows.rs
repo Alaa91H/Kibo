@@ -42,7 +42,7 @@ pub struct TrayLabels {
     pub quit: &'static str,
 }
 
-const WINDOW_CLASS: &str = "Kibo.TrayWindow";
+const WINDOW_CLASS: &str = "Keyboard.TrayWindow";
 const WINDOW_TITLE: &str = "Kibo tray";
 const CALLBACK_MESSAGE: u32 = WM_APP + 1;
 const UPDATE_LABELS_MESSAGE: u32 = WM_APP + 2;

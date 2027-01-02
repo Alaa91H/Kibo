@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Kibo Phase 0 — run this on a REAL desktop session (GNOME Wayland, KDE Wayland,
 # Sway/Hyprland, X11/Xfce/Cinnamon) to collect capability evidence.
-# It builds the spikes, runs kibo-probe and the non-interactive checks that
+# It builds the spikes, runs probe and the non-interactive checks that
 # apply to the current session, and writes a report folder + tarball.
 #
 # Usage:  bash scripts/phase0-collect.sh
@@ -37,7 +37,7 @@ export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4}
 echo ""
 echo "=== build spikes ==="
 BUILD_FAIL=0
-for crate in kibo-probe kibo-inject kibo-overlay kibo-sni kibo-clip kibo-inputsrc kibo-atspi; do
+for crate in probe inject overlay sni clip inputsrc atspi; do
   target="$TARGET_ROOT/${crate#kibo-}"
   if CARGO_TARGET_DIR="$target" cargo build --manifest-path "$SPIKES/Cargo.toml" -p "$crate" >"$OUT/build-$crate.log" 2>&1; then
     echo "built $crate"
@@ -46,49 +46,49 @@ for crate in kibo-probe kibo-inject kibo-overlay kibo-sni kibo-clip kibo-inputsr
   fi
 done
 bin() { echo "$TARGET_ROOT/${1#kibo-}/debug/$1"; }
-PROBE=$(bin kibo-probe); SNI=$(bin kibo-sni); INPUTSRC=$(bin kibo-inputsrc); CLIP=$(bin kibo-clip); ATSPI=$(bin kibo-atspi); INJECT=$(bin kibo-inject)
+PROBE=$(bin probe); SNI=$(bin sni); INPUTSRC=$(bin inputsrc); CLIP=$(bin clip); ATSPI=$(bin atspi); INJECT=$(bin inject)
 
 echo ""
-echo "=== kibo-probe (text) ==="
+echo "=== probe (text) ==="
 "$PROBE" 2>&1
 echo ""
-echo "=== kibo-probe (json) ==="
+echo "=== probe (json) ==="
 "$PROBE" --json > "$OUT/probe.json" 2>&1 && cat "$OUT/probe.json"
 
 echo ""
 echo "=== session checks ==="
 if [ -n "${SWAYSOCK:-}" ] && [ -x "$INPUTSRC" ]; then
-  echo "--- kibo-inputsrc sway --check ---"; "$INPUTSRC" sway --check 2>&1; echo "exit=$?"
+  echo "--- inputsrc sway --check ---"; "$INPUTSRC" sway --check 2>&1; echo "exit=$?"
 fi
 if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
   echo "--- Hyprland present: layout adapter NOT implemented/verified in Phase 0 ---"
 fi
 if [ -x "$SNI" ]; then
-  echo "--- kibo-sni --check ---"; "$SNI" --check 2>&1; echo "exit=$?"
+  echo "--- sni --check ---"; "$SNI" --check 2>&1; echo "exit=$?"
 fi
 case "${XDG_SESSION_TYPE:-}${WAYLAND_DISPLAY:-}" in
   *wayland*)
     if [ -x "$INPUTSRC" ] && [ -z "${SWAYSOCK:-}" ]; then
-      echo "--- kibo-inputsrc detect ---"; "$INPUTSRC" detect 2>&1
+      echo "--- inputsrc detect ---"; "$INPUTSRC" detect 2>&1
     fi
     ;;
 esac
 if [ "${XDG_SESSION_TYPE:-}" = "x11" ] || { [ -z "${WAYLAND_DISPLAY:-}" ] && [ -n "${DISPLAY:-}" ]; }; then
   if [ -x "$INPUTSRC" ]; then
-    echo "--- kibo-inputsrc x11 --check ---"; "$INPUTSRC" x11 --check 2>&1; echo "exit=$?"
+    echo "--- inputsrc x11 --check ---"; "$INPUTSRC" x11 --check 2>&1; echo "exit=$?"
   fi
   if [ -x "$CLIP" ]; then
-    echo "--- kibo-clip x11-watch (5s; copy something now to see an event) ---"
+    echo "--- clip x11-watch (5s; copy something now to see an event) ---"
     "$CLIP" x11-watch --seconds 5 2>&1; echo "exit=$?"
   fi
   if [ -x "$ATSPI" ]; then
-    echo "--- kibo-atspi (watch 6s; focus an entry and a password entry during this window) ---"
+    echo "--- atspi (watch 6s; focus an entry and a password entry during this window) ---"
     "$ATSPI" --watch --seconds 6 2>&1; echo "exit=$?"
   fi
 fi
 if [ -x "$INJECT" ]; then
-  echo "--- kibo-inject info (layout us key a) ---"; "$INJECT" info --layout us --keysym a 2>&1
-  echo "--- kibo-inject info (layout ara key UFEFB) ---"; "$INJECT" info --layout ara --keysym UFEFB 2>&1
+  echo "--- inject info (layout us key a) ---"; "$INJECT" info --layout us --keysym a 2>&1
+  echo "--- inject info (layout ara key UFEFB) ---"; "$INJECT" info --layout ara --keysym UFEFB 2>&1
 fi
 echo ""
 echo "=== clipboard contents were NOT read; no input was injected by this script ==="

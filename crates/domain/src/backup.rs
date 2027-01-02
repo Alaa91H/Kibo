@@ -44,7 +44,7 @@ pub struct BackupEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BackupBundle {
     /// Format version, currently [`BUNDLE_VERSION`].
-    pub kibo_backup: u32,
+    pub backup_version: u32,
     /// Creation time as Unix seconds.
     pub created_unix: u64,
     /// Logical file name -> encoded file.
@@ -136,7 +136,7 @@ pub fn create_bundle(
         entries.insert(key, encode_entry(&bytes)?);
     }
     Ok(BackupBundle {
-        kibo_backup: BUNDLE_VERSION,
+        backup_version: BUNDLE_VERSION,
         created_unix,
         files: entries,
     })
@@ -145,10 +145,10 @@ pub fn create_bundle(
 impl BackupBundle {
     /// Encode the bundle as pretty JSON.
     pub fn to_json(&self) -> Result<String, String> {
-        if self.kibo_backup != BUNDLE_VERSION {
+        if self.backup_version != BUNDLE_VERSION {
             return Err(format!(
                 "unsupported backup version {} (expected {BUNDLE_VERSION})",
-                self.kibo_backup
+                self.backup_version
             ));
         }
         for (key, entry) in &self.files {
@@ -165,10 +165,10 @@ impl BackupBundle {
         }
         let bundle: Self =
             serde_json::from_str(text).map_err(|err| format!("invalid backup JSON: {err}"))?;
-        if bundle.kibo_backup != BUNDLE_VERSION {
+        if bundle.backup_version != BUNDLE_VERSION {
             return Err(format!(
                 "unsupported backup version {} (expected {BUNDLE_VERSION})",
-                bundle.kibo_backup
+                bundle.backup_version
             ));
         }
         let mut total = 0usize;

@@ -1,13 +1,13 @@
 [workspace]
 resolver = "3"
 members = [
-    "kibo-probe",
-    "kibo-inject",
-    "kibo-overlay",
-    "kibo-sni",
-    "kibo-clip",
-    "kibo-inputsrc",
-    "kibo-atspi",
+    "probe",
+    "inject",
+    "overlay",
+    "sni",
+    "clip",
+    "inputsrc",
+    "atspi",
 ]
 
 [workspace.package]

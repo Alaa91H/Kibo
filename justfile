@@ -28,8 +28,8 @@ test-translate:
 build *crates:
     #!/usr/bin/env bash
     set -euo pipefail
-    get() { echo "$HOME/kibo-target-${1#kibo-}"; }
-    list="{{crates}}"; [ -z "$list" ] && list="kibo-probe kibo-inject kibo-overlay kibo-sni kibo-clip kibo-inputsrc kibo-atspi"
+    get() { echo "$HOME/spike-target-${1}"; }
+    list="{{crates}}"; [ -z "$list" ] && list="probe inject overlay sni clip inputsrc atspi"
     for c in $list; do
       echo "== build $c =="
       CARGO_TARGET_DIR="$(get "$c")" cargo build --manifest-path spikes/Cargo.toml -p "$c"

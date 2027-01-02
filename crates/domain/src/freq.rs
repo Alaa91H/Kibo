@@ -9,7 +9,7 @@
 //! English and Arabic frequency and n-gram data (KBoard port Phase K2).
 //!
 //! Reads `data/dictionaries/en.freq`, `en.ngram`, `ar.freq` and `ar.ngram`
-//! when present (see `data/dictionaries/SOURCES.md`), with an embedded copy as
+//! when present (see `THIRD_PARTY_NOTICES.md`), with an embedded copy as
 //! fallback. `en.freq` and `ar.freq` are derived from FrequencyWords
 //! (CC-BY-SA-4.0); `en.ngram` and `ar.ngram` use Tatoeba counts
 //! (CC-BY 2.0 FR). See `THIRD_PARTY_NOTICES.md`.

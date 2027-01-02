@@ -38,12 +38,14 @@ pub(crate) const PAGE_SIZE: usize = 32;
 const MAX_QUERY_CHARS: usize = 40;
 
 mod actions;
+mod feed;
 mod model;
 mod pages;
 mod query;
 
 #[allow(unused_imports)]
 pub(crate) use actions::*;
+pub(crate) use feed::*;
 #[allow(unused_imports)]
 pub(crate) use model::*;
 #[allow(unused_imports)]

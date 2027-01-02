@@ -67,7 +67,7 @@ FIELD_TXT_P1=$(field_get text)
 if wait_log '^VKBD settings open'; then pass "D settings opens a separate window"; else fail "D settings window did not open: $(cat "$RT/settings.out")"; fi
 "$KIBO" settings --close > "$RT/settings_close.out" 2>&1
 if wait_log '^VKBD settings closed'; then pass "D settings window closes"; else fail "D settings window did not close"; fi
-swaymsg -q '[title="KiboField"] focus' 2>/dev/null
+swaymsg -q '[title="FieldWindow"] focus' 2>/dev/null
 sleep 0.3
 "$KIBO" set theme light >/dev/null 2>&1
 "$KIBO" set font_size 22 >/dev/null 2>&1

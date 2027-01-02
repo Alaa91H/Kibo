@@ -60,7 +60,6 @@ modules:
       - install -Dm644 data/dictionaries/ar.freq /app/share/kibo/data/dictionaries/ar.freq
       - install -Dm644 data/dictionaries/ar.ngram /app/share/kibo/data/dictionaries/ar.ngram
       - install -Dm644 data/sounds/click.wav /app/share/kibo/data/sounds/click.wav
-      - install -Dm644 data/sounds/README.md /app/share/kibo/data/sounds/README.md
       - install -Dm644 data/fonts/ColorEmojiFont-Regular.ttf /app/share/kibo/data/fonts/ColorEmojiFont-Regular.ttf
       - install -Dm644 data/fonts/OFL.txt /app/share/kibo/data/fonts/OFL.txt
       - install -Dm644 README.md /app/share/doc/kibo/README.md

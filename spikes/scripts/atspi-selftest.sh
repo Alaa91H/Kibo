@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Kibo Phase 0 spike S7 self-test: AT-SPI focus events and password detection.
+# Phase 0 spike S7 self-test: AT-SPI focus events and password detection.
 # Runs inside the WSL Ubuntu session. Uses a private D-Bus session, a private
 # XDG_RUNTIME_DIR and Xvfb display :93.
 set -u
@@ -9,17 +9,17 @@ SPIKE_DIR="$ROOT/spikes"
 LOG_DIR="$ROOT/target/test-logs/xvfb"
 mkdir -p "$LOG_DIR"
 MAIN_LOG="$LOG_DIR/atspi-selftest.log"
-BIN="${KIBO_ATSPI_BIN:-$HOME/kibo-target-atspi/debug/kibo-atspi}"
-WATCH_SECONDS="${KIBO_ATSPI_SECONDS:-8}"
+BIN="${SPIKE_ATSPI_BIN:-$HOME/spike-target-atspi/debug/atspi}"
+WATCH_SECONDS="${SPIKE_ATSPI_SECONDS:-8}"
 DISPLAY_NUM=93
 
-if [ -z "${KIBO_ATSPI_IN_SESSION:-}" ]; then
-  export KIBO_ATSPI_IN_SESSION=1
+if [ -z "${SPIKE_ATSPI_IN_SESSION:-}" ]; then
+  export SPIKE_ATSPI_IN_SESSION=1
   exec dbus-run-session -- bash "$0" "$@"
 fi
 
-WORK=$(mktemp -d /tmp/kibo-atspi.XXXXXX)
-export XDG_RUNTIME_DIR=/tmp/kibo-rt-atspi
+WORK=$(mktemp -d /tmp/atspi.XXXXXX)
+export XDG_RUNTIME_DIR=/tmp/spike-rt-atspi
 mkdir -p "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 
@@ -34,7 +34,7 @@ cleanup() {
 trap cleanup EXIT
 
 {
-  echo "=== Kibo Phase 0 S7 AT-SPI self-test ==="
+  echo "=== Phase 0 S7 AT-SPI self-test ==="
   echo "date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "uname: $(uname -srm)"
   echo "gtk: $(pkg-config --modversion gtk4 2>/dev/null || echo unknown)"

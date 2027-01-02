@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Kibo Phase 0 — S1 (click without focus steal) and S4 (stays above, moves, drags)
+# Phase 0 — S1 (click without focus steal) and S4 (stays above, moves, drags)
 # on wlroots (headless Sway, 1280x720) with the GTK4 + gtk4-layer-shell overlay.
 set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 SPIKES=$ROOT/spikes
-INJECT="$HOME/kibo-target-inject/debug/kibo-inject"
-OVERLAY="$HOME/kibo-target-overlay/debug/kibo-overlay"
+INJECT="$HOME/spike-target-inject/debug/inject"
+OVERLAY="$HOME/spike-target-overlay/debug/overlay"
 OUT=$ROOT/target/test-logs/wsl-sway
 LOG=$OUT/overlay-sway.log
 mkdir -p "$OUT"
 
-if [ -z "${KIBO_IN_DBUS:-}" ]; then
-  export KIBO_IN_DBUS=1
+if [ -z "${SPIKE_IN_DBUS:-}" ]; then
+  export SPIKE_IN_DBUS=1
   exec dbus-run-session -- bash "$0" "$@"
 fi
 
@@ -25,14 +25,14 @@ expect_near() { # name expected got tolerance
   if [ "$diff" -le "$4" ]; then pass "$1 ($3 ~ $2)"; else fail "$1 expected≈$2 got=$3 (tol $4)"; fi
 }
 
-echo "=== Kibo Phase 0: wlroots overlay spike (S1 click + S4 above/move/drag) ==="
+echo "=== Phase 0: wlroots overlay spike (S1 click + S4 above/move/drag) ==="
 echo "date: $(date -u +%FT%TZ)"
 echo "kernel: $(uname -sr)"
 echo "sway: $(sway --version 2>&1 | head -1)"
 echo "gtk: $(pkg-config --modversion gtk4)"
 echo "gtk4-layer-shell: $(pkg-config --modversion gtk4-layer-shell-0)"
 
-RT=$(mktemp -d /tmp/kibo-rt-ovl.XXXXXX)
+RT=$(mktemp -d /tmp/spike-rt-ovl.XXXXXX)
 chmod 700 "$RT"
 SWAY_PID=""; FIELD_PID=""; OV_PID=""
 cleanup() {
@@ -111,12 +111,12 @@ expect_near "S4 overlay height" 300 "$(bbox_field "$INIT" h)" 3
 # ---------- Start field app and focus it ----------
 rm -f "$RT/field.json"
 XDG_RUNTIME_DIR="$RT" WAYLAND_DISPLAY="$WDISPLAY" GDK_BACKEND=wayland GTK_USE_PORTAL=0 \
-  python3 "$SPIKES/harness/python/field_gtk.py" --out "$RT/field.json" --title "KiboField" \
+  python3 "$SPIKES/harness/python/field_gtk.py" --out "$RT/field.json" --title "Field" \
   >"$RT/field.log" 2>&1 &
 FIELD_PID=$!
 for _ in $(seq 1 80); do [ -s "$RT/field.json" ] && break; sleep 0.1; done
 sleep 0.3
-swaymsg -q '[title="KiboField"] focus' 2>/dev/null
+swaymsg -q '[title="Field"] focus' 2>/dev/null
 for _ in $(seq 1 30); do
   [ "$(python3 -c "import json;print(json.load(open('$RT/field.json',encoding='utf-8'))['active'])")" = "True" ] && break
   sleep 0.1

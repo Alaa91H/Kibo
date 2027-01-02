@@ -6,14 +6,14 @@ set -u
 source "$HOME/.cargo/env" 2>/dev/null || true
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/kibo-target-sni}"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/spike-target-sni}"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 cd "$REPO/spikes" || exit 1
 
-echo "=== building kibo-sni (debug) ==="
-cargo build -p kibo-sni 2>&1 || exit 1
+echo "=== building sni (debug) ==="
+cargo build -p sni 2>&1 || exit 1
 
-BIN="$CARGO_TARGET_DIR/debug/kibo-sni"
+BIN="$CARGO_TARGET_DIR/debug/sni"
 OUT="$REPO/target/test-logs/wsl-sway/sni-selftest.log"
 mkdir -p "$(dirname "$OUT")"
 {

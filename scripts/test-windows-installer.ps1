@@ -40,7 +40,7 @@ try {
   Add-Type @"
 using System;
 using System.Runtime.InteropServices;
-public static class KiboWin {
+public static class AppWindow {
   public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
@@ -82,7 +82,7 @@ public static class KiboWin {
     return $p.ExitCode
   }
   function Send-TrayClick([IntPtr]$Tray) {
-    [void][KiboWin]::SendMessage($Tray, 0x8001, [UIntPtr]::Zero, [IntPtr]0x0202)
+    [void][AppWindow]::SendMessage($Tray, 0x8001, [UIntPtr]::Zero, [IntPtr]0x0202)
   }
   function Start-Minimized([string]$LogName) {
     $out = Join-Path $env:RUNNER_TEMP "$LogName.out"
@@ -101,37 +101,37 @@ public static class KiboWin {
 
   $app = Start-Minimized 'kibo-minimized'
   if ($script:trayActive) {
-    if ([KiboWin]::VisibleWindows($app.Id) -ne 0) { throw 'keyboard window is visible after minimized start' }
-    $tray = [KiboWin]::FindWindow('Kibo.TrayWindow', 'Kibo tray')
+    if ([AppWindow]::VisibleWindows($app.Id) -ne 0) { throw 'keyboard window is visible after minimized start' }
+    $tray = [AppWindow]::FindWindow('Keyboard.TrayWindow', 'Kibo tray')
     if ($tray -eq [IntPtr]::Zero) { throw 'tray window not found' }
 
     Send-TrayClick $tray
-    if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'tray click did not show the keyboard' }
-    [KiboWin]::CloseVisibleWindows($app.Id)
-    if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -eq 0 } 5)) { throw 'keyboard window did not close' }
+    if (-not (Wait-Condition { [AppWindow]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'tray click did not show the keyboard' }
+    [AppWindow]::CloseVisibleWindows($app.Id)
+    if (-not (Wait-Condition { [AppWindow]::VisibleWindows($app.Id) -eq 0 } 5)) { throw 'keyboard window did not close' }
     Start-Sleep -Milliseconds 500
     if ($app.HasExited) { throw 'Kibo exited instead of staying in the background' }
 
     $code = Invoke-Timeout $exe @('show') 15
     if ($code -ne 0) { throw "show command failed: $code" }
-    if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'show command did not show the keyboard' }
+    if (-not (Wait-Condition { [AppWindow]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'show command did not show the keyboard' }
 
     Start-Sleep -Milliseconds 600
     Send-TrayClick $tray
-    if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -eq 0 } 5)) { throw 'tray click did not hide the keyboard' }
+    if (-not (Wait-Condition { [AppWindow]::VisibleWindows($app.Id) -eq 0 } 5)) { throw 'tray click did not hide the keyboard' }
     Start-Sleep -Milliseconds 600
     Send-TrayClick $tray
-    if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'tray click did not reopen the keyboard' }
+    if (-not (Wait-Condition { [AppWindow]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'tray click did not reopen the keyboard' }
   } else {
     # The arm64 runner has no notification area; Kibo must fall back
     # to a visible window and still handle the window commands.
-    if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'keyboard window is not visible when the tray is unavailable' }
+    if (-not (Wait-Condition { [AppWindow]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'keyboard window is not visible when the tray is unavailable' }
     $code = Invoke-Timeout $exe @('hide') 15
     if ($code -ne 0) { throw "hide command failed: $code" }
-    if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -eq 0 } 5)) { throw 'hide command did not hide the keyboard' }
+    if (-not (Wait-Condition { [AppWindow]::VisibleWindows($app.Id) -eq 0 } 5)) { throw 'hide command did not hide the keyboard' }
     $code = Invoke-Timeout $exe @('show') 15
     if ($code -ne 0) { throw "show command failed: $code" }
-    if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'show command did not show the keyboard' }
+    if (-not (Wait-Condition { [AppWindow]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'show command did not show the keyboard' }
   }
 
   $code = Invoke-Timeout $exe @('quit') 15
@@ -146,9 +146,9 @@ public static class KiboWin {
   # tray, quit first and then verify the uninstaller cleans up.
   $app = Start-Minimized 'kibo-uninstall'
   if ($script:trayActive) {
-    if ([KiboWin]::VisibleWindows($app.Id) -ne 0) { throw 'keyboard window is visible before uninstall' }
+    if ([AppWindow]::VisibleWindows($app.Id) -ne 0) { throw 'keyboard window is visible before uninstall' }
   } else {
-    if (-not (Wait-Condition { [KiboWin]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'keyboard window is not visible before uninstall' }
+    if (-not (Wait-Condition { [AppWindow]::VisibleWindows($app.Id) -gt 0 } 5)) { throw 'keyboard window is not visible before uninstall' }
     $code = Invoke-Timeout $exe @('quit') 15
     if ($code -ne 0) { throw "quit command failed: $code" }
     if (-not $app.WaitForExit(10000)) { throw 'Kibo did not exit after quit' }

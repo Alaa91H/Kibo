@@ -143,11 +143,11 @@ win_geometry() { # xid -> sets GX0 GY0 GW GH
 # ---------- Field app ----------
 echo "--- start field app ---"
 GDK_BACKEND=x11 GTK_USE_PORTAL=0 GSK_RENDERER=cairo python3 "$SPIKES/harness/python/field_gtk.py" \
-  --out "$RT/field.json" --title "KiboField" >"$RT/field.log" 2>&1 &
+  --out "$RT/field.json" --title "FieldWindow" >"$RT/field.log" 2>&1 &
 FIELD_PID=$!
 for _ in $(seq 1 80); do [ -s "$RT/field.json" ] && break; sleep 0.1; done
 sleep 0.3
-FIELD_XID=$(xdotool search --name '^KiboField$' 2>/dev/null | head -1)
+FIELD_XID=$(xdotool search --name '^FieldWindow$' 2>/dev/null | head -1)
 [ -n "$FIELD_XID" ] && xdotool windowactivate --sync "$FIELD_XID" 2>/dev/null
 [ -n "$FIELD_XID" ] && xdotool windowfocus --sync "$FIELD_XID" 2>/dev/null
 for _ in $(seq 1 30); do [ "$(field_get active)" = "True" ] && break; sleep 0.1; done

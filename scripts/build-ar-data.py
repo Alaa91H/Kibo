@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build data/dictionaries/ar.freq and ar.ngram from the documented sources.
 
-Sources (see data/dictionaries/SOURCES.md for licences and checksums):
+Sources (see THIRD_PARTY_NOTICES.md for licences and checksums):
   ar_full.txt              FrequencyWords 2018 Arabic (OpenSubtitles), CC-BY-SA-4.0
   ara_sentences.tsv.bz2    Tatoeba Arabic sentences, CC-BY 2.0 FR
 

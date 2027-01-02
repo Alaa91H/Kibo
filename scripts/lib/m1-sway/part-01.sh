@@ -156,11 +156,11 @@ click_label() { # label -> clicks the key with that label
 start_field() {
   [ -n "$FIELD_PID" ] && { kill "$FIELD_PID" 2>/dev/null; wait "$FIELD_PID" 2>/dev/null; FIELD_PID=""; }
   rm -f "$RT/field.json" "$RT/field.log"
-  python3 "$SPIKES/harness/python/field_gtk.py" --out "$RT/field.json" --title "KiboField" >"$RT/field.log" 2>&1 &
+  python3 "$SPIKES/harness/python/field_gtk.py" --out "$RT/field.json" --title "FieldWindow" >"$RT/field.log" 2>&1 &
   FIELD_PID=$!
   for _ in $(seq 1 80); do [ -s "$RT/field.json" ] && break; sleep 0.1; done
   sleep 0.3
-  swaymsg -q '[title="KiboField"] focus' 2>/dev/null
+  swaymsg -q '[title="FieldWindow"] focus' 2>/dev/null
   for _ in $(seq 1 30); do [ "$(field_get active)" = "True" ] && break; sleep 0.1; done
   echo "field ready: active=$(field_get active) cycles=$(field_get focus_cycles)"
 }

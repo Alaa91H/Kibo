@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Kibo Phase 0 — S1/S2/S3 on wlroots (headless Sway in WSL) using zwp_virtual_keyboard_v1.
+# Phase 0 — S1/S2/S3 on wlroots (headless Sway in WSL) using zwp_virtual_keyboard_v1.
 # Injects into a focused GTK4 text field through one persistent virtual keyboard
 # and asserts the exact text that arrives.
 set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 SPIKES=$ROOT/spikes
-BIN="$HOME/kibo-target-inject/debug/kibo-inject"
+BIN="$HOME/spike-target-inject/debug/inject"
 OUT=$ROOT/target/test-logs/wsl-sway
 LOG=$OUT/inject-sway.log
 mkdir -p "$OUT"
 
-if [ -z "${KIBO_IN_DBUS:-}" ]; then
-  export KIBO_IN_DBUS=1
+if [ -z "${SPIKE_IN_DBUS:-}" ]; then
+  export SPIKE_IN_DBUS=1
   exec dbus-run-session -- bash "$0" "$@"
 fi
 
@@ -24,7 +24,7 @@ check_eq() { # name expected got
   if [ "$2" = "$3" ]; then pass "$1 text=\"$3\""; else fail "$1 expected=\"$2\" got=\"$3\""; fi
 }
 
-echo "=== Kibo Phase 0: wlroots injection spike (S1/S2/S3) ==="
+echo "=== Phase 0: wlroots injection spike (S1/S2/S3) ==="
 echo "date: $(date -u +%FT%TZ)"
 echo "kernel: $(uname -sr)"
 echo "sway: $(sway --version 2>&1 | head -1)"
@@ -32,7 +32,7 @@ echo "wlroots: $(dpkg-query -W -f='${Version}' libwlroots12t64 2>/dev/null)"
 echo "gtk: $(pkg-config --modversion gtk4)"
 echo "xkbcommon: $(pkg-config --modversion xkbcommon)"
 
-RT=$(mktemp -d /tmp/kibo-rt-wlroots.XXXXXX)
+RT=$(mktemp -d /tmp/spike-rt-wlroots.XXXXXX)
 chmod 700 "$RT"
 SWAY_PID=""; FIELD_PID=""; SERVE_PID=""
 cleanup() {
@@ -96,12 +96,12 @@ start_field() {
   stop_field
   rm -f "$RT/field.json" "$RT/field.log"
   XDG_RUNTIME_DIR="$RT" WAYLAND_DISPLAY="$WDISPLAY" GDK_BACKEND=wayland GTK_USE_PORTAL=0 \
-    python3 "$SPIKES/harness/python/field_gtk.py" --out "$RT/field.json" --title "KiboField" \
+    python3 "$SPIKES/harness/python/field_gtk.py" --out "$RT/field.json" --title "Field" \
     >"$RT/field.log" 2>&1 &
   FIELD_PID=$!
   for _ in $(seq 1 80); do [ -s "$RT/field.json" ] && break; sleep 0.1; done
   sleep 0.2
-  swaymsg -q '[title="KiboField"] focus' 2>/dev/null
+  swaymsg -q '[title="Field"] focus' 2>/dev/null
   for _ in $(seq 1 30); do
     [ "$(field_field active)" = "True" ] && break
     sleep 0.1
@@ -193,7 +193,7 @@ sleep 0.3
 check_eq "S3 lam-alef as U+0644 U+0627" "لا" "$(field_text)"
 echo "S3 resolved codepoints: $(field_codepoints)"
 if [ "$RAW_HAS_FEFB" = "1" ]; then
-  echo "FINDING raw ara layout lam-alef key inserts U+FEFB (presentation form); Kibo must resolve it to U+0644 U+0627"
+  echo "FINDING raw ara layout lam-alef key inserts U+FEFB (presentation form); the keyboard must resolve it to U+0644 U+0627"
 fi
 
 echo "--- S3b: Arabic diacritics (harakat) attach correctly ---"

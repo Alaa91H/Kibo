@@ -16,8 +16,8 @@ FMT=$?
 echo "fmt exit: $FMT"
 
 FAIL=0
-for crate in kibo-probe kibo-inject kibo-overlay kibo-sni kibo-clip kibo-inputsrc kibo-atspi; do
-  TARGET="$HOME/kibo-target-${crate#kibo-}"
+for crate in probe inject overlay sni clip inputsrc atspi; do
+  TARGET="$HOME/spike-target-$crate"
   echo ""
   echo "=== clippy: $crate ==="
   CARGO_TARGET_DIR="$TARGET" cargo clippy -p "$crate" --all-targets -- -D warnings 2>&1 | tail -25

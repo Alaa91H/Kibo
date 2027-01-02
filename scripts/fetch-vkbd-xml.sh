@@ -3,7 +3,7 @@
 # wlroots 0.17.1 (wayland-protocols 0.32 no longer ships it).
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-DEST="$ROOT/spikes/kibo-inject/protocols/virtual-keyboard-unstable-v1.xml"
+DEST="$ROOT/spikes/inject/protocols/virtual-keyboard-unstable-v1.xml"
 URL="https://gitlab.freedesktop.org/wlroots/wlroots/-/raw/0.17.1/protocol/virtual-keyboard-unstable-v1.xml"
 mkdir -p "$(dirname "$DEST")"
 curl -fsSL -o "$DEST" "$URL"

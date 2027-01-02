@@ -21,13 +21,13 @@ pub struct TrayLabels {
     pub quit: &'static str,
 }
 
-pub struct KiboTray {
+pub struct TrayIcon {
     tx: mpsc::Sender<TrayCommand>,
     code: String,
     labels: TrayLabels,
 }
 
-impl KiboTray {
+impl TrayIcon {
     /// Description, show/hide label and quit label in the active app language.
     fn labels(&self) -> (&'static str, &'static str, &'static str) {
         (
@@ -38,7 +38,7 @@ impl KiboTray {
     }
 }
 
-impl Tray for KiboTray {
+impl Tray for TrayIcon {
     fn id(&self) -> String {
         "io.github.alaa91h.Kibo".into()
     }
@@ -103,12 +103,12 @@ impl Tray for KiboTray {
 
 /// Live tray handle kept for the process lifetime so menu labels can follow
 /// interface language changes.
-static HANDLE: Mutex<Option<ksni::blocking::Handle<KiboTray>>> = Mutex::new(None);
+static HANDLE: Mutex<Option<ksni::blocking::Handle<TrayIcon>>> = Mutex::new(None);
 
 /// Register the tray item. Returns `false` when no StatusNotifierWatcher or
 /// host is available (the caller shows this state, TR-05).
 pub fn spawn(tx: mpsc::Sender<TrayCommand>, code: String, labels: TrayLabels) -> bool {
-    match (KiboTray { tx, code, labels }).spawn() {
+    match (TrayIcon { tx, code, labels }).spawn() {
         Ok(handle) => {
             match HANDLE.lock() {
                 Ok(mut guard) => *guard = Some(handle),

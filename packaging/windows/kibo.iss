@@ -84,12 +84,12 @@ function WaitForSingleObject(hHandle: THandle; dwMilliseconds: Longword): Longwo
 function CloseHandle(hObject: THandle): Bool;
   external 'CloseHandle@kernel32.dll stdcall';
 
-function KiboWindow(): HWND;
+function KeyboardWindow(): HWND;
 begin
-  Result := FindWindowByClassName('Kibo.TrayWindow');
+  Result := FindWindowByClassName('Keyboard.TrayWindow');
 end;
 
-procedure QuitKibo();
+procedure QuitKeyboard();
 var
   Window: HWND;
   ProcessId: Longword;
@@ -107,7 +107,7 @@ begin
     Exit;
   { Nothing to stop when no tray instance is running; launching kibo.exe
     anyway would start a second instance and briefly lock its files. }
-  Window := KiboWindow();
+  Window := KeyboardWindow();
   if Window = 0 then
     Exit;
   ProcessId := 0;
@@ -122,7 +122,7 @@ begin
     CloseHandle(Process);
   end;
   Tries := 0;
-  while (KiboWindow() <> 0) and (Tries < 100) do
+  while (KeyboardWindow() <> 0) and (Tries < 100) do
   begin
     Sleep(100);
     Tries := Tries + 1;
@@ -148,7 +148,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
   begin
-    QuitKibo();
+    QuitKeyboard();
     RemoveLegacyPerUserInstall();
   end;
 end;
@@ -156,5 +156,5 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
-    QuitKibo();
+    QuitKeyboard();
 end;
