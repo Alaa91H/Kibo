@@ -99,7 +99,7 @@ for DICT_FILE in en.freq en.ngram ar.freq ar.ngram; do
   install -Dm644 "$ROOT/data/dictionaries/$DICT_FILE" \
     "$PREFIX/share/kibo/data/dictionaries/$DICT_FILE"
 done
-for SOUND_FILE in click.wav README.md; do
+for SOUND_FILE in click.wav; do
   install -Dm644 "$ROOT/data/sounds/$SOUND_FILE" "$PREFIX/share/kibo/data/sounds/$SOUND_FILE"
 done
 for FONT_FILE in ColorEmojiFont-Regular.ttf OFL.txt; do

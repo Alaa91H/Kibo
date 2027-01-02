@@ -160,7 +160,7 @@ stage_kibo_tree() {
     install -m 0644 "$PKG_ROOT/data/dictionaries/$file" \
       "$dest/usr/share/kibo/data/dictionaries/$file"
   done
-  for file in click.wav README.md; do
+  for file in click.wav; do
     install -m 0644 "$PKG_ROOT/data/sounds/$file" "$dest/usr/share/kibo/data/sounds/$file"
   done
   for file in ColorEmojiFont-Regular.ttf OFL.txt; do
