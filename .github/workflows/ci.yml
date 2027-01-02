@@ -1,4 +1,5 @@
 name: CI
+
 on:
   push:
     branches: [main]
@@ -6,15 +7,42 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: read
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
+
 jobs:
+  version:
+    name: Derive version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.release_version.outputs.version }}
+      is_release: ${{ steps.release_version.outputs.is_release }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+      - name: Derive version from tag
+        id: release_version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="0.0.0"
+          is_release="false"
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == v* ]]; then
+            version="$(bash scripts/set-version.sh "$GITHUB_REF_NAME")"
+            is_release="true"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "is_release=$is_release" >> "$GITHUB_OUTPUT"
+
   check:
     name: Format, lint, test and build
     runs-on: ubuntu-latest
@@ -43,9 +71,10 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
         run: bash scripts/test-translate.sh
+
   linux-packages:
     name: Package ${{ matrix.arch }}
-    needs: check
+    needs: [version, check]
     strategy:
       fail-fast: false
       matrix:
@@ -67,30 +96,22 @@ jobs:
           key: package-${{ matrix.arch }}
       - name: Install system dependencies and packaging tools
         run: sudo bash scripts/ci-install-deps.sh
-      - name: Derive version from tag
-        id: version
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == v* ]]; then
-            version="$(bash scripts/set-version.sh "$GITHUB_REF_NAME")"
-          else
-            version="0.0.0"
-          fi
-          echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Build release binary
         shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
           version="$(bash scripts/build-release.sh | tail -n 1)"
-          test "$version" = "$KIBO_VERSION"
-          target/release/kibo --version | grep -F "$version"
+          test "$version" = "$VERSION"
+          target/release/kibo --version | grep -F "$VERSION"
       - name: Build packages
         shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          export VERSION="$KIBO_VERSION" ARCH="${{ matrix.arch }}"
           bash scripts/build-tarball.sh
           bash scripts/build-deb.sh
           bash scripts/build-rpm.sh
@@ -103,9 +124,10 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
+
   alpine:
     name: Alpine ${{ matrix.arch }}
-    needs: check
+    needs: [version, check]
     strategy:
       fail-fast: false
       matrix:
@@ -118,20 +140,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
-      - name: Derive version from tag
-        id: version
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == v* ]]; then
-            version="$(bash scripts/set-version.sh "$GITHUB_REF_NAME")"
-          else
-            version="0.0.0"
-          fi
-          echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Build Alpine package in Alpine container
         shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           UID_HOST="$(id -u)"
@@ -140,8 +153,8 @@ jobs:
             -v "$PWD:/workspace" \
             -w /workspace \
             -e GITHUB_REF_TYPE -e GITHUB_REF_NAME \
-            -e VERSION="$KIBO_VERSION" \
-            -e ARCH="${{ matrix.arch }}" \
+            -e VERSION="$VERSION" \
+            -e ARCH="$ARCH" \
             -e UID_HOST="$UID_HOST" -e GID_HOST="$GID_HOST" \
             alpine:3.25 \
             sh -c 'apk add --no-cache bash git tar gzip ca-certificates >/dev/null && exec bash -s' <<'EOS'
@@ -162,9 +175,10 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
+
   flatpak:
     name: Flatpak ${{ matrix.arch }}
-    needs: check
+    needs: [version, check]
     strategy:
       fail-fast: false
       matrix:
@@ -193,23 +207,13 @@ jobs:
             org.gnome.Platform//51 \
             org.gnome.Sdk//51 \
             org.freedesktop.Sdk.Extension.rust-stable//26.08
-      - name: Derive version from tag
-        id: version
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == v* ]]; then
-            version="$(bash scripts/set-version.sh "$GITHUB_REF_NAME")"
-          else
-            version="0.0.0"
-          fi
-          echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Build Flatpak bundle
         shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          export VERSION="$KIBO_VERSION" ARCH="${{ matrix.arch }}"
           bash scripts/build-flatpak.sh
       - name: Upload Flatpak bundle
         uses: actions/upload-artifact@v7.0.2
@@ -218,9 +222,10 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
+
   windows:
     name: Windows ${{ matrix.arch }}
-    needs: check
+    needs: [version, check]
     strategy:
       fail-fast: false
       matrix:
@@ -243,18 +248,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
-      - name: Derive version from tag
-        id: version
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == v* ]]; then
-            version="$(bash scripts/set-version.sh "$GITHUB_REF_NAME")"
-          else
-            version="0.0.0"
-          fi
-          echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Set up MSYS2
         uses: msys2/setup-msys2@v2.35.0
         with:
@@ -272,9 +265,10 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Inno Setup install failed: $($p.ExitCode)" }
       - name: Build portable and installer Windows packages
         shell: msys2 {0}
+        env:
+          KIBO_VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
-          export KIBO_VERSION="${{ steps.version.outputs.version }}"
           bash scripts/build-windows.sh
           ./target/release/kibo.exe --version | grep -F "$KIBO_VERSION"
           unzip -l dist/*-windows-${{ matrix.arch }}-*.zip | grep -F "kibo.exe"
@@ -282,7 +276,7 @@ jobs:
           ls -lh dist/*setup.exe
       - name: Smoke-test Windows installer
         shell: pwsh
-        run: ./scripts/test-windows-installer.ps1 -Version "${{ steps.version.outputs.version }}" -Arch "${{ matrix.arch }}"
+        run: ./scripts/test-windows-installer.ps1 -Version "${{ needs.version.outputs.version }}" -Arch "${{ matrix.arch }}"
       - name: Upload Windows package
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -290,9 +284,10 @@ jobs:
           path: dist/*windows*
           if-no-files-found: error
           retention-days: 14
+
   macos:
     name: macOS arm64 and x86_64
-    needs: check
+    needs: [version, check]
     runs-on: macos-26-intel
     steps:
       - name: Check out repository
@@ -306,18 +301,6 @@ jobs:
         with:
           key: macos-universal
           cache-on-failure: true
-      - name: Derive version from tag
-        id: version
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == v* ]]; then
-            version="$(bash scripts/set-version.sh "$GITHUB_REF_NAME")"
-          else
-            version="0.0.0"
-          fi
-          echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Install x86_64 and arm64 GTK4 from conda-forge
         shell: bash
         run: |
@@ -361,9 +344,10 @@ jobs:
           cc -arch arm64 "$RUNNER_TEMP/gtk-link.c" -o "$RUNNER_TEMP/gtk-link-arm64" -L"$GTK_ARM/lib" $arm_libs
       - name: Build x86_64 macOS bundle
         shell: bash
+        env:
+          KIBO_VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
-          export KIBO_VERSION="${{ steps.version.outputs.version }}"
           KIBO_TARGET=x86_64-apple-darwin KIBO_GTK_PREFIX="$GTK_X86" bash scripts/build-macos.sh
           test -d build/macos/Kibo.app
           file build/macos/Kibo.app/Contents/MacOS/kibo-bin
@@ -379,9 +363,10 @@ jobs:
           mv "$GTK_X86.hidden" "$GTK_X86"
       - name: Build arm64 macOS bundle
         shell: bash
+        env:
+          KIBO_VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
-          export KIBO_VERSION="${{ steps.version.outputs.version }}"
           KIBO_TARGET=aarch64-apple-darwin KIBO_GTK_PREFIX="$GTK_ARM" bash scripts/build-macos.sh
           test -d build/macos/Kibo.app
           file build/macos/Kibo.app/Contents/MacOS/kibo-bin
@@ -409,9 +394,10 @@ jobs:
           path: dist/*macos*
           if-no-files-found: error
           retention-days: 14
+
   android:
     name: Android universal APK
-    needs: check
+    needs: [version, check]
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -434,23 +420,12 @@ jobs:
             "$SDKMGR" "platforms;android-35" "build-tools;35.0.0" >/dev/null
           fi
           ls "$SDK/platforms" "$SDK/build-tools"
-      - name: Derive version from tag
-        id: version
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == v* ]]; then
-            version="$(bash scripts/set-version.sh "$GITHUB_REF_NAME")"
-          else
-            version="0.0.0"
-          fi
-          echo "KIBO_VERSION=$version" >> "$GITHUB_ENV"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Build Android IME APK
         shell: bash
+        env:
+          KIBO_VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
-          export KIBO_VERSION="${{ steps.version.outputs.version }}"
           bash scripts/build-android.sh
           AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/aapt2"
           "$AAPT2" dump badging dist/kibo-android-universal-*.apk | grep -E "package: name='io.github.alaa91h.kibo'|minSdkVersion:'21'|targetSdkVersion:'35'"
@@ -463,10 +438,11 @@ jobs:
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 14
+
   release:
     name: Publish tagged release
-    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
-    needs: [check, linux-packages, alpine, flatpak, windows, macos, android]
+    if: needs.version.outputs.is_release == 'true'
+    needs: [version, check, linux-packages, alpine, flatpak, windows, macos, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -504,8 +480,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          mapfile -d '' assets < <(find dist -maxdepth 1 -type f ! -name '*.sha256' -print0 | sort -z)
-          gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
-            --verify-tag \
-            --title "Kibo ${GITHUB_REF_NAME#v}" \
-            --notes-file release-notes.md
+          mapfile -d '' assets < <(find dist -maxdepth 1 -type f ! -name '*.sha256' ! -name 'SHA256SUMS' -print0 | sort -z)
+          checksums="dist/SHA256SUMS"
+          title="Kibo ${GITHUB_REF_NAME#v}"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" "$checksums" --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "$title" --notes-file release-notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" "$checksums" \
+              --verify-tag \
+              --title "$title" \
+              --notes-file release-notes.md
+          fi
