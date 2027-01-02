@@ -20,7 +20,10 @@ pub(crate) fn emoji_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     let gif_view = matches!(st.emoji_view, EmojiView::Gif(_));
     let sticker_view = matches!(st.emoji_view, EmojiView::Stickers);
     if sticker_view {
+        // Compact search control (full label in its tooltip) so the search,
+        // add and paste controls share one row inside the keyboard width.
         rows.push(vec![
+            emoji_control(EmojiAction::StickerSearch, st.strings.emoji_search),
             emoji_control(
                 EmojiAction::StickerAdd,
                 &format!("+ {}", st.strings.emoji_sticker_add),
@@ -100,28 +103,64 @@ pub(crate) fn emoji_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     }]);
 
     if sticker_view {
-        if st.stickers.is_empty() {
+        // Online stickers fill the gallery from the keyless providers; a
+        // search replaces the local stickers with the online results.
+        let show_local = st.sticker_query.trim().is_empty();
+        if st.sticker_pending {
             rows.push(vec![KeySpec {
                 kind: KeyKind::SectionLabel,
-                label: st.strings.emoji_sticker_empty.to_string(),
+                label: st.strings.emoji_sticker_loading.to_string(),
+            }]);
+        } else if let Some(status) = &st.sticker_status {
+            rows.push(vec![KeySpec {
+                kind: KeyKind::SectionLabel,
+                label: status.clone(),
             }]);
         }
         const STICKER_COLUMNS: usize = 4;
-        for chunk in st.stickers.chunks(STICKER_COLUMNS) {
+        if show_local {
+            for chunk in st.stickers.chunks(STICKER_COLUMNS) {
+                let mut row: Vec<KeySpec> = chunk
+                    .iter()
+                    .map(|sticker| {
+                        emoji_control(
+                            EmojiAction::StickerPick {
+                                path: sticker.path.to_string_lossy().into_owned(),
+                                name: sticker.name.clone(),
+                            },
+                            &sticker.name,
+                        )
+                    })
+                    .collect();
+                // Keep a four-column grid even on the last partial row so
+                // every sticker card has the same width.
+                while row.len() < STICKER_COLUMNS {
+                    row.push(KeySpec {
+                        kind: KeyKind::ClipSpacer,
+                        label: String::new(),
+                    });
+                }
+                rows.push(row);
+            }
+        }
+        for chunk in st.sticker_results.chunks(STICKER_COLUMNS) {
             let mut row: Vec<KeySpec> = chunk
                 .iter()
-                .map(|sticker| {
+                .map(|item| {
+                    let title = if item.title.trim().is_empty() {
+                        st.strings.emoji_sticker_tab.to_string()
+                    } else {
+                        item.title.chars().take(18).collect::<String>()
+                    };
                     emoji_control(
-                        EmojiAction::StickerPick {
-                            path: sticker.path.to_string_lossy().into_owned(),
-                            name: sticker.name.clone(),
+                        EmojiAction::StickerOnlinePick {
+                            url: item.url.clone(),
+                            title: title.clone(),
                         },
-                        &sticker.name,
+                        &title,
                     )
                 })
                 .collect();
-            // Keep a four-column grid even on the last partial row so every
-            // sticker card has the same width.
             while row.len() < STICKER_COLUMNS {
                 row.push(KeySpec {
                     kind: KeyKind::ClipSpacer,
@@ -129,6 +168,17 @@ pub(crate) fn emoji_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
                 });
             }
             rows.push(row);
+        }
+        if show_local
+            && st.stickers.is_empty()
+            && st.sticker_results.is_empty()
+            && !st.sticker_pending
+            && st.sticker_status.is_none()
+        {
+            rows.push(vec![KeySpec {
+                kind: KeyKind::SectionLabel,
+                label: st.strings.emoji_sticker_empty.to_string(),
+            }]);
         }
     } else if gif_view {
         // GIF results: three cards per row; the whole grid scrolls, so every
@@ -229,7 +279,13 @@ fn emoji_section_label(st: &KeyboardApp) -> String {
                 format!("{}: {query}", st.strings.emoji_gif_tab)
             }
         }
-        EmojiView::Stickers => st.strings.emoji_sticker_tab.to_string(),
+        EmojiView::Stickers => {
+            if st.sticker_query.trim().is_empty() {
+                st.strings.emoji_sticker_tab.to_string()
+            } else {
+                format!("{}: {}", st.strings.emoji_sticker_tab, st.sticker_query)
+            }
+        }
     }
 }
 

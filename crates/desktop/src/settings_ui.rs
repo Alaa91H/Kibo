@@ -115,6 +115,7 @@ pub(crate) fn color_picker(
     presets.set_selection_mode(gtk::SelectionMode::None);
     let entry = Entry::new();
     entry.set_text(initial);
+    crate::text_dir::force_ltr(&entry);
     entry.set_width_chars(8);
     entry.set_max_length(9);
     const COLORS: [&str; 12] = [
@@ -199,6 +200,17 @@ impl PageBuilder {
         control: &impl IsA<gtk::Widget>,
         key: &str,
     ) -> GtkBox {
+        self.add_with_search(title, control, key, "")
+    }
+
+    /// Like [`Self::add`], with extra words (hint, choices) for settings search.
+    pub(crate) fn add_with_search(
+        &mut self,
+        title: &str,
+        control: &impl IsA<gtk::Widget>,
+        key: &str,
+        extra_search: &str,
+    ) -> GtkBox {
         let row = GtkBox::new(Orientation::Horizontal, 12);
         let label = Label::new(Some(title));
         label.set_halign(Align::Start);
@@ -236,7 +248,7 @@ impl PageBuilder {
         self.rows.borrow_mut().push(RowEntry {
             page: self.page,
             widget: row.clone().upcast(),
-            haystack: format!("{title} {key}").to_lowercase(),
+            haystack: format!("{title} {key} {extra_search}").to_lowercase(),
             header: false,
         });
         row
@@ -262,14 +274,15 @@ impl PageBuilder {
 
     /// Small wrapped explanatory note under a setting (hidden while searching).
     pub(crate) fn note(&mut self, text: &str) {
-        let label = Label::new(Some(text));
-        label.add_css_class("vk-settings-note");
-        label.set_halign(Align::Start);
-        label.set_xalign(0.0);
-        label.set_hexpand(true);
-        label.set_wrap(true);
-        label.set_max_width_chars(60);
+        let label = wrapped_note(text);
         self.widget_row(&label, text, true);
+    }
+
+    /// Explanatory note that also matches settings search and stays visible in
+    /// results, for hints that are the only UI entry point of a feature.
+    pub(crate) fn searchable_note(&mut self, text: &str, extra_search: &str) {
+        let label = wrapped_note(text);
+        self.widget_row(&label, &format!("{text} {extra_search}"), false);
     }
 
     /// Add a small bold section heading above the next settings rows. Headings
@@ -337,6 +350,43 @@ impl PageBuilder {
         page.append(&self.grid);
         page
     }
+}
+
+fn wrapped_note(text: &str) -> Label {
+    let label = Label::new(Some(text));
+    label.add_css_class("vk-settings-note");
+    label.set_halign(Align::Start);
+    label.set_xalign(0.0);
+    label.set_hexpand(true);
+    label.set_wrap(true);
+    label.set_max_width_chars(60);
+    label
+}
+
+/// Small wrapped note used inside editor panels and for their inline errors.
+pub(super) fn inline_note(text: &str) -> Label {
+    let label = Label::new(Some(text));
+    label.add_css_class("vk-settings-note");
+    label.set_halign(Align::Start);
+    label.set_xalign(0.0);
+    label.set_wrap(true);
+    label
+}
+
+/// Show an editor error under its fields and log it without the config path.
+pub(super) fn report_editor_error(
+    state: &Rc<RefCell<KeyboardApp>>,
+    status: &Label,
+    strings: &Strings,
+    feature: &str,
+    action: &str,
+    err: &str,
+) {
+    status.set_text(&format!("{}: {err}", strings.settings_save_failed));
+    state.borrow().emit(&format!(
+        "VKBD settings {feature} action={action} applied=false error=\"{}\"",
+        escape(err)
+    ));
 }
 
 fn page_title(strings: &Strings, page: SettingsPage) -> &'static str {
@@ -450,9 +500,13 @@ pub(crate) fn show_page(state: &Rc<RefCell<KeyboardApp>>, name: &str) -> bool {
     }
 }
 
+mod app_rules;
 mod open;
 mod pages;
+mod snippets;
 
+use app_rules::{app_rule_panel, app_rule_panel_haystack};
 use pages::{appearance_page, keyboard_page, typing_page};
+use snippets::snippet_panel;
 
 pub(crate) use open::*;

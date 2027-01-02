@@ -36,7 +36,9 @@ pub(crate) fn reset_settings(state: &Rc<RefCell<KeyboardApp>>) {
         apply_live_window(&mut st);
         st.emit("VKBD settings reset");
     }
+    crate::watch::refresh_app_rule_live(state);
     rows::rebuild_rows(state);
+    crate::window::schedule_fit_to_target(state);
     assist::refresh(&mut state.borrow_mut());
     open(state);
 }
@@ -74,7 +76,9 @@ pub(crate) fn undo_settings(state: &Rc<RefCell<KeyboardApp>>) {
         apply_live_window(&mut st);
         st.emit("VKBD settings undo applied=true");
     }
+    crate::watch::refresh_app_rule_live(state);
     rows::rebuild_rows(state);
+    crate::window::schedule_fit_to_target(state);
     assist::refresh(&mut state.borrow_mut());
     let window_visible = state
         .borrow()

@@ -1,14 +1,16 @@
-//! `kibo gif search`: optional GIF search through KLIPY.
+//! `kibo gif search`: GIF search through the configured provider.
 //!
-//! Off by default. A search needs `gifs.enabled=true`, explicit network
-//! consent (`gifs.network_consent=true` or `--consent`) and an API key
-//! (`gifs.api_key` or `KIBO_KLIPY_KEY`). The key is never printed or logged.
+//! Needs `gifs.enabled=true` and network consent
+//! (`gifs.network_consent=true` or `--consent`). The default provider,
+//! gifs.so, and its GifSnap fallback are free and keyless; KLIPY and GIPHY
+//! still need an API key (`gifs.api_key` or `KIBO_KLIPY_KEY`). The key is
+//! never printed or logged.
 
 use std::process::ExitCode;
 
 use clap::Subcommand;
 use domain::config::Config;
-use domain::gif::{DEFAULT_ENDPOINT, GifPolicy, check_search};
+use domain::gif::{GifPolicy, check_search};
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum GifCommand {
@@ -49,16 +51,21 @@ fn execute(command: GifCommand) -> Result<(), String> {
     let policy = GifPolicy {
         enabled: config.gifs.enabled,
         network_consent: config.gifs.network_consent || consent,
+        provider: config.gifs.provider.clone(),
         api_key: config.gifs.api_key.clone().or(env_key),
     };
     check_search(&policy)?;
     let query = domain::digits::latin_digits(&query.join(" "));
-    let key = policy
-        .api_key
-        .as_deref()
-        .ok_or_else(|| "no GIF API key configured".to_string())?;
-    let endpoint = config.gifs.endpoint.as_deref().unwrap_or(DEFAULT_ENDPOINT);
-    let results = platform::gif::search(endpoint, key, &query, limit)?;
+    let key = policy.api_key.clone().unwrap_or_default();
+    let outcome = platform::gif::search_gifs(
+        &config.gifs.provider,
+        config.gifs.endpoint.as_deref(),
+        &key,
+        &query,
+        "",
+        limit,
+    );
+    let results = outcome.result?;
     for result in &results {
         println!("{}\t{}", result.title, result.url);
     }

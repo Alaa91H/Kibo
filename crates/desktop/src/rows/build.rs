@@ -133,6 +133,7 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                 KeyKind::Emoji(crate::emoji_ui::EmojiAction::Pick { .. })
                     | KeyKind::Emoji(crate::emoji_ui::EmojiAction::GifPick { .. })
                     | KeyKind::Emoji(crate::emoji_ui::EmojiAction::StickerPick { .. })
+                    | KeyKind::Emoji(crate::emoji_ui::EmojiAction::StickerOnlinePick { .. })
             )
         })
     };
@@ -491,6 +492,18 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                     button.set_tooltip_text(Some(&spec.label));
                     button.update_property(&[gtk::accessible::Property::Label(&spec.label)]);
                 }
+                KeyKind::Emoji(crate::emoji_ui::EmojiAction::StickerSearch) => {
+                    button.add_css_class("vk-search-bar");
+                    button.set_child(Some(&crate::toolbar_icons::icon_label(
+                        crate::toolbar_icons::ToolbarIcon::Search,
+                        &spec.label,
+                        20,
+                    )));
+                    button.set_tooltip_text(Some(emoji_tabs.4.emoji_sticker_search));
+                    button.update_property(&[gtk::accessible::Property::Label(
+                        emoji_tabs.4.emoji_sticker_search,
+                    )]);
+                }
                 KeyKind::Emoji(crate::emoji_ui::EmojiAction::Recent) => {
                     button.add_css_class("vk-emoji-clock");
                     button.set_child(Some(&crate::toolbar_icons::icon_sized(
@@ -637,6 +650,26 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                     button.set_tooltip_text(Some(name));
                     button.update_property(&[gtk::accessible::Property::Label(name)]);
                 }
+                KeyKind::Emoji(crate::emoji_ui::EmojiAction::StickerOnlinePick { url, title }) => {
+                    button.add_css_class("vk-sticker-card");
+                    button.set_size_request(88, key_height.max(54));
+                    let preview = state
+                        .try_borrow()
+                        .ok()
+                        .and_then(|st| st.sticker_previews.get(url).cloned());
+                    if let Some(texture) = preview {
+                        let picture = gtk::Picture::for_paintable(&texture);
+                        picture.set_content_fit(gtk::ContentFit::Contain);
+                        picture.set_can_shrink(true);
+                        picture.set_can_target(false);
+                        picture.set_size_request(72, 44);
+                        button.set_child(Some(&picture));
+                    } else {
+                        ellipsize_button_label(&button, 8);
+                    }
+                    button.set_tooltip_text(Some(title));
+                    button.update_property(&[gtk::accessible::Property::Label(title)]);
+                }
                 KeyKind::Emoji(crate::emoji_ui::EmojiAction::GifPick { url, .. }) => {
                     button.add_css_class("vk-gif-card");
                     button.set_size_request(150, key_height);
@@ -677,7 +710,7 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                     button.set_size_request(46, key_height);
                     button.add_css_class("vk-key-special");
                     button.add_css_class("vk-lang-key");
-                    button.set_tooltip_text(Some("نمط الكتابة العربية"));
+                    button.set_tooltip_text(Some(state.borrow().strings.arabic_style_tooltip));
                 }
                 KeyKind::Text(text) if text == " " => button.set_size_request(200, key_height),
                 KeyKind::Text(text) => {
@@ -803,6 +836,9 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
             } else {
                 None
             };
+            // Shared between the repeat and drag handlers of this key so a
+            // held-and-dragged key never repeats or sends a tap.
+            let dragged = std::rc::Rc::new(std::cell::Cell::new(false));
             if is_clipboard_page
                 && long_press
                 && let KeyKind::Text(text) = &spec.kind
@@ -830,7 +866,7 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                     delay_ms,
                 );
             } else if is_repeatable(&spec.kind) {
-                attach_repeat(&button, state, &spec.kind);
+                attach_repeat(&button, state, &spec.kind, Rc::clone(&dragged));
             } else if matches!(spec.kind, KeyKind::Shift) {
                 attach_shift_tap(&button, state, &spec.kind);
             } else {
@@ -839,7 +875,7 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                 button.connect_clicked(move |_| on_key_clicked(&click_state, &kind));
             }
             if gestures {
-                attach_gestures(&button, state, &spec.kind);
+                attach_gestures(&button, state, &spec.kind, Rc::clone(&dragged));
             }
             if swipe_typing
                 && page == Page::Letters
@@ -894,6 +930,7 @@ pub(crate) fn rebuild_rows(state: &Rc<RefCell<KeyboardApp>>) {
                 col: col_index,
                 label: spec.label.clone(),
                 hint,
+                kind: spec.kind.clone(),
                 button,
             });
         }

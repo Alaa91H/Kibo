@@ -66,6 +66,25 @@ pub(crate) fn show_no_focus(window: &gtk::ApplicationWindow, above: bool) {
     order_front(window);
 }
 
+/// Current outer window size in logical pixels. On Windows the native
+/// rectangle answers immediately after SetWindowPos, before GTK's cached
+/// allocation catches up.
+#[cfg(target_os = "windows")]
+pub(crate) fn native_outer_size(window: &gtk::ApplicationWindow) -> Option<(i32, i32)> {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
+    let hwnd = hwnd_of(window)?;
+    let mut rect: RECT = unsafe { std::mem::zeroed() };
+    let ok = unsafe { GetWindowRect(hwnd, &mut rect) };
+    if ok == 0 {
+        return None;
+    }
+    let scale = f64::from(window.scale_factor()).max(1.0);
+    let width = (f64::from(rect.right - rect.left) / scale).round() as i32;
+    let height = (f64::from(rect.bottom - rect.top) / scale).round() as i32;
+    Some((width, height))
+}
+
 /// Update the always-on-top state of the keyboard window.
 pub(crate) fn set_always_on_top(window: &gtk::ApplicationWindow, above: bool) {
     apply_style(window, above);

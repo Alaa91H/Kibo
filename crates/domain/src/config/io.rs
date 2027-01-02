@@ -226,6 +226,8 @@ impl Config {
         if self.keyboard.position_x > 100 || self.keyboard.position_y > 100 {
             anyhow::bail!("keyboard.position_x and position_y must be between 0 and 100");
         }
+        crate::snippets::validate_snippets(&self.typing.snippets)
+            .map_err(|message| anyhow::anyhow!("typing.snippets: {message}"))?;
         if !(LONG_PRESS_DELAY_MIN_MS..=LONG_PRESS_DELAY_MAX_MS).contains(&self.long_press.delay_ms)
         {
             anyhow::bail!(

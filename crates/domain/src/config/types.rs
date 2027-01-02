@@ -10,7 +10,8 @@ pub struct Config {
     pub translation: TranslationConfig,
     pub long_press: LongPressConfig,
     pub typing: TypingConfig,
-    /// Optional GIF search (KBoard K8): off by default, needs consent and an API key.
+    /// Optional GIF and sticker search: on by default, keyless providers need
+    /// no API key.
     pub gifs: GifConfig,
     /// Offline voice input settings (completion plan Phase 9).
     pub voice: VoiceConfig,
@@ -18,32 +19,26 @@ pub struct Config {
     pub apps: Vec<crate::app_rules::AppRule>,
 }
 
-/// GIF search providers supported by the in-keyboard GIF tab.
-pub const GIF_PROVIDER_KLIPY: &str = "klipy";
-pub const GIF_PROVIDER_GIPHY: &str = "giphy";
-pub const GIF_PROVIDER_TENOR: &str = "tenor";
-pub const GIF_PROVIDER_CUSTOM: &str = "custom";
-/// Every GIF provider id, in settings order.
-pub const GIF_PROVIDERS: [&str; 4] = [
-    GIF_PROVIDER_KLIPY,
-    GIF_PROVIDER_GIPHY,
-    GIF_PROVIDER_TENOR,
-    GIF_PROVIDER_CUSTOM,
-];
+// GIF provider ids, metadata and the settings-order list live in the single
+// registry in `domain::gif`; the config module re-exports the list so
+// validation and settings parsing keep using `config::GIF_PROVIDERS`.
+pub use crate::gif::GIF_PROVIDERS;
 
-/// GIF search settings (KBoard K8). The in-keyboard GIF tab is enabled by
-/// default and treats use as implicit consent; a provider API key is needed
-/// for real searches.
+/// GIF and sticker search settings. The in-keyboard GIF and sticker tabs are
+/// enabled by default, treat use as implicit consent, and use keyless
+/// providers out of the box; keyed providers need an API key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GifConfig {
-    /// Master switch; `false` keeps GIF search completely off.
+    /// Master switch; `false` keeps GIF and online sticker search completely off.
     pub enabled: bool,
     /// Kept for config compatibility; the GIF tab works without a prompt.
     pub network_consent: bool,
-    /// Provider id from [`GIF_PROVIDERS`] (`klipy`, `giphy`, `tenor`, `custom`).
+    /// Provider id from [`GIF_PROVIDERS`] (`gifsso`, `gifsnap`, `klipy`,
+    /// `giphy`, `custom`); see `domain::gif::PROVIDERS` for their labels and
+    /// capabilities.
     pub provider: String,
-    /// Provider API key (stored in the user's config, never logged).
+    /// Provider API key for keyed providers (never logged).
     pub api_key: Option<String>,
     /// Optional custom service endpoint (https; http only for localhost).
     pub endpoint: Option<String>,
@@ -54,7 +49,7 @@ impl Default for GifConfig {
         Self {
             enabled: true,
             network_consent: true,
-            provider: GIF_PROVIDER_KLIPY.into(),
+            provider: crate::gif::GIFSSO_PROVIDER.into(),
             api_key: None,
             endpoint: None,
         }
@@ -92,6 +87,9 @@ pub struct TypingConfig {
     pub capitalize_sentences: bool,
     /// Expand text shortcuts (`omw`, `ty`, `انشاءالله`) on a separator.
     pub shortcuts: bool,
+    /// Custom text snippets expanded when their trigger is followed by a
+    /// separator; supports `%date%`, `%time%` and `%datetime%`.
+    pub snippets: Vec<crate::snippets::Snippet>,
     /// Show next-word predictions when no word is being typed.
     pub next_word: bool,
     /// Show the proposed correction in the middle suggestion slot.
@@ -109,6 +107,7 @@ impl Default for TypingConfig {
             punctuation_spacing: true,
             capitalize_sentences: false,
             shortcuts: true,
+            snippets: Vec::new(),
             next_word: false,
             middle_correction: true,
             nearby_correction: true,
@@ -146,8 +145,10 @@ pub const LONG_PRESS_DELAY_MAX_MS: u32 = 1500;
 /// Default toolbar order: the eight main buttons matching the reference
 /// keyboard (menu grid, expand, clipboard, edit, translate, microphone,
 /// emoji, settings).
-/// Every toolbar button id accepted in `keyboard.toolbar_items`.
-pub const TOOLBAR_IDS: [&str; 10] = [
+/// Every toolbar button id accepted in `keyboard.toolbar_items`. `private` is
+/// the opt-in one-touch private-mode toggle; `fn` and `phone` open the
+/// utility pages. The default order keeps the eight main buttons.
+pub const TOOLBAR_IDS: [&str; 11] = [
     "keypad",
     "expand",
     "clip",
@@ -155,6 +156,7 @@ pub const TOOLBAR_IDS: [&str; 10] = [
     "translate",
     "voice",
     "emoji",
+    "private",
     "fn",
     "phone",
     "settings",
@@ -326,6 +328,9 @@ pub struct KeyboardConfig {
     pub layout_file: Option<String>,
     /// Enable pointer gestures (KBoard K4: cursor drag, backspace swipe, swipe down to hide).
     pub gestures: bool,
+    /// A horizontal drag on the Space bar switches the input language instead
+    /// of moving the cursor; default `false` keeps cursor drag.
+    pub space_swipe_language: bool,
     /// Show Super and arrow keys on the letters page. Off by default: they
     /// stay reachable from the toolbar shortcut pages (Fn and Edit).
     pub extra_keys: bool,
@@ -367,13 +372,16 @@ pub struct KeyboardConfig {
     /// Arabic writing style (`off`, `tashkeel_dense`, `tashkeel_quranic`,
     /// `arabizi_digits`, `arabizi_letters`, `elongated`).
     pub arabic_style: String,
+    /// Show the writing-style button in the top toolbar on Arabic layouts
+    /// (enabled by default).
+    pub arabic_style_button: bool,
     /// Close the virtual keyboard when a physical key is pressed so the
     /// system shelf returns; injected Kibo keystrokes are ignored. Off by
     /// default.
     pub hide_on_physical_key: bool,
     /// Comma-separated toolbar buttons in display order. Known ids:
     /// `keypad`, `expand`, `clip`, `edit`, `translate`, `voice`, `emoji`,
-    /// `fn`, `phone`, `settings`. A button not listed is hidden.
+    /// `private`, `fn`, `phone`, `settings`. A button not listed is hidden.
     pub toolbar_items: String,
 }
 
@@ -446,6 +454,7 @@ impl Default for KeyboardConfig {
             language: "system".into(),
             layout_file: None,
             gestures: true,
+            space_swipe_language: false,
             extra_keys: false,
             hint_size: HINT_SIZE_DEFAULT,
             hint_color: HINT_COLOR_DEFAULT.into(),
@@ -462,6 +471,7 @@ impl Default for KeyboardConfig {
             haptics: false,
             gamepad: false,
             arabic_style: crate::arabic_styles::STYLE_OFF.into(),
+            arabic_style_button: true,
             hide_on_physical_key: false,
             toolbar_items: crate::config::DEFAULT_TOOLBAR_ITEMS.into(),
         }

@@ -112,6 +112,17 @@ fn space_key_classifies_cursor_hide_and_tap() {
 }
 
 #[test]
+fn language_swipe_needs_a_long_horizontal_drag() {
+    assert_eq!(language_swipe_direction(60.0, 0.0), Some(1));
+    assert_eq!(language_swipe_direction(-60.0, 4.0), Some(-1));
+    assert_eq!(language_swipe_direction(47.9, 0.0), None);
+    assert_eq!(language_swipe_direction(60.0, 60.0), None);
+    assert_eq!(language_swipe_direction(0.0, 80.0), None);
+    assert_eq!(language_swipe_direction(f64::NAN, 0.0), None);
+    assert_eq!(language_swipe_direction(60.0, f64::INFINITY), None);
+}
+
+#[test]
 fn backspace_classifies_word_delete_and_tap() {
     assert_eq!(
         classify_key(SpaceOrBackspace::Backspace, -130.0, 4.0),
@@ -133,4 +144,50 @@ fn backspace_classifies_word_delete_and_tap() {
         classify_key(SpaceOrBackspace::Backspace, 0.0, f64::INFINITY),
         GestureIntent::None
     );
+}
+
+#[test]
+fn cycle_input_language_wraps_forward_and_backward() {
+    let two = vec!["us".to_string(), "ara".to_string()];
+    assert_eq!(
+        cycle_input_language(&two, "us", true),
+        Some("ara".to_string())
+    );
+    assert_eq!(
+        cycle_input_language(&two, "ara", true),
+        Some("us".to_string())
+    );
+    assert_eq!(
+        cycle_input_language(&two, "us", false),
+        Some("ara".to_string())
+    );
+    assert_eq!(
+        cycle_input_language(&two, "ara", false),
+        Some("us".to_string())
+    );
+    let three = vec!["us".to_string(), "ara".to_string(), "fra".to_string()];
+    assert_eq!(
+        cycle_input_language(&three, "us", true),
+        Some("ara".to_string())
+    );
+    assert_eq!(
+        cycle_input_language(&three, "fra", true),
+        Some("us".to_string())
+    );
+    assert_eq!(
+        cycle_input_language(&three, "ara", false),
+        Some("us".to_string())
+    );
+    assert_eq!(
+        cycle_input_language(&three, "us", false),
+        Some("fra".to_string())
+    );
+    // An unknown current code starts from the first entry.
+    assert_eq!(
+        cycle_input_language(&three, "deu", true),
+        Some("ara".to_string())
+    );
+    // Fewer than two languages cannot switch.
+    assert_eq!(cycle_input_language(&two[..1], "us", true), None);
+    assert_eq!(cycle_input_language(&[], "us", true), None);
 }

@@ -26,6 +26,7 @@ pub(crate) enum FlagSetting {
     SplitKeyboard,
     RtlUi,
     Gestures,
+    SpaceSwipeLanguage,
     ExtraKeys,
     SwipeTyping,
     Haptics,
@@ -36,6 +37,7 @@ pub(crate) enum FlagSetting {
     GifEnabled,
     HideOnPhysicalKey,
     LongPressSymbols,
+    ArabicStyleButton,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -296,6 +298,9 @@ pub(crate) fn parse_setting(key: &str, value: &str) -> Result<SettingValue, &'st
         "gestures" => parse_bool(value)
             .map(|v| SettingValue::Flag(FlagSetting::Gestures, v))
             .ok_or("invalid gestures"),
+        "space_swipe_language" => parse_bool(value)
+            .map(|v| SettingValue::Flag(FlagSetting::SpaceSwipeLanguage, v))
+            .ok_or("invalid space_swipe_language"),
         "swipe_typing" => parse_bool(value)
             .map(|v| SettingValue::Flag(FlagSetting::SwipeTyping, v))
             .ok_or("invalid swipe_typing"),
@@ -418,6 +423,9 @@ pub(crate) fn parse_setting(key: &str, value: &str) -> Result<SettingValue, &'st
         "emoji_button" => parse_bool(value)
             .map(|v| SettingValue::Flag(FlagSetting::EmojiButton, v))
             .ok_or("invalid emoji_button"),
+        "arabic_style_button" => parse_bool(value)
+            .map(|v| SettingValue::Flag(FlagSetting::ArabicStyleButton, v))
+            .ok_or("invalid arabic_style_button"),
         "language_beside_space" => parse_bool(value)
             .map(|v| SettingValue::Flag(FlagSetting::LanguageBesideSpace, v))
             .ok_or("invalid language_beside_space"),

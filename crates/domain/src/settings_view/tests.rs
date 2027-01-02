@@ -65,6 +65,12 @@ fn modified_marker_lists_changed_keys_against_defaults() {
     assert!(keys.contains(&"haptics"));
     assert!(keys.contains(&"gamepad"));
     assert!(keys.contains(&"mozhi_url"));
+    config.typing.snippets.push(crate::snippets::Snippet {
+        trigger: "greet".into(),
+        text: "hello".into(),
+    });
+    assert!(modified_keys(&config).contains(&"snippets"));
+    config.typing.snippets.clear();
     config.keyboard.swipe_typing = true;
     config.keyboard.haptics = false;
     config.keyboard.gamepad = false;

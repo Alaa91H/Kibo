@@ -48,6 +48,7 @@ pub fn show_window(state: &Rc<RefCell<KeyboardApp>>) {
                 let st = state.borrow();
                 if st.backend == BackendKind::WaylandVkbd
                     && st.config.keyboard.position_mode != POSITION_FREE
+                    && !st.expanded
                 {
                     drop(st);
                     let delayed = Rc::clone(state);
@@ -69,8 +70,11 @@ pub fn show_window(state: &Rc<RefCell<KeyboardApp>>) {
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let (window, bar_open, bar, above, strip) = {
-            let s = state.borrow_mut();
+        let (window, bar_open, bar, above, strip, saved_pos, placed, outer_w, outer_h) = {
+            let s = state.borrow();
+            let (target_w, target_h) = crate::window::target_content_size(&s);
+            let (outer_w, outer_h) =
+                crate::window_metrics::window_outer_size(target_w.max(1), target_h.max(1));
             (
                 s.window.clone(),
                 s.translator_open,
@@ -78,57 +82,63 @@ pub fn show_window(state: &Rc<RefCell<KeyboardApp>>) {
                 s.config.keyboard.always_on_top,
                 (!s.engine.suggestions().is_empty() && !s.suggest_window.is_visible())
                     .then(|| s.suggest_window.clone()),
-            )
-        };
-        let (saved_pos, placed, mode, width, height) = {
-            let s = state.borrow();
-            let (target_w, target_h) = crate::window::target_content_size(&s);
-            let width = if s.window.width() >= 4 {
-                s.window.width()
-            } else {
-                target_w as i32
-            };
-            let height = if s.window.height() >= 4 {
-                s.window.height()
-            } else {
-                target_h as i32
-            };
-            (
                 s.x11_pos,
                 s.x11_placed,
-                s.config.keyboard.position_mode.clone(),
-                width,
-                height,
+                outer_w,
+                outer_h,
             )
         };
         crate::desktop::show_no_focus(&window, above);
-        // Returning from minimize/tray must put the keyboard back at the
-        // exact place it had before hiding (including a dragged free-mode
-        // position), not let Windows or GTK re-center it. Hidden GTK windows
-        // can report 1x1 sizes, so fall back to the target content size.
-        if placed && mode == POSITION_FREE && width >= 4 && height >= 4 {
-            crate::desktop::place_window(&window, saved_pos.0, saved_pos.1, width, height, above);
+        // Returning from minimize/tray must put the keyboard back at the exact
+        // place and size it had before hiding, including expanded mode and a
+        // dragged free-mode position, not let Windows or GTK re-center or
+        // shrink it. Hidden GTK windows can report 1x1 or old sizes, so use the
+        // target outer size for the current expanded or compact state.
+        if placed {
+            crate::desktop::place_window(
+                &window,
+                saved_pos.0,
+                saved_pos.1,
+                outer_w,
+                outer_h,
+                above,
+            );
+            let mut s = state.borrow_mut();
+            s.placement_serial = s.placement_serial.wrapping_add(1);
+            crate::translator::sync_bar(&mut s);
+            crate::suggest_window::sync_position(&mut s);
+            crate::clip_edit_panel::sync_panel(&s);
         }
         let delayed = Rc::clone(state);
         let window_delayed = window.clone();
         glib::timeout_add_local_once(Duration::from_millis(80), move || {
-            let (placed, mode, width, height, pos, above, fallback) = {
+            let (placed, pos, above, outer_w, outer_h) = {
                 let s = delayed.borrow();
                 let (target_w, target_h) = crate::window::target_content_size(&s);
+                let (outer_w, outer_h) =
+                    crate::window_metrics::window_outer_size(target_w.max(1), target_h.max(1));
                 (
                     s.x11_placed,
-                    s.config.keyboard.position_mode.clone(),
-                    s.window.width(),
-                    s.window.height(),
                     s.x11_pos,
                     s.config.keyboard.always_on_top,
-                    (target_w as i32, target_h as i32),
+                    outer_w,
+                    outer_h,
                 )
             };
-            let width = if width >= 4 { width } else { fallback.0 };
-            let height = if height >= 4 { height } else { fallback.1 };
-            if placed && mode == POSITION_FREE {
-                crate::desktop::place_window(&window_delayed, pos.0, pos.1, width, height, above);
+            if placed {
+                crate::desktop::place_window(
+                    &window_delayed,
+                    pos.0,
+                    pos.1,
+                    outer_w,
+                    outer_h,
+                    above,
+                );
+                let mut s = delayed.borrow_mut();
+                s.placement_serial = s.placement_serial.wrapping_add(1);
+                crate::translator::sync_bar(&mut s);
+                crate::suggest_window::sync_position(&mut s);
+                crate::clip_edit_panel::sync_panel(&s);
             } else {
                 apply_position(&delayed, false);
             }
@@ -150,6 +160,7 @@ pub fn show_window(state: &Rc<RefCell<KeyboardApp>>) {
 /// stops the action being typed and drops queued injections.
 pub fn hide_window(state: &Rc<RefCell<KeyboardApp>>) {
     crate::window::set_keyboard_scroll_capture(false);
+    crate::window::clear_auto_show_click();
     {
         let mut s = state.borrow_mut();
         s.injector.cancel();
@@ -252,6 +263,59 @@ pub(crate) fn handle_test_command(state: &Rc<RefCell<KeyboardApp>>, app: &Applic
         "translate" => crate::translator::toggle(state),
         "translate close" => crate::translator::close(state),
         "provider check" => crate::translator::check_current_provider(state),
+        "expand" => toggle_expanded(state),
+        "clip edit" => {
+            crate::rows::reload_clipboard(state);
+            let text = state
+                .borrow()
+                .clip_store
+                .items
+                .first()
+                .map(|item| item.text.clone());
+            if let Some(text) = text {
+                crate::rows::start_clip_edit(state, &text);
+            } else {
+                println!("VKBD clipboard edit_empty=1");
+            }
+        }
+        "voice preview" => {
+            let on = state.borrow_mut().transient.toggle_voice_fx_preview();
+            println!("VKBD voice_fx preview={}", u8::from(on));
+            let delayed = Rc::clone(state);
+            glib::timeout_add_local_once(Duration::from_millis(250), move || {
+                let st = delayed.borrow();
+                let keys_visible = st.rows_scroll.is_visible();
+                let fx = st
+                    .root
+                    .last_child()
+                    .and_then(|widget| widget.downcast::<gtk::DrawingArea>().ok());
+                let fx_visible = fx
+                    .as_ref()
+                    .is_some_and(|area| area.is_visible() && area.has_css_class("vk-voice-fx"));
+                let toolbar_bottom = st
+                    .toolbar
+                    .compute_bounds(&st.window)
+                    .map(|bounds| bounds.y() + bounds.height())
+                    .unwrap_or(0.0);
+                if let Some(bounds) = fx.and_then(|area| area.compute_bounds(&st.window)) {
+                    println!(
+                        "VKBD voice_fx keys_visible={keys_visible} fx_visible={fx_visible} x={:.0} y={:.0} w={:.0} h={:.0} toolbar_bottom={toolbar_bottom:.0} window={}x{}",
+                        bounds.x(),
+                        bounds.y(),
+                        bounds.width(),
+                        bounds.height(),
+                        st.window.width(),
+                        st.window.height()
+                    );
+                } else {
+                    println!(
+                        "VKBD voice_fx keys_visible={keys_visible} fx_visible={fx_visible} bounds=none toolbar_bottom={toolbar_bottom:.0} window={}x{}",
+                        st.window.width(),
+                        st.window.height()
+                    );
+                }
+            });
+        }
         "toggle" => {
             if is_shown(state) {
                 hide_window(state);
@@ -267,6 +331,31 @@ pub(crate) fn handle_test_command(state: &Rc<RefCell<KeyboardApp>>, app: &Applic
                 }
             } else if let Some(rest) = other.strip_prefix("settings search ") {
                 let _ = crate::settings_ui::set_search(state, rest);
+            } else if let Some(rest) = other.strip_prefix("settings snippet add ") {
+                let mut parts = rest.splitn(2, ' ');
+                let trigger = parts.next().unwrap_or("");
+                let text = parts.next().unwrap_or("");
+                if let Err(err) = crate::settings::add_snippet(state, trigger, text) {
+                    println!(
+                        "VKBD settings snippet action=add applied=false error=\"{}\"",
+                        escape(&err)
+                    );
+                }
+            } else if let Some(rest) = other.strip_prefix("settings snippet remove ") {
+                if let Err(err) = crate::settings::remove_snippet(state, rest.trim()) {
+                    println!(
+                        "VKBD settings snippet action=remove applied=false error=\"{}\"",
+                        escape(&err)
+                    );
+                }
+            } else if let Some(rest) = other.strip_prefix("settings app-rule ") {
+                if !crate::settings::handle_app_rule_test_command(state, rest) {
+                    println!("VKBD unknown_command=\"{}\"", escape(other));
+                }
+            } else if let Some(rest) = other.strip_prefix("emoji ") {
+                handle_emoji_test_command(state, rest);
+            } else if other == "style list" {
+                crate::rows::toggle_style_menu(state, None);
             } else if let Some(rest) = other.strip_prefix("set ") {
                 let mut parts = rest.splitn(2, ' ');
                 let key = parts.next().unwrap_or("");
@@ -285,6 +374,54 @@ pub(crate) fn handle_test_command(state: &Rc<RefCell<KeyboardApp>>, app: &Applic
                 println!("VKBD unknown_command=\"{}\"", escape(other));
             }
         }
+    }
+}
+
+/// Test-io helpers (`--test-io`) for the emoji, GIF and sticker tabs: open
+/// the tabs, run a search, or pick the first result to exercise the workers.
+fn handle_emoji_test_command(state: &Rc<RefCell<KeyboardApp>>, rest: &str) {
+    let _ = state.borrow_mut().set_page(crate::app::Page::Emoji);
+    if rest == "gif" {
+        crate::emoji_ui::handle_action(state, crate::emoji_ui::EmojiAction::GifTab);
+    } else if rest == "stickers" {
+        crate::emoji_ui::handle_action(state, crate::emoji_ui::EmojiAction::StickerTab);
+    } else if rest == "gif pick 0" {
+        let first = state
+            .borrow()
+            .gif_results
+            .first()
+            .map(|item| (item.url.clone(), item.title.clone()));
+        match first {
+            Some((url, title)) => crate::emoji_ui::handle_action(
+                state,
+                crate::emoji_ui::EmojiAction::GifPick { url, title },
+            ),
+            None => println!("VKBD emoji test_error=\"no gif results\""),
+        }
+    } else if rest == "sticker pick 0" {
+        let first = state
+            .borrow()
+            .sticker_results
+            .first()
+            .map(|item| (item.url.clone(), item.title.clone()));
+        match first {
+            Some((url, title)) => crate::emoji_ui::handle_action(
+                state,
+                crate::emoji_ui::EmojiAction::StickerOnlinePick { url, title },
+            ),
+            None => println!("VKBD emoji test_error=\"no sticker results\""),
+        }
+    } else if let Some(query) = rest.strip_prefix("gif search ") {
+        crate::emoji_ui::handle_action(
+            state,
+            crate::emoji_ui::EmojiAction::GifSuggestion(query.trim().to_string()),
+        );
+    } else if let Some(query) = rest.strip_prefix("sticker search ") {
+        let query = query.trim().to_string();
+        crate::emoji_ui::start_sticker_search(state, (!query.is_empty()).then_some(query));
+        crate::rows::request_rebuild(state);
+    } else {
+        println!("VKBD unknown_command=\"emoji {}\"", escape(rest));
     }
 }
 

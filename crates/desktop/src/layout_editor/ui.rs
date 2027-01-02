@@ -1,14 +1,11 @@
 use super::*;
 
-pub(crate) fn text_row(label_text: &str, entry: &Entry, rtl: bool) -> GtkBox {
+pub(crate) fn text_row(label_text: &str, entry: &Entry) -> GtkBox {
     let row = GtkBox::new(Orientation::Horizontal, 8);
     let label = Label::new(Some(label_text));
     label.set_halign(Align::Start);
     label.set_size_request(150, -1);
     entry.set_hexpand(true);
-    if rtl {
-        gtk::prelude::EditableExt::set_alignment(entry, 1.0);
-    }
     row.append(&label);
     row.append(entry);
     row
@@ -21,10 +18,13 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         existing.present();
         return;
     }
-    let (strings, data, rtl) = {
+    let (strings, data, direction) = {
         let st = state.borrow();
-        let rtl = st.lang.is_rtl() && st.config.keyboard.rtl_ui;
-        (st.strings, initial_data(&st), rtl)
+        (
+            st.strings,
+            initial_data(&st),
+            crate::app::interface_direction(st.lang, st.config.keyboard.rtl_ui),
+        )
     };
     let window = Window::builder()
         .title(strings.layout_editor_title)
@@ -34,11 +34,7 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         .build();
     window.set_can_focus(true);
     window.set_hide_on_close(true);
-    window.set_direction(if rtl {
-        gtk::TextDirection::Rtl
-    } else {
-        gtk::TextDirection::Ltr
-    });
+    window.set_direction(direction);
     let root = GtkBox::new(Orientation::Vertical, 10);
     root.set_margin_top(14);
     root.set_margin_bottom(14);
@@ -59,7 +55,7 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     let name_entry = Entry::new();
     name_entry.set_text(&data.name);
     name_entry.set_max_length(32);
-    root.append(&text_row(strings.layout_editor_name, &name_entry, rtl));
+    root.append(&text_row(strings.layout_editor_name, &name_entry));
 
     let rows_box = GtkBox::new(Orientation::Vertical, 6);
     rows_box.set_halign(Align::Center);
@@ -83,9 +79,12 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     text_entry.set_max_length(MAX_TEXT_CHARS as i32);
     let shift_entry = Entry::new();
     shift_entry.set_max_length(MAX_TEXT_CHARS as i32);
-    root.append(&text_row(strings.layout_editor_label, &label_entry, rtl));
-    root.append(&text_row(strings.layout_editor_text, &text_entry, rtl));
-    root.append(&text_row(strings.layout_editor_shift, &shift_entry, rtl));
+    for entry in [&name_entry, &label_entry, &text_entry, &shift_entry] {
+        crate::text_dir::follow_direction(entry, direction);
+    }
+    root.append(&text_row(strings.layout_editor_label, &label_entry));
+    root.append(&text_row(strings.layout_editor_text, &text_entry));
+    root.append(&text_row(strings.layout_editor_shift, &shift_entry));
 
     let status = Label::new(None);
     status.add_css_class("vk-settings-note");

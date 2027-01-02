@@ -74,6 +74,18 @@ pub(crate) fn build_shell(
     );
     toolbar_items.append(&translate_button);
 
+    // Writing-style button: visible when the `arabic_style_button` setting is
+    // on (Arabic-script and Latin layouts); positioned before close (X).
+    let style_button = crate::toolbar_icons::icon_button(
+        crate::toolbar_icons::ToolbarIcon::Style,
+        strings.arabic_style_tooltip,
+    );
+    style_button.update_property(&[gtk::accessible::Property::Label(
+        strings.arabic_style_tooltip,
+    )]);
+    style_button.set_visible(false);
+    toolbar_items.append(&style_button);
+
     let voice_button = crate::toolbar_icons::icon_button(
         crate::toolbar_icons::ToolbarIcon::Mic,
         strings.voice_tooltip,
@@ -102,6 +114,9 @@ pub(crate) fn build_shell(
     );
     private_button.update_property(&[gtk::accessible::Property::Label(strings.private_mode)]);
     private_button.set_visible(false);
+    // Listed in the toolbar box but hidden until `keyboard.toolbar_items`
+    // includes `private`, so the toggle is opt-in through the toolbar editor.
+    toolbar_items.append(&private_button);
     let fn_button = crate::toolbar_icons::icon_button(
         crate::toolbar_icons::ToolbarIcon::Function,
         strings.fn_tooltip,
@@ -119,12 +134,14 @@ pub(crate) fn build_shell(
         strings.switch_layout,
     );
     lang_button.set_visible(false);
+    // Close (X) button at the end of the toolbar: hides the keyboard. It
+    // stays visible after the configured toolbar buttons on every page.
     let hide_button = crate::toolbar_icons::icon_button(
-        crate::toolbar_icons::ToolbarIcon::Hide,
+        crate::toolbar_icons::ToolbarIcon::Close,
         strings.hide_tooltip,
     );
-    hide_button.update_property(&[gtk::accessible::Property::Label(strings.hide)]);
-    hide_button.set_visible(false);
+    hide_button.update_property(&[gtk::accessible::Property::Label(strings.hide_tooltip)]);
+    toolbar_items.append(&hide_button);
 
     // Quick-paste chip for a fresh copy: hidden unless a new copy arrives.
     let quick_button = Button::new();
@@ -208,7 +225,23 @@ pub(crate) fn build_shell(
     rows_box.set_vexpand(true);
     rows_box.set_valign(Align::Fill);
     rows_box.set_homogeneous(true);
-    root.append(&rows_box);
+    // A scrolled window with hidden (external) scrollbars lets the rows keep
+    // their natural minimum when the font grows but never enlarge the window:
+    // the configured window frame stays authoritative and extra content is
+    // clipped inside it instead of pushing the window larger.
+    let rows_scroll = gtk::ScrolledWindow::new();
+    rows_scroll.set_policy(gtk::PolicyType::External, gtk::PolicyType::External);
+    rows_scroll.set_overlay_scrolling(true);
+    rows_scroll.set_kinetic_scrolling(false);
+    rows_scroll.set_propagate_natural_width(false);
+    rows_scroll.set_propagate_natural_height(false);
+    rows_scroll.set_hexpand(true);
+    rows_scroll.set_vexpand(true);
+    rows_scroll.set_halign(Align::Fill);
+    rows_scroll.set_valign(Align::Fill);
+    rows_scroll.add_css_class("vk-rows-scroll");
+    rows_scroll.set_child(Some(&rows_box));
+    root.append(&rows_scroll);
 
     // The keyboard content fills the window; only the swipe trail is an
     // overlay (the alternate bubble is a popover attached to its key), so no
@@ -238,9 +271,11 @@ pub(crate) fn build_shell(
     Shell {
         window,
         root,
+        rows_scroll,
         rows_box,
         mode_button,
         expand_button,
+        style_button,
         emoji_button,
         clip_button,
         private_button,

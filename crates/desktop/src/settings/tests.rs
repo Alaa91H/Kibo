@@ -121,6 +121,7 @@ fn every_setting_key_parses_and_changes_config() {
         ("split_keyboard", "on"),
         ("rtl_ui", "off"),
         ("gestures", "off"),
+        ("space_swipe_language", "on"),
         ("swipe_typing", "off"),
         ("haptics", "on"),
         ("gamepad", "on"),
@@ -140,6 +141,7 @@ fn every_setting_key_parses_and_changes_config() {
         ("key_width", "120"),
         ("key_height", "50"),
         ("emoji_button", "off"),
+        ("arabic_style_button", "off"),
         ("opacity", "90"),
         ("long_press", "off"),
         ("long_press_delay", "600"),
@@ -154,7 +156,7 @@ fn every_setting_key_parses_and_changes_config() {
         ("position_y", "60"),
         ("gif_endpoint", "http://127.0.0.1:8765"),
     ];
-    assert_eq!(entries.len(), 51);
+    assert_eq!(entries.len(), 53);
     for (key, value) in entries {
         let expected_position = matches!(
             key,
@@ -185,6 +187,27 @@ fn every_setting_key_parses_and_changes_config() {
             }
             Err(err) => panic!("setting {key} did not parse: {err}"),
         }
+    }
+}
+
+#[test]
+fn toolbar_items_accept_the_private_toggle_and_space_swipe_roundtrips() {
+    let parsed = parse_setting("toolbar_items", "keypad, private ,settings").expect("toolbar");
+    let mut config = domain::config::Config::default();
+    apply_to_config(&mut config, parsed);
+    assert_eq!(config.keyboard.toolbar_items, "keypad,private,settings");
+    assert!(parse_setting("toolbar_items", "keypad,private,bogus").is_err());
+    let parsed = parse_setting("space_swipe_language", "on").expect("space swipe");
+    apply_to_config(&mut config, parsed);
+    assert!(config.keyboard.space_swipe_language);
+    assert!(parse_setting("space_swipe_language", "sometimes").is_err());
+    assert!(matches!(
+        parse_setting("space_swipe_language", "off"),
+        Ok(SettingValue::Flag(FlagSetting::SpaceSwipeLanguage, false))
+    ));
+    assert_eq!(domain::gif::provider_label("gifsso"), "gifs.so");
+    for id in domain::gif::GIF_PROVIDERS {
+        assert!(!domain::gif::provider_label(id).is_empty(), "{id}");
     }
 }
 

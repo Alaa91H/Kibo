@@ -76,11 +76,13 @@ pub struct KeySpec {
     pub label: String,
 }
 
-/// Message from a background GIF worker: one search reply or one preview image.
+/// Message from a background GIF or sticker worker: one search reply, one
+/// preview image, or one copy/paste result.
 pub enum GifEvent {
     Search {
         seq: u64,
         query: String,
+        provider: String,
         result: Result<Vec<domain::gif::GifResult>, String>,
     },
     Preview {
@@ -93,6 +95,22 @@ pub enum GifEvent {
         url: String,
         result: Result<(), String>,
     },
+    StickerSearch {
+        seq: u64,
+        query: String,
+        provider: String,
+        result: Result<Vec<domain::gif::GifResult>, String>,
+    },
+    StickerPreview {
+        seq: u64,
+        url: String,
+        bytes: Vec<u8>,
+    },
+    /// Result of copying a picked online sticker to the clipboard.
+    StickerPicked {
+        url: String,
+        result: Result<(), String>,
+    },
 }
 
 /// A key button in the current rows, used for geometry reports in tests.
@@ -101,6 +119,7 @@ pub struct KeyWidget {
     pub col: usize,
     pub label: String,
     pub hint: Option<String>,
+    pub kind: KeyKind,
     pub button: Button,
 }
 
@@ -110,12 +129,26 @@ pub struct KeyboardApp {
     pub overlay: gtk::Overlay,
     /// Root content box; its size request follows `window_width`/`window_height`.
     pub root: gtk::Box,
+    /// Key rows container, hidden while the full-area recording effect is shown.
+    pub rows_scroll: gtk::ScrolledWindow,
     pub rows_box: gtk::Box,
     pub mode_button: Button,
     /// Expand/collapse the keyboard into the full-width large layout.
     pub expand_button: Button,
+    /// Arabic writing-style toolbar button (shown on Arabic layouts).
+    pub style_button: Button,
     /// True while the expanded full-width layout is active.
     pub expanded: bool,
+    /// Window top-left before expanding; collapsing returns to it.
+    pub pre_expand_pos: Option<(i32, i32)>,
+    /// Wayland margins before expanding, restored when collapsing.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub pre_expand_wayland: Option<(i32, i32)>,
+    /// Bumped when the app places the window explicitly, so the height anchor
+    /// timer does not move it again for that size change.
+    pub placement_serial: u64,
+    /// Bumped for each pending size-fit pass so older timers do nothing.
+    pub size_fit_serial: u64,
     pub emoji_button: Button,
     pub clip_button: Button,
     pub private_button: Button,
@@ -227,8 +260,22 @@ pub struct KeyboardApp {
     pub gif_status: Option<String>,
     pub gif_pending: bool,
     pub gif_seq: u64,
+    /// Stops the GIF preview downloads of a superseded search.
+    pub gif_preview_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub gif_tx: mpsc::Sender<GifEvent>,
     pub gif_rx: Receiver<GifEvent>,
+    /// Online sticker tab state: query, results, previews, status, worker.
+    pub sticker_query: String,
+    pub sticker_results: Vec<domain::gif::GifResult>,
+    /// Decoded sticker thumbnails keyed by the sticker media URL.
+    pub sticker_previews: HashMap<String, gtk::gdk::Texture>,
+    pub sticker_status: Option<String>,
+    pub sticker_pending: bool,
+    pub sticker_loaded: bool,
+    pub sticker_pick_pending: bool,
+    pub sticker_seq: u64,
+    /// Stops the sticker preview downloads of a superseded search.
+    pub sticker_preview_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Local sticker gallery shown in the emoji bottom bar.
     pub stickers: Vec<crate::stickers::Sticker>,
     /// Custom JSON key layout loaded from `keyboard.layout_file` (KBoard K3).
@@ -237,10 +284,15 @@ pub struct KeyboardApp {
     pub layout_watcher: Option<domain::layout_json::LayoutWatcher>,
     /// App id of the last focused window seen by the watcher (KBoard K9).
     pub active_app: Option<String>,
+    /// Last seen file stamp of `config.json` (size, mtime/ctime, inode/created).
+    /// The watcher reloads the file when an offline CLI command changes it.
+    pub config_stamp: Option<(u64, i64, i64, u64)>,
     /// Per-app rule overrides from `apps` (KBoard K6).
     pub rule_layout: Option<String>,
     pub rule_suggestions: Option<bool>,
     pub rule_autocorrect: Option<bool>,
+    pub rule_learning: Option<bool>,
+    pub rule_clipboard: Option<bool>,
     pub injector: InjectHandle,
     pub injection_rx: Receiver<InjectDone>,
     pub injection_seq: u64,

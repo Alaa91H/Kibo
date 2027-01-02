@@ -129,10 +129,10 @@ pub(crate) fn bottom_row(st: &KeyboardApp) -> Vec<KeySpec> {
         space_label: &space_label,
         enter_label: st.strings.enter,
     });
-    // Arabic keyboards get a dedicated writing-style key beside Enter: it
-    // cycles off, dense/Quranic tashkeel, both Arabizi spellings and word
-    // elongation. Other layouts keep the exact six-key bottom row.
-    if arabic_script && st.layout.id().input_code() == "ara" {
+    // Arabic-script keyboards get a dedicated writing-style key beside Enter:
+    // it opens the floating list of every writing style. Other layouts keep
+    // the exact six-key bottom row and reach the list from the toolbar.
+    if arabic_script {
         let style = st.config.keyboard.arabic_style.as_str();
         let key = KeySpec {
             kind: KeyKind::ArabicStyle,
@@ -354,10 +354,12 @@ pub(crate) fn letters_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     // Esc, Tab, Delete, Home/End, PageUp/PageDown and the arrows live on the
     // Fn page (top bar shortcut), the arrows also on the Edit page.
     let home = rows.len() - 1;
-    // Shift is only shown when the layout really has shifted letters
-    // (Latin and other cased scripts). Arabic, Hebrew, CJK, Indic, Thai and
-    // other unicameral scripts keep the row without an inactive Shift key.
-    let has_shift = custom || st.layout.row_texts(false) != st.layout.row_texts(true);
+    // Shift is only shown when the base letters have letter case or a custom
+    // layout defines genuinely different shifted keys. Arabic, Hebrew, CJK,
+    // Indic, Thai and other unicameral scripts keep the row without an
+    // inactive Shift key even when their XKB shift table holds symbols or
+    // diacritics.
+    let has_shift = letters_have_case(st);
     if has_shift {
         rows[home].insert(
             0,
@@ -374,6 +376,45 @@ pub(crate) fn letters_rows(st: &KeyboardApp) -> Vec<Vec<KeySpec>> {
     }
     rows.push(bottom_row(st));
     rows
+}
+
+/// True when the letter keys of the active layout include cased letters
+/// (Latin, Greek, Cyrillic, Armenian, ...), or a custom layout defines a
+/// shifted key that differs from its base key.
+fn letters_have_case(st: &KeyboardApp) -> bool {
+    if let Some(custom) = &st.custom_layout {
+        let base = domain::layout_json::key_rows(custom, false);
+        let shifted = domain::layout_json::key_rows(custom, true);
+        let base_cased = base
+            .iter()
+            .flatten()
+            .any(|(_, text)| texts_have_case_one(text));
+        let shifted_differs = base
+            .iter()
+            .zip(shifted.iter())
+            .any(|(base_row, shift_row)| {
+                base_row
+                    .iter()
+                    .zip(shift_row.iter())
+                    .any(|((_, base), (_, shift))| base != shift)
+            });
+        return base_cased || shifted_differs;
+    }
+    // The Gboard overrides replace the rows shown for the built-in layouts,
+    // so inspect those rows when present.
+    if let Some(texts) = gboard_letter_texts(st) {
+        return texts_have_case(&texts);
+    }
+    texts_have_case(&st.layout.row_texts(false))
+}
+
+fn texts_have_case_one(text: &str) -> bool {
+    text.chars()
+        .any(|ch| ch.is_lowercase() || ch.is_uppercase())
+}
+
+pub(crate) fn texts_have_case(rows: &[Vec<String>]) -> bool {
+    rows.iter().flatten().any(|text| texts_have_case_one(text))
 }
 
 /// Function page: F1–F12 in two rows of six.

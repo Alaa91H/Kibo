@@ -18,6 +18,19 @@ pub fn handle_action(state: &Rc<RefCell<KeyboardApp>>, action: EmojiAction) {
         crate::stickers::pick(state, std::path::Path::new(path));
         return;
     }
+    if let EmojiAction::StickerOnlinePick { url, title } = &action {
+        if state.borrow().sticker_pick_pending {
+            // One online sticker copy runs at a time so two quick taps cannot
+            // collapse into a single paste chord.
+            return;
+        }
+        state.borrow().emit(&format!(
+            "VKBD sticker online_pick title=\"{}\"",
+            crate::app::escape(title)
+        ));
+        start_sticker_pick(state, url.clone());
+        return;
+    }
     let mut st = state.borrow_mut();
     match action {
         EmojiAction::Group(group) => {
@@ -41,7 +54,7 @@ pub fn handle_action(state: &Rc<RefCell<KeyboardApp>>, action: EmojiAction) {
             let items = view_items(&st);
             emit_view(&mut st, &items);
         }
-        EmojiAction::Search => {
+        EmojiAction::Search | EmojiAction::StickerSearch => {
             start_search(&mut st);
         }
         EmojiAction::Skin => {
@@ -74,8 +87,16 @@ pub fn handle_action(state: &Rc<RefCell<KeyboardApp>>, action: EmojiAction) {
         EmojiAction::StickerTab => {
             set_view(&mut st, EmojiView::Stickers);
             st.set_status("");
+            // Opening the tab clears an old search and loads the trending
+            // online stickers once; later opens reuse the loaded grid.
+            let reload =
+                !st.sticker_query.trim().is_empty() || (!st.sticker_loaded && !st.sticker_pending);
+            st.sticker_query.clear();
             drop(st);
             crate::stickers::reload(state);
+            if reload {
+                start_sticker_search(state, None);
+            }
             crate::rows::request_rebuild(state);
             return;
         }
@@ -129,24 +150,20 @@ pub fn handle_action(state: &Rc<RefCell<KeyboardApp>>, action: EmojiAction) {
             return;
         }
         EmojiAction::GifTab => {
+            // Opening the tab loads the keyless featured feed when no query
+            // is stored, and reruns the last search otherwise.
             let query = st.gif_query.clone();
             set_view(&mut st, EmojiView::Gif(query.clone()));
             st.set_status("");
-            let empty = query.trim().is_empty();
-            let hint = st.strings.emoji_gif_hint.to_string();
-            if empty {
-                st.gif_status = Some(hint);
-            }
             drop(st);
-            if !empty {
-                start_gif_search(state, query);
-            }
+            start_gif_search(state, query);
             crate::rows::request_rebuild(state);
             return;
         }
         EmojiAction::Pick { .. }
         | EmojiAction::GifPick { .. }
-        | EmojiAction::StickerPick { .. } => {
+        | EmojiAction::StickerPick { .. }
+        | EmojiAction::StickerOnlinePick { .. } => {
             return;
         }
     }
@@ -237,9 +254,11 @@ pub(crate) fn pick_skin(state: &Rc<RefCell<KeyboardApp>>, base: &str, tone: u8) 
     crate::rows::request_rebuild(state);
 }
 
-/// Start an asynchronous GIF search for `query` with the configured provider
-/// and API key. The result arrives through the state channel and is applied by
-/// [`poll_gif`].
+/// Start an asynchronous GIF search for `query` (empty means the keyless
+/// featured / trending feed). The configured provider is tried first when it
+/// can run; gifs.so and GifSnap are automatic keyless fallbacks through the
+/// shared platform search plan. The result arrives through the state channel
+/// and is applied by [`poll_gif`].
 pub(crate) fn start_gif_search(state: &Rc<RefCell<KeyboardApp>>, query: String) {
     let job = {
         let mut st = state.borrow_mut();
@@ -249,6 +268,7 @@ pub(crate) fn start_gif_search(state: &Rc<RefCell<KeyboardApp>>, query: String) 
         st.gif_results.clear();
         st.gif_previews.clear();
         st.gif_status = None;
+        st.cancel_gif_previews();
         if !st.config.gifs.enabled {
             st.gif_pending = false;
             st.gif_status = Some(st.strings.emoji_gif_failed.to_string());
@@ -261,29 +281,137 @@ pub(crate) fn start_gif_search(state: &Rc<RefCell<KeyboardApp>>, query: String) 
             .filter(|k| !k.trim().is_empty())
             .or_else(|| std::env::var("KIBO_KLIPY_KEY").ok())
             .unwrap_or_default();
-        if key.trim().is_empty() {
-            st.gif_pending = false;
-            st.gif_status = Some(st.strings.settings_gif_hint.to_string());
-            return;
-        }
-        if st.gif_query.is_empty() {
-            st.gif_pending = false;
-            st.gif_status = Some(st.strings.emoji_gif_hint.to_string());
-            return;
-        }
         st.gif_pending = true;
-        let endpoint = domain::gif::provider_endpoint(&cfg.provider, cfg.endpoint.as_deref());
-        let provider = cfg.provider.clone();
         let tx = st.gif_tx.clone();
         let q = st.gif_query.clone();
         let lang = st.lang.code().to_string();
-        (seq, q, provider, endpoint, key, lang, tx)
+        (seq, q, cfg.provider, cfg.endpoint, key, lang, tx)
     };
     let (seq, query, provider, endpoint, key, lang, tx) = job;
     std::thread::spawn(move || {
-        let result =
-            platform::gif::search_provider_lang(&provider, &endpoint, &key, &query, 24, &lang);
-        let _ = tx.send(crate::app::GifEvent::Search { seq, query, result });
+        let outcome =
+            platform::gif::search_gifs(&provider, endpoint.as_deref(), &key, &query, &lang, 24);
+        let _ = tx.send(crate::app::GifEvent::Search {
+            seq,
+            query,
+            provider: outcome.provider,
+            result: outcome.result,
+        });
+    });
+}
+
+/// Start an asynchronous online sticker search (`None` or an empty query
+/// loads the trending stickers) through the keyless sticker providers
+/// (GifSnap, then StickersAPI). Applied by [`poll_gif`].
+pub(crate) fn start_sticker_search(state: &Rc<RefCell<KeyboardApp>>, query: Option<String>) {
+    let job = {
+        let mut st = state.borrow_mut();
+        st.sticker_seq += 1;
+        let seq = st.sticker_seq;
+        st.sticker_query = query.as_deref().unwrap_or("").trim().to_string();
+        st.sticker_results.clear();
+        st.sticker_previews.clear();
+        st.sticker_status = None;
+        st.sticker_loaded = false;
+        st.cancel_sticker_previews();
+        if !st.config.gifs.enabled {
+            st.sticker_pending = false;
+            st.emit("VKBD sticker online disabled=1");
+            return;
+        }
+        st.sticker_pending = true;
+        let tx = st.gif_tx.clone();
+        let q = (!st.sticker_query.is_empty()).then(|| st.sticker_query.clone());
+        (seq, q, tx)
+    };
+    let (seq, query, tx) = job;
+    std::thread::spawn(move || {
+        let outcome = platform::gif::search_sticker_feed(query.as_deref(), 24);
+        let _ = tx.send(crate::app::GifEvent::StickerSearch {
+            seq,
+            query: query.unwrap_or_default(),
+            provider: outcome.provider,
+            result: outcome.result,
+        });
+    });
+}
+
+/// Thumbnail downloads that run at the same time for one result list.
+const PREVIEW_WORKERS: usize = 4;
+
+/// Fetch preview images for `jobs` (media URL, preview URL) with a small
+/// worker pool and send one event per downloaded image through `make_event`.
+/// Workers stop taking queued jobs when `cancel` is set (a newer search or a
+/// settings change) or the UI channel closes, so superseded searches drop
+/// queued thumbnails at once; a request already in flight ends at the preview
+/// timeout. `fetch` is injected for tests.
+pub(crate) fn spawn_preview_workers<F, G>(
+    tx: std::sync::mpsc::Sender<crate::app::GifEvent>,
+    seq: u64,
+    jobs: Vec<(String, String)>,
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    fetch: G,
+    make_event: F,
+) where
+    F: Fn(u64, String, Vec<u8>) -> crate::app::GifEvent + Send + Sync + 'static,
+    G: Fn(&str) -> Result<Vec<u8>, String> + Send + Sync + 'static,
+{
+    if jobs.is_empty() {
+        return;
+    }
+    let queue = std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::from(
+        jobs,
+    )));
+    let fetch = std::sync::Arc::new(fetch);
+    let make_event = std::sync::Arc::new(make_event);
+    let workers = queue
+        .lock()
+        .map(|queue| queue.len())
+        .unwrap_or(0)
+        .min(PREVIEW_WORKERS);
+    for _ in 0..workers {
+        let queue = std::sync::Arc::clone(&queue);
+        let tx = tx.clone();
+        let cancel = std::sync::Arc::clone(&cancel);
+        let fetch = std::sync::Arc::clone(&fetch);
+        let make_event = std::sync::Arc::clone(&make_event);
+        std::thread::spawn(move || {
+            loop {
+                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                    break;
+                }
+                let next = queue.lock().ok().and_then(|mut queue| queue.pop_front());
+                let Some((url, preview)) = next else {
+                    break;
+                };
+                let Ok(bytes) = fetch(&preview) else {
+                    continue;
+                };
+                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                    break;
+                }
+                if tx.send((make_event)(seq, url, bytes)).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+}
+
+/// Download one online sticker and copy it as a file drop (falling back to
+/// the image link as text when the file clipboard is unavailable); the result
+/// is applied by [`poll_gif`], which sends the paste chord on success.
+fn start_sticker_pick(state: &Rc<RefCell<KeyboardApp>>, url: String) {
+    let (tx, backend) = {
+        let mut st = state.borrow_mut();
+        st.sticker_pick_pending = true;
+        (st.gif_tx.clone(), st.backend)
+    };
+    std::thread::spawn(move || {
+        let result = platform::gif::fetch_sticker(&url)
+            .and_then(|bytes| platform::gif::copy_sticker_file(&bytes, &url).map(|_| ()))
+            .or_else(|_| crate::edit::set_clipboard_text(backend, &url));
+        let _ = tx.send(crate::app::GifEvent::StickerPicked { url, result });
     });
 }
 
@@ -334,9 +462,15 @@ pub(crate) fn poll_gif(state: &Rc<RefCell<KeyboardApp>>) {
     }
     let mut st = state.borrow_mut();
     let mut changed = false;
+    let mut paste = false;
     for ev in events {
         match ev {
-            crate::app::GifEvent::Search { seq, query, result } => {
+            crate::app::GifEvent::Search {
+                seq,
+                query,
+                provider,
+                result,
+            } => {
                 if seq != st.gif_seq || query != st.gif_query {
                     continue;
                 }
@@ -359,28 +493,15 @@ pub(crate) fn poll_gif(state: &Rc<RefCell<KeyboardApp>>) {
                         } else {
                             None
                         };
-                        st.emit(&format!("VKBD gif results={count}"));
-                        if !jobs.is_empty() {
-                            let tx = st.gif_tx.clone();
-                            let preview_seq = seq;
-                            std::thread::spawn(move || {
-                                for (url, preview) in jobs {
-                                    let Ok(bytes) = platform::gif::fetch_preview(&preview) else {
-                                        continue;
-                                    };
-                                    if tx
-                                        .send(crate::app::GifEvent::Preview {
-                                            seq: preview_seq,
-                                            url,
-                                            bytes,
-                                        })
-                                        .is_err()
-                                    {
-                                        break;
-                                    }
-                                }
-                            });
-                        }
+                        st.emit(&format!("VKBD gif results={count} provider={provider}"));
+                        spawn_preview_workers(
+                            st.gif_tx.clone(),
+                            seq,
+                            jobs,
+                            std::sync::Arc::clone(&st.gif_preview_cancel),
+                            platform::gif::fetch_preview,
+                            |seq, url, bytes| crate::app::GifEvent::Preview { seq, url, bytes },
+                        );
                     }
                     Err(err) => {
                         let failed = st.strings.emoji_gif_failed;
@@ -438,13 +559,116 @@ pub(crate) fn poll_gif(state: &Rc<RefCell<KeyboardApp>>) {
                         st.emit(&format!(
                             "VKBD gif copy failed error=\"{}\"",
                             crate::app::escape(&err)
-                        ))
+                        ));
+                    }
+                }
+            }
+            crate::app::GifEvent::StickerSearch {
+                seq,
+                query,
+                provider,
+                result,
+            } => {
+                if seq != st.sticker_seq || query != st.sticker_query {
+                    continue;
+                }
+                st.sticker_pending = false;
+                match result {
+                    Ok(list) => {
+                        let count = list.len();
+                        st.sticker_loaded = true;
+                        let jobs: Vec<(String, String)> = list
+                            .iter()
+                            .map(|item| {
+                                (
+                                    item.url.clone(),
+                                    item.preview_url.clone().unwrap_or_else(|| item.url.clone()),
+                                )
+                            })
+                            .collect();
+                        st.sticker_results = list;
+                        st.sticker_status = if count == 0 {
+                            Some(st.strings.emoji_sticker_no_results.to_string())
+                        } else {
+                            None
+                        };
+                        st.emit(&format!(
+                            "VKBD sticker online results={count} provider={provider}"
+                        ));
+                        spawn_preview_workers(
+                            st.gif_tx.clone(),
+                            seq,
+                            jobs,
+                            std::sync::Arc::clone(&st.sticker_preview_cancel),
+                            platform::gif::fetch_preview,
+                            |seq, url, bytes| crate::app::GifEvent::StickerPreview {
+                                seq,
+                                url,
+                                bytes,
+                            },
+                        );
+                    }
+                    Err(err) => {
+                        let failed = st.strings.emoji_sticker_load_failed;
+                        let msg = format!("{failed}: {err}");
+                        st.sticker_status = Some(msg);
+                        st.emit(&format!(
+                            "VKBD sticker online failed error=\"{}\"",
+                            crate::app::escape(&err)
+                        ));
+                    }
+                }
+                changed = true;
+            }
+            crate::app::GifEvent::StickerPreview { seq, url, bytes } => {
+                if seq != st.sticker_seq
+                    || st.sticker_previews.contains_key(&url)
+                    || !st.sticker_results.iter().any(|item| item.url == url)
+                {
+                    continue;
+                }
+                if let Ok(texture) =
+                    gtk4::gdk::Texture::from_bytes(&gtk4::glib::Bytes::from(bytes.as_slice()))
+                {
+                    // Cache the texture always, but only rebuild while the
+                    // sticker tab is visible so background previews never
+                    // rebuild the keyboard on other pages.
+                    st.sticker_previews.insert(url, texture);
+                    if matches!(st.emoji_view, EmojiView::Stickers) {
+                        changed = true;
+                    }
+                }
+            }
+            crate::app::GifEvent::StickerPicked { url, result } => {
+                st.sticker_pick_pending = false;
+                match result {
+                    Ok(()) => {
+                        paste = true;
+                        st.emit(&format!(
+                            "VKBD sticker online copy ok url=\"{}\"",
+                            crate::app::escape(&url)
+                        ));
+                    }
+                    Err(err) => {
+                        let failed = st.strings.emoji_sticker_failed;
+                        st.set_status(failed);
+                        if matches!(st.emoji_view, EmojiView::Stickers) && !st.sticker_pending {
+                            st.sticker_status = Some(failed.to_string());
+                            changed = true;
+                        }
+                        st.emit(&format!(
+                            "VKBD sticker online copy failed error=\"{}\"",
+                            crate::app::escape(&err)
+                        ));
                     }
                 }
             }
         }
     }
     drop(st);
+    if paste {
+        crate::edit::paste_copied_file(state);
+    }
     if changed {
         crate::rows::request_rebuild(state);
     }

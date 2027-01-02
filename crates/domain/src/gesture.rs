@@ -8,6 +8,9 @@
 
 /// Horizontal drag on the space bar that moves the cursor by one character.
 pub const CURSOR_STEP_PX: f64 = 18.0;
+/// Horizontal drag on the space bar that switches the input language when
+/// `keyboard.space_swipe_language` is on.
+pub const LANGUAGE_SWIPE_PX: f64 = 48.0;
 /// Leftward drag on Backspace that deletes one word.
 pub const WORDS_STEP_PX: f64 = 60.0;
 /// Downward swipe that hides the keyboard.
@@ -57,6 +60,39 @@ pub fn space_drag_steps(dx: f64) -> i32 {
     let steps = (dx / CURSOR_STEP_PX).trunc();
     let limit = f64::from(MAX_CURSOR_STEPS);
     steps.clamp(-limit, limit) as i32
+}
+
+/// Direction of a horizontal Space-bar drag used for language switching:
+/// `Some(1)` for a rightward swipe (forward to the next language), `Some(-1)`
+/// for a leftward swipe (backward to the previous language), and `None` below
+/// [`LANGUAGE_SWIPE_PX`], when the drag is more vertical than horizontal, or
+/// for non-finite values. The direction is physical and does not depend on
+/// the interface direction.
+pub fn language_swipe_direction(dx: f64, dy: f64) -> Option<i8> {
+    if !dx.is_finite() || !dy.is_finite() {
+        return None;
+    }
+    if dx.abs() < LANGUAGE_SWIPE_PX || dx.abs() <= dy.abs() {
+        return None;
+    }
+    Some(if dx > 0.0 { 1 } else { -1 })
+}
+
+/// Next input language in a configured cycle: `forward` moves to the next
+/// entry and `false` to the previous one, wrapping around both ends. Returns
+/// `None` when fewer than two languages are configured (nothing to switch).
+/// A `current` code that is not in the list starts from the first entry, the
+/// same way the language key picks its starting point.
+pub fn cycle_input_language(selected: &[String], current: &str, forward: bool) -> Option<String> {
+    if selected.len() < 2 {
+        return None;
+    }
+    let index = selected
+        .iter()
+        .position(|code| code == current)
+        .unwrap_or(0);
+    let step = if forward { 1 } else { selected.len() - 1 };
+    Some(selected[(index + step) % selected.len()].clone())
 }
 
 /// Words deleted by a leftward drag on Backspace. Dragging right never

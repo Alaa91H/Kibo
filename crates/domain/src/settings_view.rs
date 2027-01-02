@@ -71,6 +71,7 @@ pub fn page_for_key(key: &str) -> Option<SettingsPage> {
         | "split_keyboard"
         | "rtl_ui"
         | "gestures"
+        | "space_swipe_language"
         | "extra_keys"
         | "language_beside_space"
         | "swipe_typing"
@@ -78,6 +79,7 @@ pub fn page_for_key(key: &str) -> Option<SettingsPage> {
         | "gamepad"
         | "emoji_button"
         | "arabic_style"
+        | "arabic_style_button"
         | "hide_on_physical_key"
         | "toolbar_items"
         | "long_press_symbols" => Some(SettingsPage::Keyboard),
@@ -208,6 +210,9 @@ pub fn modified_keys(config: &Config) -> Vec<&'static str> {
     if kb.gestures != dk.gestures {
         keys.push("gestures");
     }
+    if kb.space_swipe_language != dk.space_swipe_language {
+        keys.push("space_swipe_language");
+    }
     if kb.swipe_typing != dk.swipe_typing {
         keys.push("swipe_typing");
     }
@@ -219,6 +224,9 @@ pub fn modified_keys(config: &Config) -> Vec<&'static str> {
     }
     if kb.arabic_style != dk.arabic_style {
         keys.push("arabic_style");
+    }
+    if kb.arabic_style_button != dk.arabic_style_button {
+        keys.push("arabic_style_button");
     }
     if kb.hide_on_physical_key != dk.hide_on_physical_key {
         keys.push("hide_on_physical_key");
@@ -283,6 +291,9 @@ pub fn modified_keys(config: &Config) -> Vec<&'static str> {
     }
     if ty.grammar_hints != dy.grammar_hints {
         keys.push("grammar_hints");
+    }
+    if ty.snippets != dy.snippets {
+        keys.push("snippets");
     }
     if config.gifs != d.gifs {
         keys.push("gifs");

@@ -50,6 +50,7 @@ mod geometry;
 mod gestures;
 mod injection;
 mod keys;
+mod style_menu;
 mod typing;
 
 pub(crate) use bubble::*;
@@ -59,6 +60,7 @@ pub(crate) use geometry::*;
 pub(crate) use gestures::*;
 pub(crate) use injection::*;
 pub(crate) use keys::*;
+pub(crate) use style_menu::*;
 pub(crate) use typing::*;
 
 #[cfg(test)]

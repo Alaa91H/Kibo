@@ -19,7 +19,7 @@ Kibo is released from `main` only. This document describes versioning, supported
 | Alpine Linux | x86_64, aarch64 | Alpine 3.25+, GTK 4.14+, X11 or wlroots Wayland session |
 | Flatpak | x86_64, aarch64 | `org.gnome.Platform//51`, wlroots Wayland or X11 fallback |
 | Generic Linux | x86_64, aarch64 | glibc 2.39+, GTK 4.14+ |
-| Windows 10/11 | x86_64, arm64 | Portable ZIP or per-user Inno Setup 7 installer; GTK4 bundled; Win32 `SendInput`; tray, startup at sign-in, close-to-background, `--minimized`, voice capture and above-taskbar placement |
+| Windows 10/11 | x86_64, arm64 | Portable ZIP or per-machine Inno Setup 7 installer into `C:\Program Files\Kibo`; GTK4 bundled; Win32 `SendInput`; tray, startup at sign-in, close-to-background, `--minimized`, voice capture and above-taskbar placement |
 | macOS 12+ | x86_64, arm64 | `Kibo.app` with bundled GTK4 libraries; Accessibility permission for key injection |
 | Android 5.0+ (API 21+) | Universal APK (all ABIs) | Standalone Arabic/English IME with shared Gboard-style layout, six-icon toolbar, symbol pages, clipboard manager, text-editing arrows, emoji/kaomoji picker, 8×2 popup and clipboard/cursor/translate/settings actions |
 
@@ -36,7 +36,7 @@ Linux desktop injection and focus-free windows require X11, Sway/wlroots or Hypr
 | Alpine package | `scripts/build-apk.sh` | `kibo-linux-alpine-<arch>-<version>.apk` built on Alpine |
 | AppImage | `scripts/build-appimage.sh` | `kibo-linux-appimage-<arch>-<version>.AppImage` |
 | Flatpak bundle | `scripts/build-flatpak.sh` | `kibo-linux-flatpak-<arch>-<version>.flatpak` |
-| Windows setup `.exe` | `scripts/build-windows-installer.sh` | `kibo-windows-<arch>-<version>-setup.exe` with per-user install, shortcuts, startup task and uninstaller |
+| Windows setup `.exe` | `scripts/build-windows-installer.sh` | `kibo-windows-<arch>-<version>-setup.exe` with per-machine install into `C:\Program Files\Kibo`, shortcuts, startup task and uninstaller |
 | Windows portable ZIP | `scripts/build-windows.sh` | `kibo-windows-<arch>-<version>-portable.zip` |
 | macOS DMG and tar.gz | `scripts/build-macos.sh` | `kibo-macos-<arch>-<version>.dmg` and `.tar.gz` |
 | Android universal APK | `scripts/build-android.sh` | `kibo-android-universal-<version>.apk` |

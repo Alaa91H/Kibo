@@ -126,10 +126,16 @@ impl KeyboardApp {
             window: shell.window,
             overlay: shell.overlay,
             root: shell.root,
+            rows_scroll: shell.rows_scroll,
             rows_box: shell.rows_box,
             mode_button: shell.mode_button,
             expand_button: shell.expand_button,
+            style_button: shell.style_button,
             expanded: false,
+            pre_expand_pos: None,
+            pre_expand_wayland: None,
+            placement_serial: 0,
+            size_fit_serial: 0,
             emoji_button: shell.emoji_button,
             clip_button: shell.clip_button,
             private_button: shell.private_button,
@@ -213,15 +219,28 @@ impl KeyboardApp {
             gif_status: None,
             gif_pending: false,
             gif_seq: 0,
+            gif_preview_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             gif_tx,
             gif_rx,
+            sticker_query: String::new(),
+            sticker_results: Vec::new(),
+            sticker_previews: HashMap::new(),
+            sticker_status: None,
+            sticker_pending: false,
+            sticker_loaded: false,
+            sticker_pick_pending: false,
+            sticker_seq: 0,
+            sticker_preview_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             stickers: crate::stickers::load(),
             custom_layout: None,
             layout_watcher: None,
             active_app: None,
+            config_stamp: None,
             rule_layout: None,
             rule_suggestions: None,
             rule_autocorrect: None,
+            rule_learning: None,
+            rule_clipboard: None,
             injector,
             injection_rx,
             injection_seq: 0,
@@ -295,6 +314,13 @@ impl KeyboardApp {
                 .borrow()
                 .lang_button
                 .connect_clicked(move |_| switch_language_from_ui(&st));
+        }
+        {
+            let st = Rc::clone(&state);
+            state
+                .borrow()
+                .style_button
+                .connect_clicked(move |_| crate::rows::toggle_style_menu(&st, None));
         }
         wire_page_buttons(&state);
         crate::clip_edit_panel::wire(&state);

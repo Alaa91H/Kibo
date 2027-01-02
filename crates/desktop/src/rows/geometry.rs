@@ -107,6 +107,8 @@ pub(crate) fn emit_geometry(
     let mut extra = Vec::new();
     let mut buttons: Vec<(&str, &Button)> = vec![
         ("mode", &st.mode_button),
+        ("expand", &st.expand_button),
+        ("hide", &st.hide_button),
         ("emoji", &st.emoji_button),
         ("clip", &st.clip_button),
         ("fn", &st.fn_button),
@@ -115,8 +117,14 @@ pub(crate) fn emit_geometry(
         ("tr", &st.translate_button),
         ("settings", &st.settings_button),
     ];
+    if st.private_button.get_visible() {
+        buttons.push(("private", &st.private_button));
+    }
     if st.lang_button.get_visible() {
         buttons.push(("lang", &st.lang_button));
+    }
+    if st.style_button.get_visible() {
+        buttons.push(("style", &st.style_button));
     }
     if st.quick_button.get_visible() {
         buttons.push(("quick", &st.quick_button));

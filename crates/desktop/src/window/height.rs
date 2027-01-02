@@ -31,6 +31,7 @@ pub(crate) fn clamped_x(old_x: i32, width: i32, left: i32, right: i32) -> i32 {
 pub(crate) fn spawn_height_anchor(state: &Rc<RefCell<KeyboardApp>>) {
     let st = Rc::clone(state);
     let last_size: Rc<Cell<(i32, i32)>> = Rc::new(Cell::new((0, 0)));
+    let last_serial: Rc<Cell<u64>> = Rc::new(Cell::new(0));
     glib::timeout_add_local(Duration::from_millis(100), move || {
         let (backend, placed, xid, x, y, translator_open) = {
             let s = st.borrow();
@@ -60,6 +61,14 @@ pub(crate) fn spawn_height_anchor(state: &Rc<RefCell<KeyboardApp>>) {
             (s.window.width(), s.window.height())
         };
         if width < 2 || height < 2 {
+            return ControlFlow::Continue;
+        }
+        // Expand, collapse and hide/show place the window explicitly. Clear
+        // the tracked size so the next tick records the new size without
+        // anchoring it again to the old bottom edge.
+        let serial = st.borrow().placement_serial;
+        if serial != last_serial.replace(serial) {
+            last_size.set((0, 0));
             return ControlFlow::Continue;
         }
         // First time the mapped window reports a real size: place it now. The

@@ -48,6 +48,19 @@ pub(crate) fn effective_bottom_margin(config: &domain::config::KeyboardConfig) -
     config.bottom_margin
 }
 
+/// Keep a restored top-left position fully inside the monitor rectangle.
+pub(crate) fn clamp_top_left(
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    monitor: MonitorRect,
+) -> (i32, i32) {
+    let max_x = (monitor.x + monitor.width - width.max(1)).max(monitor.x);
+    let max_y = (monitor.y + monitor.height - height.max(1)).max(monitor.y);
+    (x.clamp(monitor.x, max_x), y.clamp(monitor.y, max_y))
+}
+
 /// Top-left position selected by the current position mode and window size.
 pub(crate) fn desired_position(
     config: &domain::config::KeyboardConfig,
@@ -217,7 +230,7 @@ pub(crate) fn on_x11_map(state: &Rc<RefCell<KeyboardApp>>) {
         let first_map = !placed;
         let (x, y) = {
             let s = st.borrow();
-            if placed && s.config.keyboard.position_mode == POSITION_FREE {
+            if placed && (s.config.keyboard.position_mode == POSITION_FREE || s.expanded) {
                 s.x11_pos
             } else {
                 desired_position(&s.config.keyboard, width, height)

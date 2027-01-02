@@ -314,8 +314,16 @@ pub(crate) fn attach_emoji_skins(
 }
 
 /// Repeat a held key (space, Backspace, Delete and the arrows only). A short
-/// click sends one key on release; holding repeats until release.
-pub(crate) fn attach_repeat(button: &Button, state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
+/// click sends one key on release; holding repeats until release. `dragged`
+/// is shared with the drag gesture on the same key: while a drag is active
+/// the repeat stops and the release does not send a tap, so swiping the
+/// space bar never types spaces.
+pub(crate) fn attach_repeat(
+    button: &Button,
+    state: &Rc<RefCell<KeyboardApp>>,
+    kind: &KeyKind,
+    dragged: Rc<Cell<bool>>,
+) {
     let press = gtk::GestureClick::new();
     press.set_button(1);
     press.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -326,18 +334,25 @@ pub(crate) fn attach_repeat(button: &Button, state: &Rc<RefCell<KeyboardApp>>, k
         let held = Rc::clone(&held);
         let repeated = Rc::clone(&repeated);
         let source = Rc::clone(&source);
+        let dragged = Rc::clone(&dragged);
         let st = Rc::clone(state);
         let kind = kind.clone();
         press.connect_pressed(move |_, _, _, _| {
+            dragged.set(false);
             held.set(true);
             repeated.set(false);
             let held = Rc::clone(&held);
             let repeated = Rc::clone(&repeated);
+            let dragged = Rc::clone(&dragged);
+            let source_timer = Rc::clone(&source);
             let st = Rc::clone(&st);
             let kind = kind.clone();
             let mut next = Instant::now() + Duration::from_millis(REPEAT_DELAY_MS);
             let id = glib::timeout_add_local(Duration::from_millis(30), move || {
-                if !held.get() {
+                if !held.get() || dragged.get() {
+                    // The source removes itself on Break; forget its id so the
+                    // release handler never removes a dead source.
+                    source_timer.borrow_mut().take();
                     return ControlFlow::Break;
                 }
                 if Instant::now() >= next {
@@ -354,6 +369,7 @@ pub(crate) fn attach_repeat(button: &Button, state: &Rc<RefCell<KeyboardApp>>, k
         let held = Rc::clone(&held);
         let repeated = Rc::clone(&repeated);
         let source = Rc::clone(&source);
+        let dragged = Rc::clone(&dragged);
         let st = Rc::clone(state);
         let kind = kind.clone();
         press.connect_released(move |_, _, _, _| {
@@ -361,7 +377,9 @@ pub(crate) fn attach_repeat(button: &Button, state: &Rc<RefCell<KeyboardApp>>, k
             if let Some(id) = source.borrow_mut().take() {
                 id.remove();
             }
-            if !repeated.replace(false) {
+            let was_dragged = dragged.replace(false);
+            let repeated_once = repeated.replace(false);
+            if !was_dragged && !repeated_once {
                 on_key_clicked(&st, &kind);
             }
         });
@@ -373,7 +391,12 @@ pub(crate) fn attach_repeat(button: &Button, state: &Rc<RefCell<KeyboardApp>>, k
 /// and on Backspace (delete words with Ctrl+Backspace). A tap does nothing
 /// here: the normal click handler already ran. Gestures are off when
 /// `keyboard.gestures` is false.
-pub(crate) fn attach_gestures(button: &Button, state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
+pub(crate) fn attach_gestures(
+    button: &Button,
+    state: &Rc<RefCell<KeyboardApp>>,
+    kind: &KeyKind,
+    dragged: Rc<Cell<bool>>,
+) {
     let which = match kind {
         KeyKind::Text(text) if text == " " => domain::gesture::SpaceOrBackspace::Space,
         KeyKind::Control(ControlKey::Backspace) => domain::gesture::SpaceOrBackspace::Backspace,
@@ -381,9 +404,39 @@ pub(crate) fn attach_gestures(button: &Button, state: &Rc<RefCell<KeyboardApp>>,
     };
     let drag = gtk::GestureDrag::new();
     drag.set_button(1);
+    drag.connect_drag_begin(move |_, _, _| dragged.set(true));
     let st = Rc::clone(state);
     drag.connect_drag_end(move |_, dx, dy| {
-        if !st.borrow().config.keyboard.gestures {
+        // Synthetic or re-entrant pointer events can arrive while another
+        // handler still holds the app borrow; skip them instead of panicking.
+        let Ok(app) = st.try_borrow() else {
+            return;
+        };
+        let (gestures, space_language, can_switch) = (
+            app.config.keyboard.gestures,
+            app.config.keyboard.space_swipe_language,
+            app.can_switch_language(),
+        );
+        drop(app);
+        if !gestures {
+            return;
+        }
+        // Opt-in language switching: a long horizontal Space drag cycles the
+        // active input language when the configuration can switch (two or
+        // more input languages, or a system layout adapter; never with a
+        // custom layout). Otherwise the drag keeps moving the cursor.
+        if which == domain::gesture::SpaceOrBackspace::Space
+            && space_language
+            && can_switch
+            && let Some(direction) = domain::gesture::language_swipe_direction(dx, dy)
+        {
+            if let Ok(app) = st.try_borrow() {
+                app.emit(&format!(
+                    "VKBD gesture language direction={}",
+                    if direction > 0 { "right" } else { "left" }
+                ));
+            }
+            crate::app::switch_language_from_direction(&st, direction > 0);
             return;
         }
         match domain::gesture::classify_key(which, dx, dy) {

@@ -5,7 +5,9 @@
 )]
 
 mod app;
+mod app_rule_cli;
 mod assist;
+mod backup_cli;
 mod clip_edit_panel;
 mod clipboard;
 mod clipboard_cli;
@@ -17,6 +19,7 @@ mod edit;
 mod emoji_cli;
 mod emoji_font;
 mod emoji_ui;
+mod file_stamp;
 mod gamepad_ui;
 mod gif_cli;
 mod i18n;
@@ -31,11 +34,13 @@ mod rows;
 mod settings;
 mod settings_layout;
 mod settings_ui;
+mod snippet_cli;
 mod sound;
 mod specs;
 mod stickers;
 mod suggest_window;
 mod swipe_ui;
+mod text_dir;
 mod toolbar_icons;
 mod translate_cli;
 mod translator;
@@ -146,6 +151,21 @@ enum Command {
         #[command(subcommand)]
         action: dictionary_cli::DictionaryCommand,
     },
+    /// Manage custom text snippets (typing a trigger expands it on a separator)
+    Snippet {
+        #[command(subcommand)]
+        action: snippet_cli::SnippetCommand,
+    },
+    /// Export or restore configuration and local data with SHA-256 checksums
+    Backup {
+        #[command(subcommand)]
+        action: backup_cli::BackupCommand,
+    },
+    /// Manage per-application rules (layout, suggestions, autocorrect, learning, clipboard)
+    AppRule {
+        #[command(subcommand)]
+        action: app_rule_cli::AppRuleCommand,
+    },
     /// Manage the clipboard history (pinned items are always saved; `persist on` keeps unpinned items on disk)
     Clipboard {
         #[command(subcommand)]
@@ -240,6 +260,9 @@ fn main() -> ExitCode {
             favorite,
         }),
         Some(Command::Dictionary { action }) => dictionary_cli::run(action),
+        Some(Command::Snippet { action }) => snippet_cli::run(action),
+        Some(Command::Backup { action }) => backup_cli::run(action),
+        Some(Command::AppRule { action }) => app_rule_cli::run(action),
         Some(Command::Clipboard { action }) => clipboard_cli::run(action),
         Some(Command::Emoji { action }) => emoji_cli::run(action),
         Some(Command::Config { action }) => config_cli::run(action),

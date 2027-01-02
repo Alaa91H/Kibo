@@ -174,6 +174,18 @@ pub(crate) fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
     if crate::translator::handle_key(state, kind) {
         return;
     }
+    // The style key opens the full floating style list; a second tap closes
+    // it again.
+    if matches!(kind, KeyKind::ArabicStyle) {
+        let anchor = state
+            .borrow()
+            .key_widgets
+            .iter()
+            .find(|widget| matches!(widget.kind, KeyKind::ArabicStyle))
+            .map(|widget| widget.button.clone());
+        toggle_style_menu(state, anchor);
+        return;
+    }
     hide_bubble(state);
     let haptics_allowed = {
         let st = state.borrow();
@@ -271,20 +283,7 @@ pub(crate) fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
             drop(st);
             request_rebuild(state);
         }
-        KeyKind::ArabicStyle => {
-            let next = {
-                let st = state.borrow();
-                domain::arabic_styles::next_style(&st.config.keyboard.arabic_style)
-            };
-            let _ = crate::settings::apply_setting(state, "arabic_style", next);
-            let name = domain::arabic_styles::style_name(next);
-            {
-                let mut st = state.borrow_mut();
-                st.set_status(&format!("نمط الكتابة: {name}"));
-                st.emit(&format!("VKBD arabic style={next} name=\"{name}\""));
-            }
-            request_rebuild(state);
-        }
+        KeyKind::ArabicStyle => {}
         KeyKind::Emoji(action) => crate::emoji_ui::handle_action(state, action.clone()),
         KeyKind::Text(raw) => {
             // With Ctrl, Alt or Super held, a letter key becomes a chord
@@ -478,7 +477,9 @@ pub(crate) fn on_key_clicked(state: &Rc<RefCell<KeyboardApp>>, kind: &KeyKind) {
 /// target and the styled word when the style changed the word.
 fn style_current_word(st: &mut crate::app::KeyboardApp) -> Option<(usize, String)> {
     let style = st.config.keyboard.arabic_style.clone();
-    if !st.layout.id().is_arabic_script() || !domain::arabic_styles::is_word_style(&style) {
+    let applies =
+        st.layout.id().is_arabic_script() || domain::arabic_styles::applies_to_latin(&style);
+    if !applies || !domain::arabic_styles::is_word_style(&style) {
         return None;
     }
     let typed = st.engine.word().to_string();
@@ -493,6 +494,10 @@ fn style_current_word(st: &mut crate::app::KeyboardApp) -> Option<(usize, String
     let typed_chars = typed.chars().count();
     let now = st.now_ms();
     st.engine.replace_with(&styled, now);
+    // Enter and the new-line key end the word: without ending the buffer the
+    // next word would be appended to the styled one and the next separator
+    // would delete across the line break.
+    st.engine.end_word();
     st.engine.clear_word_context();
     replace_typing_word(st, typed_chars, &styled);
     crate::assist::refresh(st);
@@ -551,12 +556,7 @@ pub(crate) fn sync_toolbar_state(
     // Hebrew, Persian, Urdu and other RTL locales), not the keyboard script,
     // so every page and every window keeps one consistent direction.
     if let Some(toolbar) = st.mode_button.parent() {
-        let rtl_ui = st.lang.is_rtl() && st.config.keyboard.rtl_ui;
-        let direction = if rtl_ui {
-            gtk::TextDirection::Rtl
-        } else {
-            gtk::TextDirection::Ltr
-        };
+        let direction = crate::app::interface_direction(st.lang, st.config.keyboard.rtl_ui);
         toolbar.set_direction(direction);
     }
     // Apply the configured toolbar order and visibility. Buttons not listed
@@ -570,7 +570,7 @@ pub(crate) fn sync_toolbar_state(
         .map(|part| part.trim().to_ascii_lowercase())
         .filter(|part| !part.is_empty())
         .collect();
-    let entries: [(&str, Button); 10] = [
+    let entries: [(&str, Button); 11] = [
         ("keypad", st.mode_button.clone()),
         ("expand", st.expand_button.clone()),
         ("clip", st.clip_button.clone()),
@@ -578,6 +578,7 @@ pub(crate) fn sync_toolbar_state(
         ("translate", st.translate_button.clone()),
         ("voice", st.voice_button.clone()),
         ("emoji", st.emoji_button.clone()),
+        ("private", st.private_button.clone()),
         ("fn", st.fn_button.clone()),
         ("phone", st.phone_button.clone()),
         ("settings", st.settings_button.clone()),
@@ -604,11 +605,31 @@ pub(crate) fn sync_toolbar_state(
                 button.set_visible(false);
             }
         }
+        // The writing-style button sits after the configured buttons, before
+        // close (X). It stays available on Latin layouts too so the Arabized
+        // English style can be picked while typing English words.
+        let style_visible = st.config.keyboard.arabic_style_button;
+        st.style_button.set_visible(style_visible);
+        if style_visible {
+            toolbar.reorder_child_after(&st.style_button, last.as_ref());
+            last = Some(st.style_button.clone().upcast());
+        }
+        // The close (X) button always stays at the end of the toolbar so the
+        // keyboard can be hidden even when toolbar buttons are reconfigured.
+        st.hide_button.set_visible(true);
+        toolbar.reorder_child_after(&st.hide_button, last.as_ref());
     }
+    let style_name = crate::i18n::style_name(&st.strings, &st.config.keyboard.arabic_style);
+    let style_tooltip = format!("{}: {style_name}", st.strings.arabic_style_tooltip);
+    st.style_button.set_tooltip_text(Some(&style_tooltip));
     st.emoji_button
         .set_visible(st.config.keyboard.emoji_button && order.iter().any(|id| id == "emoji"));
     for (button, active) in [
         (&st.mode_button, st.page() == Page::Symbols),
+        (
+            &st.style_button,
+            st.config.keyboard.arabic_style != domain::arabic_styles::STYLE_OFF,
+        ),
         (&st.emoji_button, st.page() == Page::Emoji),
         (&st.clip_button, st.page() == Page::Clipboard),
         (&st.fn_button, st.page() == Page::Function),

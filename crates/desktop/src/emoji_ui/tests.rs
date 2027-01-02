@@ -120,3 +120,73 @@ fn gif_copy_status_only_updates_the_current_gif_results() {
     assert!(gif_copy_status(true, true, true, true, "Copy GIF", "GIF copy failed").is_none());
     assert!(gif_copy_status(true, false, false, true, "Copy GIF", "GIF copy failed").is_none());
 }
+
+#[test]
+fn preview_workers_deliver_each_thumbnail_and_skip_failed_fetches() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let jobs: Vec<(String, String)> = (0..8)
+        .map(|index| {
+            (
+                format!("https://example.com/{index}.gif"),
+                format!("https://example.com/{index}.png"),
+            )
+        })
+        .collect();
+    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    spawn_preview_workers(
+        tx,
+        7,
+        jobs,
+        cancel,
+        |url| {
+            if url.contains("3.png") {
+                Err("HTTP 404".into())
+            } else {
+                Ok(url.as_bytes().to_vec())
+            }
+        },
+        |seq, url, bytes| crate::app::GifEvent::Preview { seq, url, bytes },
+    );
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..7 {
+        match rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("preview event")
+        {
+            crate::app::GifEvent::Preview { seq, url, bytes } => {
+                assert_eq!(seq, 7);
+                assert_eq!(bytes, url.replace(".gif", ".png").as_bytes());
+                assert!(seen.insert(url), "each thumbnail arrives once");
+            }
+            _ => panic!("unexpected event"),
+        }
+    }
+    assert_eq!(seen.len(), 7);
+    assert!(!seen.iter().any(|url| url.contains("3.gif")));
+    assert!(
+        rx.recv_timeout(std::time::Duration::from_millis(100))
+            .is_err()
+    );
+}
+
+#[test]
+fn preview_workers_stop_when_superseded() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let jobs = vec![(
+        "https://example.com/a.gif".to_string(),
+        "https://example.com/a.png".to_string(),
+    )];
+    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    spawn_preview_workers(
+        tx,
+        1,
+        jobs,
+        cancel,
+        |_| Ok(vec![1]),
+        |seq, url, bytes| crate::app::GifEvent::Preview { seq, url, bytes },
+    );
+    assert!(
+        rx.recv_timeout(std::time::Duration::from_millis(200))
+            .is_err()
+    );
+}

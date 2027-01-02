@@ -1,6 +1,6 @@
 //! Interface languages and localized UI strings (75 locales).
 //!
-//! `Lang` is the compile-time list of locales; the 230 strings of each
+//! `Lang` is the compile-time list of locales; the 340 strings of each
 //! locale live in `data/i18n/<code>.json` and are loaded once by
 //! `i18n_catalog` (English fallback, no panics on bad data).
 
@@ -533,6 +533,37 @@ pub fn language_name(ui: Lang, lang: &domain::translate::Language) -> &'static s
         Lang::En => lang.name_en,
         _ => lang.name_native,
     }
+}
+
+/// Localized display name of an Arabic writing style from
+/// `domain::arabic_styles::STYLES`; an unknown style shows the off name.
+pub fn style_name(strings: &Strings, style: &str) -> &'static str {
+    use domain::arabic_styles as styles;
+    match style {
+        styles::STYLE_TASHKEEL_DENSE => strings.style_tashkeel_dense,
+        styles::STYLE_TASHKEEL_QURANIC => strings.style_tashkeel_quranic,
+        styles::STYLE_TASHKEEL_LIGHT => strings.style_tashkeel_light,
+        styles::STYLE_ARABIZI_DIGITS => strings.style_arabizi_digits,
+        styles::STYLE_ARABIZI_LETTERS => strings.style_arabizi_letters,
+        styles::STYLE_ELONGATED => strings.style_elongated,
+        styles::STYLE_ORNATE_ROSES => strings.style_ornate_roses,
+        styles::STYLE_ORNATE_STARS => strings.style_ornate_stars,
+        styles::STYLE_ORNATE_QURAN => strings.style_ornate_quran,
+        styles::STYLE_ARABIZED_ENGLISH => strings.style_arabized_english,
+        styles::STYLE_DIALECT_EGYPTIAN => strings.style_dialect_egyptian,
+        styles::STYLE_DIALECT_GULF => strings.style_dialect_gulf,
+        styles::STYLE_DIALECT_LEVANTINE => strings.style_dialect_levantine,
+        _ => strings.style_off,
+    }
+}
+
+/// Localized style name written in the style's own writing, for the floating
+/// style picker. Tashkeel adds its marks, Arabizi converts to Latin/digits,
+/// ornate rows carry their frames and Arabized English shows the English name
+/// in Arabic script.
+pub fn style_preview_name(strings: &Strings, style: &str) -> String {
+    let name = style_name(strings, style);
+    domain::arabic_styles::preview_name(style, name)
 }
 
 /// Localized display name of an input layout code from

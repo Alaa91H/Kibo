@@ -62,6 +62,10 @@ public final class KiboKeyboardView extends View {
     public static final int KIND_KAOMOJI_PICK = 30;
     public static final int KIND_SHIFT_CONSUMED = 31;
 
+    public static final int INPUT_MODE_TEXT = KiboInputModes.MODE_TEXT;
+    public static final int INPUT_MODE_EMAIL = KiboInputModes.MODE_EMAIL;
+    public static final int INPUT_MODE_URL = KiboInputModes.MODE_URL;
+
     public static final class Key {
         public final String label;
         public final String code;
@@ -174,6 +178,7 @@ public final class KiboKeyboardView extends View {
     private boolean shifted;
     private boolean capsLocked;
     private boolean arabic;
+    private int inputMode = INPUT_MODE_TEXT;
     private int page = PAGE_LETTERS;
     private int emojiTab = 3;
     private int emojiGroup;
@@ -347,6 +352,14 @@ public final class KiboKeyboardView extends View {
         return arabic;
     }
 
+    /** Input-field punctuation mode: text, email (@ key) or URL (/ key). */
+    public void setInputMode(int mode) {
+        if (mode >= INPUT_MODE_TEXT && mode <= INPUT_MODE_URL) {
+            inputMode = mode;
+            invalidate();
+        }
+    }
+
     public void setShifted(boolean shifted) {
         this.shifted = shifted;
         invalidate();
@@ -461,15 +474,15 @@ public final class KiboKeyboardView extends View {
             case PAGE_LETTERS:
             case PAGE_SYMBOLS_1:
             case PAGE_SYMBOLS_2:
-                return KiboLayouts.rows(getContext(), page, arabic, shifted);
+                return KiboLayouts.rows(getContext(), page, arabic, shifted, inputMode);
             case PAGE_EMOJI_SEARCH:
                 return searchSymbols
-                        ? KiboLayouts.searchSymbolRows(getContext(), arabic)
-                        : KiboLayouts.searchRows(getContext(), arabic, shifted);
+                        ? KiboLayouts.searchSymbolRows(getContext(), arabic, inputMode)
+                        : KiboLayouts.searchRows(getContext(), arabic, shifted, inputMode);
             case PAGE_CLIP_EDIT:
                 return editSymbols
-                        ? KiboLayouts.rows(getContext(), PAGE_SYMBOLS_1, arabic, false)
-                        : KiboLayouts.rows(getContext(), PAGE_LETTERS, arabic, shifted);
+                        ? KiboLayouts.rows(getContext(), PAGE_SYMBOLS_1, arabic, false, inputMode)
+                        : KiboLayouts.rows(getContext(), PAGE_LETTERS, arabic, shifted, inputMode);
             default:
                 return null;
         }

@@ -351,6 +351,39 @@ pub(super) fn typing_page(
     ] {
         typing.switch(&grid_state, title, key, active);
     }
+    typing.section(strings.settings_snippets);
+    let panel = snippet_panel(state, strings, config);
+    let mut haystack = format!(
+        "{} snippets snippet text expansion اختصار اختصارات عبارة عبارات نصية {} {} {} {} {} {}",
+        strings.settings_snippets,
+        strings.settings_snippet_trigger,
+        strings.settings_snippet_text,
+        strings.settings_snippet_add,
+        strings.settings_snippet_remove,
+        strings.settings_snippets_empty,
+        strings.settings_snippets_hint
+    );
+    for snippet in &config.typing.snippets {
+        haystack.push(' ');
+        haystack.push_str(&snippet.trigger);
+        haystack.push(' ');
+        haystack.push_str(&snippet.text);
+    }
+    typing.widget_row(&panel, &haystack, false);
+    typing.searchable_note(
+        strings.settings_snippets_hint,
+        "snippets snippet text expansion اختصار اختصارات عبارة عبارات نصية",
+    );
+    typing.section(strings.settings_section_apps);
+    let rules = app_rule_panel(state, strings, config);
+    typing.widget_row(&rules, &app_rule_panel_haystack(strings, config), false);
+    typing.searchable_note(
+        strings.settings_apps_hint,
+        &format!(
+            "apps app rules per-app application layout suggestions autocorrect learning clipboard تطبيقات تطبيق قواعد {}",
+            strings.settings_apps_hint
+        ),
+    );
 
     typing
 }
@@ -362,6 +395,10 @@ pub(super) fn keyboard_page(
     rows: Rc<RefCell<Vec<RowEntry>>>,
 ) -> PageBuilder {
     let grid_state = Rc::clone(state);
+    let direction = {
+        let st = state.borrow();
+        crate::app::interface_direction(st.lang, st.config.keyboard.rtl_ui)
+    };
     let mut keyboard = PageBuilder::new(SettingsPage::Keyboard, Rc::clone(&rows));
     keyboard.section(strings.settings_section_layout);
     // Letter layout: well-known regional key orders for Latin and Arabic.
@@ -395,7 +432,8 @@ pub(super) fn keyboard_page(
         });
     }
     keyboard.add(strings.settings_letter_layout, &layout_box, "letter_layout");
-    // When the keyboard shows up: always, for text fields, or on touch screens.
+    // When the keyboard opens automatically: always, on a text-field click,
+    // or on touch screens.
     let show_labels = [
         strings.settings_show_on_input_always,
         strings.settings_show_on_input_text,
@@ -420,7 +458,17 @@ pub(super) fn keyboard_page(
             let _ = apply_setting(&st, "show_on_input", value);
         });
     }
-    keyboard.add(strings.settings_show_on_input, &show_box, "show_on_input");
+    let show_hint = strings.settings_show_on_input_hint;
+    keyboard.add_with_search(
+        strings.settings_show_on_input,
+        &show_box,
+        "show_on_input",
+        &format!(
+            "{} {} {} {show_hint}",
+            show_labels[0], show_labels[1], show_labels[2]
+        ),
+    );
+    keyboard.note(show_hint);
     for (title, key, active) in [
         (
             strings.settings_emoji_button,
@@ -453,6 +501,11 @@ pub(super) fn keyboard_page(
             config.keyboard.gestures,
         ),
         (
+            strings.settings_space_swipe_language,
+            "space_swipe_language",
+            config.keyboard.space_swipe_language,
+        ),
+        (
             strings.settings_key_sounds,
             "key_sounds",
             config.keyboard.key_sounds,
@@ -468,17 +521,12 @@ pub(super) fn keyboard_page(
     ] {
         keyboard.switch(&grid_state, title, key, active);
     }
-    // Writing style and physical-keyboard options. Labels follow the UI
-    // language (Arabic/English) and stay inside this section.
-    let ar_ui = state.borrow().lang == Lang::Ar;
-    let style_title = if ar_ui {
-        "نمط الكتابة العربية"
-    } else {
-        "Arabic writing style"
-    };
+    // Writing style and physical-keyboard options. Every label comes from the
+    // interface catalog, so it follows the selected interface language.
+    let style_title = strings.arabic_style_tooltip;
     let style_labels: Vec<&'static str> = domain::arabic_styles::STYLES
         .iter()
-        .map(|style| domain::arabic_styles::style_name(style))
+        .map(|style| crate::i18n::style_name(strings, style))
         .collect();
     let style_box = DropDown::from_strings(&style_labels);
     style_box.set_halign(Align::End);
@@ -498,24 +546,26 @@ pub(super) fn keyboard_page(
             let _ = apply_setting(&st, "arabic_style", value);
         });
     }
-    keyboard.add(style_title, &style_box, "arabic_style");
+    let style_search = format!(
+        "{} arabic style writing tashkeel arabizi ornate dialect arabized english",
+        style_labels.join(" ")
+    );
+    keyboard.add_with_search(style_title, &style_box, "arabic_style", &style_search);
     keyboard.switch(
         &grid_state,
-        if ar_ui {
-            "رموز النقر المطول"
-        } else {
-            "Long-press symbols"
-        },
+        strings.settings_arabic_style_button,
+        "arabic_style_button",
+        config.keyboard.arabic_style_button,
+    );
+    keyboard.switch(
+        &grid_state,
+        strings.settings_long_press_symbols,
         "long_press_symbols",
         config.long_press.symbols,
     );
     keyboard.switch(
         &grid_state,
-        if ar_ui {
-            "إغلاق الكيبورد عند ضغط مفتاح حقيقي"
-        } else {
-            "Hide when a physical key is pressed"
-        },
+        strings.settings_hide_on_physical_key,
         "hide_on_physical_key",
         config.keyboard.hide_on_physical_key,
     );
@@ -541,8 +591,11 @@ pub(super) fn keyboard_page(
         "gif_enabled",
         config.gifs.enabled,
     );
-    let provider_labels = ["KLIPY", "GIPHY", "Tenor", "Custom"];
-    let provider_values = domain::config::GIF_PROVIDERS;
+    let provider_values = domain::gif::GIF_PROVIDERS;
+    let provider_labels: Vec<&str> = provider_values
+        .iter()
+        .map(|provider| domain::gif::provider_label(provider))
+        .collect();
     let provider_box = DropDown::from_strings(&provider_labels);
     provider_box.set_halign(Align::End);
     provider_box.set_selected(
@@ -557,7 +610,7 @@ pub(super) fn keyboard_page(
             let value = provider_values
                 .get(combo.selected() as usize)
                 .copied()
-                .unwrap_or(domain::config::GIF_PROVIDER_KLIPY);
+                .unwrap_or(domain::gif::GIFSSO_PROVIDER);
             if apply_setting(&st, "gif_provider", value).is_ok() {
                 reopen_on_page(&st, SettingsPage::Keyboard.name());
             }
@@ -570,6 +623,7 @@ pub(super) fn keyboard_page(
     gif_endpoint.set_width_chars(18);
     gif_endpoint.set_max_width_chars(32);
     gif_endpoint.set_halign(Align::End);
+    crate::text_dir::force_ltr(&gif_endpoint);
     {
         let st = Rc::clone(state);
         let entry = gif_endpoint.clone();
@@ -584,6 +638,7 @@ pub(super) fn keyboard_page(
     gif_key.set_width_chars(18);
     gif_key.set_max_width_chars(32);
     gif_key.set_halign(Align::End);
+    crate::text_dir::force_ltr(&gif_key);
     {
         let st = Rc::clone(state);
         let entry = gif_key.clone();
@@ -592,7 +647,10 @@ pub(super) fn keyboard_page(
         });
     }
     keyboard.add(strings.settings_gif_key, &gif_key, "gif_key");
-    keyboard.note(strings.settings_gif_hint);
+    keyboard.searchable_note(
+        strings.settings_gif_free_hint,
+        "gif gifs.so gifsnap klipy giphy api key مجاني مجانية مفتاح مزود ستيكر ستيكرات",
+    );
 
     // Voice input: pick the primary offline provider model and download any
     // of the offered models (tiny, base, small) with one click.
@@ -744,11 +802,7 @@ pub(super) fn keyboard_page(
     // Toolbar editor: visibility checkbox and up/down order buttons for every
     // toolbar button. Changes save through `toolbar_items` and refresh the
     // live toolbar at once.
-    keyboard.section(if ar_ui {
-        "تعديل الشريط العلوي"
-    } else {
-        "Top toolbar"
-    });
+    keyboard.section(strings.settings_section_toolbar);
     let toolbar_panel = GtkBox::new(Orientation::Vertical, 4);
     let mut order: Vec<&'static str> = config
         .keyboard
@@ -765,29 +819,11 @@ pub(super) fn keyboard_page(
         order.extend(domain::config::DEFAULT_TOOLBAR_ITEMS.split(','));
     }
     let label_for = |id: &str| -> String {
-        let ar = ar_ui;
-        match (id, ar) {
-            ("keypad", true) => "لوحة الرموز / إغلاق".into(),
-            ("keypad", false) => "Symbols / Close".into(),
-            ("expand", true) => "تكبير / تصغير".into(),
-            ("expand", false) => "Expand / Collapse".into(),
-            ("clip", true) => "الحافظة".into(),
-            ("clip", false) => "Clipboard".into(),
-            ("edit", true) => "تحرير النص".into(),
-            ("edit", false) => "Text editing".into(),
-            ("translate", true) => "الترجمة".into(),
-            ("translate", false) => "Translate".into(),
-            ("voice", true) => "الصوت".into(),
-            ("voice", false) => "Voice".into(),
-            ("emoji", true) => "الإيموجي".into(),
-            ("emoji", false) => "Emoji".into(),
-            ("fn", true) => "أزرار الوظائف".into(),
-            ("fn", false) => "Function keys".into(),
-            ("phone", true) => "لوحة الهاتف".into(),
-            ("phone", false) => "Phone pad".into(),
-            ("settings", true) => "الإعدادات".into(),
-            ("settings", false) => "Settings".into(),
-            _ => id.to_string(),
+        let label = toolbar_label(strings, id);
+        if label.is_empty() {
+            id.to_string()
+        } else {
+            label.to_string()
         }
     };
     let mut all_order = order.clone();
@@ -872,15 +908,15 @@ pub(super) fn keyboard_page(
         row.append(&down);
         toolbar_panel.append(&row);
     }
-    keyboard.widget_row(
-        &toolbar_panel,
-        if ar_ui {
-            "ترتيب وإظهار أزرار الشريط العلوي"
-        } else {
-            "Toolbar button order and visibility"
-        },
-        false,
+    let mut toolbar_haystack = format!(
+        "toolbar buttons order visibility ترتيب إظهار أزرار الشريط العلوي {}",
+        strings.settings_section_toolbar
     );
+    for id in domain::config::TOOLBAR_IDS {
+        toolbar_haystack.push(' ');
+        toolbar_haystack.push_str(toolbar_label(strings, id));
+    }
+    keyboard.widget_row(&toolbar_panel, &toolbar_haystack, false);
 
     // Long-press alternate editor: key label + space-separated symbols.
     // The title sits above the controls so long translations and placeholder
@@ -897,11 +933,13 @@ pub(super) fn keyboard_page(
     alt_key.set_placeholder_text(Some(strings.alternates_key));
     alt_key.set_width_chars(3);
     alt_key.set_max_width_chars(4);
+    crate::text_dir::follow_direction(&alt_key, direction);
     let alt_values = Entry::new();
     alt_values.set_placeholder_text(Some(strings.alternates_values));
     alt_values.set_width_chars(8);
     alt_values.set_max_width_chars(18);
     alt_values.set_hexpand(true);
+    crate::text_dir::follow_direction(&alt_values, direction);
     let alt_apply = Button::with_label(strings.alternates_apply);
     let alt_reset = Button::with_label(strings.alternates_reset);
     alt_fields.append(&alt_key);
@@ -936,6 +974,24 @@ pub(super) fn keyboard_page(
     );
 
     keyboard
+}
+
+/// Localized label of a configurable toolbar button (`keyboard.toolbar_items`).
+fn toolbar_label(strings: &Strings, id: &str) -> &'static str {
+    match id {
+        "keypad" => strings.toolbar_item_keypad,
+        "expand" => strings.toolbar_item_expand,
+        "clip" => strings.toolbar_item_clip,
+        "edit" => strings.toolbar_item_edit,
+        "translate" => strings.toolbar_item_translate,
+        "voice" => strings.toolbar_item_voice,
+        "emoji" => strings.toolbar_item_emoji,
+        "private" => strings.private_mode,
+        "fn" => strings.toolbar_item_fn,
+        "phone" => strings.toolbar_item_phone,
+        "settings" => strings.toolbar_item_settings,
+        _ => "",
+    }
 }
 
 /// Human-readable byte size for model and engine rows (for example `148 MB`).

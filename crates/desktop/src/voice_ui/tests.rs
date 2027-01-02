@@ -15,21 +15,35 @@ fn voice_events_are_dropped_when_stale() {
 }
 
 #[test]
-fn waveform_pill_stays_beside_the_visible_microphone() {
-    // Compact window: 8 slots of 58.375 px, 190 px pill with a 6 px gap.
-    let rtl_compact = wave_pill_start(467.0, true);
-    assert!((rtl_compact - 181.125).abs() < 0.01, "{rtl_compact}");
-    assert!(rtl_compact > 175.125 && rtl_compact + 190.0 <= 467.0);
-    let ltr_compact = wave_pill_start(467.0, false);
-    assert!((ltr_compact - 95.875).abs() < 0.01, "{ltr_compact}");
-    assert!(ltr_compact + 190.0 < 291.875);
-    // Expanded window: 8 slots of 238.75 px.
-    let rtl_wide = wave_pill_start(1910.0, true);
-    assert!((rtl_wide - 281.5).abs() < 0.01, "{rtl_wide}");
-    assert!(rtl_wide + 190.0 < 477.5);
-    let ltr_wide = wave_pill_start(1910.0, false);
-    assert!((ltr_wide - 997.75).abs() < 0.01, "{ltr_wide}");
-    assert!(ltr_wide + 190.0 < 1193.75);
+fn wave_history_rises_fast_and_settles_slowly() {
+    let mut history = WaveHistory::new();
+    assert_eq!(history.current(), 0.0);
+    let up = history.push(1.0);
+    assert!((up - 0.55).abs() < 0.001, "{up}");
+    let down = history.push(0.0);
+    assert!(down < up && down > 0.40, "{down}");
+    assert!((history.at(0) - down).abs() < 0.001);
+    assert!((history.at(1) - up).abs() < 0.001);
+    for _ in 0..200 {
+        history.push(1.0);
+    }
+    assert!(history.current() > 0.99);
+    history.reset();
+    assert_eq!(history.current(), 0.0);
+    assert_eq!(history.at(0), 0.0);
+}
+
+#[test]
+fn wave_history_clamps_levels_and_bars_cover_the_width() {
+    let mut history = WaveHistory::new();
+    assert_eq!(history.push(f32::NAN), 0.0);
+    history.push(50.0);
+    assert!(history.current() <= 1.0);
+    history.push(-3.0);
+    assert!(history.current() >= 0.0);
+    assert_eq!(wave_bar_count(320.0), 36);
+    assert_eq!(wave_bar_count(760.0), 84);
+    assert_eq!(wave_bar_count(4000.0), FX_BARS);
 }
 
 #[test]

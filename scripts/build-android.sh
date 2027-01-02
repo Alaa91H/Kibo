@@ -78,8 +78,13 @@ KEYTOOL="${JAVA_HOME:+$JAVA_HOME/bin/}keytool"
 if ! command -v "$KEYTOOL" >/dev/null 2>&1; then
   KEYTOOL=$(command -v keytool || true)
 fi
+JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
+if ! command -v "$JAVA" >/dev/null 2>&1; then
+  JAVA=$(command -v java || true)
+fi
 command -v "$JAVAC" >/dev/null 2>&1 || { echo "build-android: javac not found" >&2; exit 1; }
 command -v "$KEYTOOL" >/dev/null 2>&1 || { echo "build-android: keytool not found" >&2; exit 1; }
+command -v "$JAVA" >/dev/null 2>&1 || { echo "build-android: java not found" >&2; exit 1; }
 command -v zip >/dev/null 2>&1 || { echo "build-android: zip not found" >&2; exit 1; }
 
 TAG=$(git describe --tags --exact-match 2>/dev/null || true)
@@ -114,6 +119,21 @@ cp data/emoji.json data/kaomoji.json "$OUT/assets/"
 SOURCES=$(find android/java "$OUT/gen" -name '*.java' | sort)
 # shellcheck disable=SC2086
 "$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:all,-options -classpath "$PLATFORM_JAR" -d "$OUT/classes" $SOURCES
+# Pure-JVM unit tests under android/test (for example input-type modes and
+# privacy field guards). Every *Test.java class needs a main method.
+TEST_SOURCES=$(find android/test -name '*.java' 2>/dev/null | sort || true)
+if [ -n "$TEST_SOURCES" ]; then
+  mkdir -p "$OUT/classes-test"
+  # shellcheck disable=SC2086
+  "$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:all,-options \
+    -classpath "$PLATFORM_JAR:$OUT/classes" -d "$OUT/classes-test" $TEST_SOURCES
+  for test_file in $(find android/test -name '*Test.java' | sort); do
+    rel="${test_file#android/test/}"
+    test_class="${rel%.java}"
+    test_class="${test_class//\//.}"
+    "$JAVA" -cp "$OUT/classes-test:$OUT/classes" "$test_class"
+  done
+fi
 "$D8" --release --min-api 21 --lib "$PLATFORM_JAR" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class' | sort)
 (cd "$OUT/dex" && zip -q -X "$OUT/unsigned.apk" classes.dex)
 "$ZIPALIGN" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"

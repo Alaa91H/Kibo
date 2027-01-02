@@ -21,23 +21,59 @@ use crate::app::KeyboardApp;
 /// Gap between the suggestions window and the top of the keyboard.
 pub(crate) const GAP_PX: i32 = 6;
 
+/// Monitor rectangle used to clamp the suggestion strip. A zero width means
+/// no monitor was found, so the strip is centered without horizontal clamping.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MonitorBounds {
+    pub left: i32,
+    pub top: i32,
+    pub width: i32,
+}
+
 /// Position of the suggestion strip above the keyboard: centered on the
-/// keyboard, its bottom edge `GAP_PX` above the keyboard top, clamped below
-/// the monitor top.
+/// keyboard, its bottom edge `GAP_PX` above the keyboard top, clamped inside
+/// the monitor bounds so a strip wider than the keyboard stays on screen.
 pub(crate) fn position_above(
     keyboard_x: i32,
     keyboard_y: i32,
     keyboard_w: i32,
     strip_w: i32,
     strip_h: i32,
-    monitor_top: i32,
+    monitor: MonitorBounds,
 ) -> (i32, i32) {
-    let x = keyboard_x + (keyboard_w - strip_w).max(0) / 2;
-    let y = (keyboard_y - strip_h - GAP_PX).max(monitor_top);
+    let centered = keyboard_x + (keyboard_w - strip_w) / 2;
+    let x = if monitor.width > 0 {
+        let max_x = monitor.left + (monitor.width - strip_w).max(0);
+        centered.clamp(monitor.left, max_x)
+    } else {
+        centered
+    };
+    let y = (keyboard_y - strip_h - GAP_PX).max(monitor.top);
     (x, y)
 }
 
-/// Wayland layer-shell margins for a strip centered above the keyboard.
+/// Monitor that contains the keyboard window's center point.
+fn keyboard_monitor(st: &KeyboardApp) -> MonitorBounds {
+    let keyboard_w = st.window.width().max(1);
+    let keyboard_h = st.window.height().max(1);
+    let center_x = st.x11_pos.0 + keyboard_w / 2;
+    let center_y = st.x11_pos.1 + keyboard_h / 2;
+    crate::app::monitor_geometry_at(center_x, center_y)
+        .map(|area| MonitorBounds {
+            left: area.x(),
+            top: area.y(),
+            width: area.width(),
+        })
+        .unwrap_or(MonitorBounds {
+            left: 0,
+            top: 0,
+            width: 0,
+        })
+}
+
+/// Wayland layer-shell margins for a strip centered above the keyboard. The
+/// strip is anchored to the left edge, so a wider-than-keyboard strip centers
+/// as far as the screen's left edge allows.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn wayland_margins(
     keyboard_side: i32,
@@ -46,7 +82,7 @@ pub(crate) fn wayland_margins(
     keyboard_h: i32,
     strip_w: i32,
 ) -> (i32, i32) {
-    let left = keyboard_side + (keyboard_w - strip_w).max(0) / 2;
+    let left = (keyboard_side + (keyboard_w - strip_w) / 2).max(0);
     let bottom = keyboard_bottom + keyboard_h.max(1) + GAP_PX;
     (left, bottom)
 }
@@ -181,16 +217,14 @@ pub(crate) fn sync_position(st: &mut KeyboardApp) {
             if strip_h < 2 {
                 return;
             }
-            let top = crate::app::monitor_geometry()
-                .map(|area| area.y())
-                .unwrap_or(0);
+            let monitor = keyboard_monitor(st);
             let (x, y) = position_above(
                 st.x11_pos.0,
                 st.x11_pos.1,
                 keyboard_w,
                 strip_w,
                 strip_h,
-                top,
+                monitor,
             );
             if (x, y) == st.suggest_pos && st.suggest_placed {
                 return;
@@ -215,16 +249,14 @@ pub(crate) fn sync_position(st: &mut KeyboardApp) {
         if strip_h < 2 {
             return;
         }
-        let top = crate::app::monitor_geometry()
-            .map(|area| area.y())
-            .unwrap_or(0);
+        let monitor = keyboard_monitor(st);
         let (x, y) = position_above(
             st.x11_pos.0,
             st.x11_pos.1,
             keyboard_w,
             strip_w,
             strip_h,
-            top,
+            monitor,
         );
         if (x, y) == st.suggest_pos && st.suggest_placed {
             return;
@@ -260,14 +292,21 @@ pub(crate) fn button_point_in_keyboard(
     match st.backend {
         BackendKind::WaylandVkbd => {
             let keyboard_w = st.window.width().max(1);
-            let x = f64::from((keyboard_w - strip_w).max(0) / 2) + local_x;
+            let keyboard_h = st.window.height().max(1);
+            let left = wayland_margins(
+                st.wayland_side,
+                st.wayland_bottom,
+                keyboard_w,
+                keyboard_h,
+                strip_w,
+            )
+            .0;
+            let x = f64::from(left - st.wayland_side) + local_x;
             let y = -f64::from(GAP_PX + strip_h) + local_y;
             Some((x, y))
         }
         BackendKind::X11Xtest => {
-            let top = crate::app::monitor_geometry()
-                .map(|area| area.y())
-                .unwrap_or(0);
+            let monitor = keyboard_monitor(st);
             let (sx, sy) = if st.suggest_placed {
                 st.suggest_pos
             } else {
@@ -277,7 +316,7 @@ pub(crate) fn button_point_in_keyboard(
                     st.window.width().max(1),
                     strip_w,
                     strip_h,
-                    top,
+                    monitor,
                 )
             };
             Some((
@@ -289,9 +328,7 @@ pub(crate) fn button_point_in_keyboard(
     #[cfg(not(target_os = "linux"))]
     {
         let _ = &st.backend;
-        let top = crate::app::monitor_geometry()
-            .map(|area| area.y())
-            .unwrap_or(0);
+        let monitor = keyboard_monitor(st);
         let (sx, sy) = if st.suggest_placed {
             st.suggest_pos
         } else {
@@ -301,7 +338,7 @@ pub(crate) fn button_point_in_keyboard(
                 st.window.width().max(1),
                 strip_w,
                 strip_h,
-                top,
+                monitor,
             )
         };
         Some((

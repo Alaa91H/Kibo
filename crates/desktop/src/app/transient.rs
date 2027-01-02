@@ -40,6 +40,9 @@ pub(crate) struct TransientState {
     provider_probe_tx: Sender<ProviderProbeEvent>,
     provider_probe_rx: Receiver<ProviderProbeEvent>,
     voice: VoiceState,
+    /// Test-harness only: shows the recording effect without opening the
+    /// microphone, so `--test-io` can check the full-area layout.
+    voice_fx_preview: bool,
 }
 
 impl TransientState {
@@ -59,11 +62,18 @@ impl TransientState {
             provider_probe_tx,
             provider_probe_rx,
             voice: new_state(),
+            voice_fx_preview: false,
         }
     }
 
     pub(crate) fn voice_recording_active(&self) -> bool {
-        self.voice.recording.is_some()
+        self.voice.recording.is_some() || self.voice_fx_preview
+    }
+
+    /// Toggle the test-only recording-effect preview and return its new state.
+    pub(crate) fn toggle_voice_fx_preview(&mut self) -> bool {
+        self.voice_fx_preview = !self.voice_fx_preview;
+        self.voice_fx_preview
     }
 
     pub(crate) fn session_text(&self) -> &SessionText {
@@ -275,6 +285,7 @@ impl TransientState {
         while self.translator_rx.try_recv().is_ok() {}
         while self.provider_probe_rx.try_recv().is_ok() {}
         self.voice.discard_queued();
+        self.voice_fx_preview = false;
     }
 }
 

@@ -1,5 +1,5 @@
 //! Periodic watcher for the focused window, external layout changes, custom
-//! layout file edits and per-app rules (KBoard port K3, K6, K9).
+//! layout file edits, config reloads and per-app rules (KBoard port K3, K6, K9).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -13,6 +13,8 @@ use gtk4::prelude::*;
 use crate::app::{KeyboardApp, escape};
 use crate::rows;
 use crate::window;
+
+mod config_reload;
 
 /// Poll interval for the focused window and the system layout.
 const POLL_MS: u64 = 1200;
@@ -41,6 +43,7 @@ pub(crate) fn spawn(state: &Rc<RefCell<KeyboardApp>>) {
 }
 
 fn tick(state: &Rc<RefCell<KeyboardApp>>) {
+    config_reload::reload(state);
     reload_custom_layout(state);
 
     // External layout watcher: when Kibo does not pin a layout
@@ -94,6 +97,7 @@ fn apply_external_layout(state: &Rc<RefCell<KeyboardApp>>, name: &str) {
                 let mut st = state.borrow_mut();
                 st.layout = layout;
                 st.layout_name = name.to_string();
+                st.clear_modifiers();
                 crate::app::warm_for_layout(&st);
                 st.break_word();
                 st.emit(&format!(
@@ -155,6 +159,21 @@ fn rule_flag(value: Option<bool>) -> &'static str {
 /// layout switch plus suggestions/autocorrect overrides. Without a rule the
 /// base layout (`layout_override`, else the system layout, else `us`) comes
 /// back. The emitted lines carry only the app id, never window titles.
+/// Apply the focused app's rule again after the running config changed in
+/// the settings window or was reset/undone, and refresh the quick-paste chip
+/// visibility from the new clipboard rule.
+pub(crate) fn refresh_app_rule_live(state: &Rc<RefCell<KeyboardApp>>) {
+    let active = state.borrow().active_app.clone();
+    if let Some(id) = active {
+        apply_app_change(state, Some(&id));
+    }
+    crate::clipboard::update_quick_chip(state);
+}
+
+/// Apply the `apps` rule for the focused app id (`None` = no active window):
+/// layout switch plus suggestions/autocorrect overrides. Without a rule the
+/// base layout (`layout_override`, else the system layout, else `us`) comes
+/// back. The emitted lines carry only the app id, never window titles.
 fn apply_app_change(state: &Rc<RefCell<KeyboardApp>>, app_id: Option<&str>) {
     let mut st = state.borrow_mut();
     st.active_app = app_id.map(str::to_string);
@@ -162,9 +181,26 @@ fn apply_app_change(state: &Rc<RefCell<KeyboardApp>>, app_id: Option<&str>) {
     let new_layout = rule.as_ref().and_then(|rule| rule.layout.clone());
     let new_suggestions = rule.as_ref().and_then(|rule| rule.suggestions);
     let new_autocorrect = rule.as_ref().and_then(|rule| rule.autocorrect);
+    let new_learning = rule.as_ref().and_then(|rule| rule.learning);
+    let new_clipboard = rule.as_ref().and_then(|rule| rule.clipboard);
     let changed = new_layout != st.rule_layout
         || new_suggestions != st.rule_suggestions
-        || new_autocorrect != st.rule_autocorrect;
+        || new_autocorrect != st.rule_autocorrect
+        || new_learning != st.rule_learning
+        || new_clipboard != st.rule_clipboard;
+    // Assign the new rule flags before refreshing suggestions and usage caches
+    // so the refresh uses the new app's privacy and suggestion policy.
+    let had_layout_rule = st.rule_layout.is_some();
+    if changed {
+        st.rule_layout = new_layout.clone();
+        st.rule_suggestions = new_suggestions;
+        st.rule_autocorrect = new_autocorrect;
+        st.rule_learning = new_learning;
+        st.rule_clipboard = new_clipboard;
+        if new_clipboard == Some(false) {
+            st.quick_chip = domain::clipboard_chip::QuickChip::new();
+        }
+    }
     // A new focused app ends the tracked word in every case (rules or not):
     // a stale suggestion must never be typed into the other window, and the
     // bar restarts for the new field.
@@ -173,10 +209,6 @@ fn apply_app_change(state: &Rc<RefCell<KeyboardApp>>, app_id: Option<&str>) {
     if !changed {
         return;
     }
-    let had_layout_rule = st.rule_layout.is_some();
-    st.rule_layout = new_layout.clone();
-    st.rule_suggestions = new_suggestions;
-    st.rule_autocorrect = new_autocorrect;
     let mut rebuild = false;
     if st.custom_layout.is_none() && (new_layout.is_some() || had_layout_rule) {
         match &new_layout {
@@ -184,6 +216,7 @@ fn apply_app_change(state: &Rc<RefCell<KeyboardApp>>, app_id: Option<&str>) {
                 Ok(layout) => {
                     st.layout = layout;
                     st.layout_name = name.clone();
+                    st.clear_modifiers();
                     crate::app::warm_for_layout(&st);
                     st.break_word();
                     rebuild = true;
@@ -219,15 +252,20 @@ fn apply_app_change(state: &Rc<RefCell<KeyboardApp>>, app_id: Option<&str>) {
     }
     match app_id {
         Some(id) => st.emit(&format!(
-            "VKBD app focused=\"{}\" suggestions={} autocorrect={} layout={}",
+            "VKBD app focused=\"{}\" suggestions={} autocorrect={} learning={} clipboard={} layout={}",
             escape(id),
             rule_flag(st.rule_suggestions),
             rule_flag(st.rule_autocorrect),
+            rule_flag(st.rule_learning),
+            rule_flag(st.rule_clipboard),
             st.rule_layout.as_deref().unwrap_or("default")
         )),
         None => st.emit("VKBD app focused=none"),
     }
     drop(st);
+    if new_clipboard == Some(false) {
+        crate::clipboard::update_quick_chip(state);
+    }
     if rebuild {
         rows::request_rebuild(state);
     }

@@ -16,15 +16,11 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         .default_height(560)
         .build();
     window.set_can_focus(true);
-    let rtl = {
+    let direction = {
         let st = state.borrow();
-        st.lang.is_rtl() && st.config.keyboard.rtl_ui
+        crate::app::interface_direction(st.lang, st.config.keyboard.rtl_ui)
     };
-    window.set_direction(if rtl {
-        gtk::TextDirection::Rtl
-    } else {
-        gtk::TextDirection::Ltr
-    });
+    window.set_direction(direction);
     let root = GtkBox::new(Orientation::Vertical, 8);
     root.set_margin_top(12);
     root.set_margin_bottom(12);
@@ -41,6 +37,7 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     root.append(&privacy);
     let search = Entry::new();
     search.set_placeholder_text(Some(strings.clip_search_placeholder));
+    crate::text_dir::follow_direction(&search, direction);
     search.set_hexpand(true);
     root.append(&search);
     let list = ListBox::new();
@@ -64,6 +61,7 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
     root.append(&pager_box);
     let editor = TextView::new();
     editor.set_wrap_mode(gtk::WrapMode::WordChar);
+    crate::text_dir::follow_buffer_direction(&editor, &editor.buffer(), direction);
     editor.buffer().set_text("");
     let editor_scroll = ScrolledWindow::builder()
         .min_content_height(90)

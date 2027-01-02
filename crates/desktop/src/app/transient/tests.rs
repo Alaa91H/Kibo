@@ -3,6 +3,19 @@ use crate::voice_ui::VoiceEvent;
 use std::sync::atomic::Ordering;
 
 #[test]
+fn voice_fx_preview_toggles_and_clear_stops_it() {
+    let mut state = TransientState::new();
+    assert!(!state.voice_recording_active());
+    assert!(state.toggle_voice_fx_preview());
+    assert!(state.voice_recording_active());
+    assert!(!state.toggle_voice_fx_preview());
+    assert!(!state.voice_recording_active());
+    assert!(state.toggle_voice_fx_preview());
+    state.clear();
+    assert!(!state.voice_recording_active());
+}
+
+#[test]
 fn clear_drops_text_work_and_queued_events() {
     let mut state = TransientState::new();
     state

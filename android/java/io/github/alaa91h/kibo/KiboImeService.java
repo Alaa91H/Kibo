@@ -28,6 +28,8 @@ public final class KiboImeService extends InputMethodService implements KiboKeyb
     private boolean shiftOnce;
     private boolean capsLocked;
     private long lastShiftTap;
+    private boolean recordClipboard;
+    private int inputMode = KiboKeyboardView.INPUT_MODE_TEXT;
 
     @Override
     public void onCreate() {
@@ -62,8 +64,19 @@ public final class KiboImeService extends InputMethodService implements KiboKeyb
         keyboard = new KiboKeyboardView(this);
         keyboard.setListener(this);
         keyboard.setClipboardStore(clipboardStore);
+        keyboard.setInputMode(inputMode);
         keyboard.setBackgroundColor(Color.BLACK);
         return keyboard;
+    }
+
+    @Override
+    public void onStartInput(EditorInfo info, boolean restarting) {
+        super.onStartInput(info, restarting);
+        recordClipboard = !isPrivateField(info);
+        inputMode = inputModeFor(info);
+        if (keyboard != null) {
+            keyboard.setInputMode(inputMode);
+        }
     }
 
     @Override
@@ -71,18 +84,54 @@ public final class KiboImeService extends InputMethodService implements KiboKeyb
         super.onStartInputView(info, restarting);
         configureWindow();
         resetShiftState();
+        inputMode = inputModeFor(info);
         if (keyboard != null) {
             keyboard.resetForInput();
+            keyboard.setInputMode(inputMode);
         }
+        recordClipboard = !isPrivateField(info);
         recordPrimaryClip();
+    }
+
+    /**
+     * Email fields get an @ key and URL fields get a / key in place of the
+     * comma key on the letter page.
+     */
+    private static int inputModeFor(EditorInfo info) {
+        return info == null
+                ? KiboInputModes.MODE_TEXT
+                : KiboInputModes.forInputType(info.inputType);
+    }
+
+    /**
+     * Password fields and fields that reject personalized learning must not
+     * feed the clipboard history. Clipboard capture stays off until the next
+     * input field is started.
+     */
+    private static boolean isPrivateField(EditorInfo info) {
+        return info != null
+                && KiboInputModes.isPrivateField(info.inputType, info.imeOptions);
     }
 
     @Override
     public void onFinishInputView(boolean finishingInput) {
         super.onFinishInputView(finishingInput);
         resetShiftState();
+        recordClipboard = false;
+        inputMode = KiboKeyboardView.INPUT_MODE_TEXT;
         if (keyboard != null) {
+            keyboard.setInputMode(inputMode);
             keyboard.closePanels();
+        }
+    }
+
+    @Override
+    public void onFinishInput() {
+        super.onFinishInput();
+        recordClipboard = false;
+        inputMode = KiboKeyboardView.INPUT_MODE_TEXT;
+        if (keyboard != null) {
+            keyboard.setInputMode(inputMode);
         }
     }
 
@@ -127,7 +176,7 @@ public final class KiboImeService extends InputMethodService implements KiboKeyb
     }
 
     private void recordPrimaryClip() {
-        if (clipboardStore == null) {
+        if (clipboardStore == null || !recordClipboard) {
             return;
         }
         ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);

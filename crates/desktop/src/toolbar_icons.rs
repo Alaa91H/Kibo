@@ -51,7 +51,6 @@ pub(crate) enum ToolbarIcon {
     /// Jump to the start or end of the text.
     Home,
     End,
-    Hide,
     QuickPaste,
     QuickClear,
     /// Expand the keyboard to a full-width, large layout.
@@ -60,6 +59,8 @@ pub(crate) enum ToolbarIcon {
     Collapse,
     /// Circular arrow: reset a setting to its default value.
     Reset,
+    /// Letter with a sparkle: Arabic writing style.
+    Style,
 }
 
 /// Create a 22 px line icon widget that uses the current text color.
@@ -128,7 +129,7 @@ pub(crate) fn icon_button(kind: ToolbarIcon, tooltip: &str) -> Button {
     button.set_can_focus(false);
     button.add_css_class("vk-chip");
     button.add_css_class("vk-icon-chip");
-    button.set_size_request(38, 32);
+    button.set_size_request(34, 32);
     button.set_halign(Align::Center);
     button.set_tooltip_text(Some(tooltip));
     button.set_child(Some(&icon(kind)));
@@ -524,15 +525,6 @@ fn draw(cr: &gtk::cairo::Context, kind: ToolbarIcon) {
             cr.line_to(6.8, 18.2);
             let _ = cr.stroke();
         }
-        ToolbarIcon::Hide => {
-            // Downward chevron over a bar: minimize the keyboard.
-            cr.move_to(6.0, 5.5);
-            cr.line_to(12.0, 12.5);
-            cr.line_to(18.0, 5.5);
-            cr.move_to(5.0, 18.2);
-            cr.line_to(19.0, 18.2);
-            let _ = cr.stroke();
-        }
         ToolbarIcon::QuickPaste => {
             // Clipboard with a plus: paste the newest copy at once.
             rounded_rect(cr, 4.6, 4.8, 14.8, 16.0, 2.2);
@@ -591,6 +583,25 @@ fn draw(cr: &gtk::cairo::Context, kind: ToolbarIcon) {
             cr.line_to(4.0, 20.0);
             cr.move_to(15.0, 15.0);
             cr.line_to(20.0, 20.0);
+            let _ = cr.stroke();
+        }
+        ToolbarIcon::Style => {
+            // Letter T beside a four-point sparkle: writing style.
+            cr.move_to(4.6, 4.8);
+            cr.line_to(13.8, 4.8);
+            cr.move_to(9.2, 4.8);
+            cr.line_to(9.2, 18.6);
+            cr.move_to(6.0, 18.6);
+            cr.line_to(12.4, 18.6);
+            cr.move_to(18.4, 3.4);
+            cr.line_to(19.7, 6.3);
+            cr.line_to(22.4, 7.6);
+            cr.line_to(19.7, 8.9);
+            cr.line_to(18.4, 11.8);
+            cr.line_to(17.1, 8.9);
+            cr.line_to(14.4, 7.6);
+            cr.line_to(17.1, 6.3);
+            cr.close_path();
             let _ = cr.stroke();
         }
         ToolbarIcon::Reset => {

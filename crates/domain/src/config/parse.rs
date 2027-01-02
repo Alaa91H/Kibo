@@ -249,11 +249,12 @@ impl Config {
                 }
             }
             type KeyboardFlag = (&'static str, fn(&mut KeyboardConfig, bool));
-            let flags: [KeyboardFlag; 12] = [
+            let flags: [KeyboardFlag; 14] = [
                 ("key_sounds", |c, v| c.key_sounds = v),
                 ("split_keyboard", |c, v| c.split_keyboard = v),
                 ("rtl_ui", |c, v| c.rtl_ui = v),
                 ("gestures", |c, v| c.gestures = v),
+                ("space_swipe_language", |c, v| c.space_swipe_language = v),
                 ("extra_keys", |c, v| c.extra_keys = v),
                 ("swipe_typing", |c, v| c.swipe_typing = v),
                 ("haptics", |c, v| c.haptics = v),
@@ -262,6 +263,7 @@ impl Config {
                 ("emoji_button", |c, v| c.emoji_button = v),
                 ("language_beside_space", |c, v| c.language_beside_space = v),
                 ("hide_on_physical_key", |c, v| c.hide_on_physical_key = v),
+                ("arabic_style_button", |c, v| c.arabic_style_button = v),
             ];
             for (name, setter) in flags {
                 if keyboard.contains_key(name) {
@@ -335,6 +337,14 @@ impl Config {
                         Some(value) => setter(&mut config.typing, value),
                         None => warnings.push(format!("typing.{name}")),
                     }
+                }
+            }
+            if typing.contains_key("snippets") {
+                match field::<Vec<crate::snippets::Snippet>>(typing, "snippets") {
+                    Some(list) if crate::snippets::validate_snippets(&list).is_ok() => {
+                        config.typing.snippets = crate::snippets::normalize_snippets(&list);
+                    }
+                    _ => warnings.push("typing.snippets".to_string()),
                 }
             }
         }

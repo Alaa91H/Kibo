@@ -31,8 +31,11 @@ use crate::{assist, rows, ui};
 
 mod alternates;
 mod apply;
+mod config_file;
 mod lifecycle;
 mod parse;
+mod rules;
+mod snippets;
 mod visual;
 
 #[allow(unused_imports)]
@@ -43,6 +46,10 @@ pub(crate) use apply::*;
 pub(crate) use lifecycle::*;
 #[allow(unused_imports)]
 pub(crate) use parse::*;
+#[allow(unused_imports)]
+pub(crate) use rules::*;
+#[allow(unused_imports)]
+pub(crate) use snippets::*;
 #[allow(unused_imports)]
 pub(crate) use visual::*;
 

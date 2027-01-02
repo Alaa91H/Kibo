@@ -8,12 +8,16 @@ pub(crate) fn apply_visual(st: &KeyboardApp) {
     let light = ui::theme_is_light(&st.config.keyboard);
     st.style_provider
         .load_from_string(&ui::dynamic_css(&st.config.keyboard));
+    // Use the current expanded or compact target size: a theme or font
+    // refresh in expanded mode must not reset the root to compact width.
+    // The rows scroll area clips oversized labels inside this fixed frame.
+    let (width, height) = crate::window::target_content_size(st);
     crate::window_metrics::apply_keyboard_size(
         &st.window,
         &st.root,
         &st.translate_root,
-        st.config.keyboard.window_width,
-        st.config.keyboard.window_height,
+        width,
+        height,
     );
     st.window
         .set_opacity(f64::from(st.config.keyboard.opacity) / 100.0);
@@ -33,7 +37,7 @@ pub(crate) fn apply_language(st: &mut KeyboardApp) {
     st.window.set_title(Some(s.app_title));
     st.hide_button.set_tooltip_text(Some(s.hide_tooltip));
     st.hide_button
-        .update_property(&[gtk4::accessible::Property::Label(s.hide)]);
+        .update_property(&[gtk4::accessible::Property::Label(s.hide_tooltip)]);
     st.private_button
         .update_property(&[gtk4::accessible::Property::Label(s.private_mode)]);
     st.mode_button.set_tooltip_text(Some(s.symbols_tooltip));

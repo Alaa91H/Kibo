@@ -12,10 +12,6 @@
 //! stored.
 
 use std::cell::{Cell, RefCell};
-use std::fs;
-#[cfg(unix)]
-use std::os::unix::fs::MetadataExt;
-use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -111,46 +107,18 @@ fn is_plain_word(word: &str) -> bool {
         || domain::freq::is_arabic_word(word)
 }
 
-/// Cheap change stamp for a data file: size, ctime and inode. Reading the
-/// metadata on each keystroke lets `kibo dictionary` and learned usage take
-/// effect immediately without re-reading and re-parsing the files.
-fn file_stamp(path: Option<&Path>) -> Option<(u64, i64, i64, u64)> {
-    let meta = fs::metadata(path?).ok()?;
-    if !meta.is_file() {
-        return None;
-    }
-    #[cfg(unix)]
-    {
-        Some((meta.len(), meta.ctime(), meta.ctime_nsec(), meta.ino()))
-    }
-    #[cfg(not(unix))]
-    {
-        let modified = meta
-            .modified()
-            .ok()?
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()?;
-        Some((
-            meta.len(),
-            modified.as_secs() as i64,
-            i64::from(modified.subsec_nanos()),
-            0,
-        ))
-    }
-}
-
 /// Refresh the personal dictionary and usage caches only when their files
 /// changed. With learning off the usage file is neither read nor kept.
 fn refresh_input_caches(st: &mut KeyboardApp) {
     let personal_path = domain::dictionary::dictionary_path();
-    let personal_stamp = file_stamp(personal_path.as_deref());
+    let personal_stamp = personal_path.as_deref().and_then(crate::file_stamp::of);
     if st.personal_stamp != personal_stamp {
         st.personal_stamp = personal_stamp;
         st.personal_cache = domain::dictionary::load_words();
     }
     if st.usage_read_enabled() {
         let usage_path = domain::usage::usage_path();
-        let usage_stamp = file_stamp(usage_path.as_deref());
+        let usage_stamp = usage_path.as_deref().and_then(crate::file_stamp::of);
         if st.usage_stamp != usage_stamp {
             st.usage_stamp = usage_stamp;
             st.usage_cache = domain::usage::load_usage();
@@ -318,7 +286,10 @@ pub(crate) fn forget(state: &Rc<RefCell<KeyboardApp>>, index: usize) {
         else {
             return;
         };
-        (clean_word(&word), st.config.keyboard.learning)
+        (
+            clean_word(&word),
+            st.config.keyboard.learning && st.rule_learning != Some(false),
+        )
     };
     // With learning off Kibo promises neither to read nor to write usage.txt.
     let usage = if learning {

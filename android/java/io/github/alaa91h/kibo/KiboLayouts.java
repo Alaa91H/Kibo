@@ -3,6 +3,7 @@ package io.github.alaa91h.kibo;
 import android.content.Context;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 
 /**
@@ -16,8 +17,7 @@ final class KiboLayouts {
     static final int PAGE_SYMBOLS_1 = 1;
     static final int PAGE_SYMBOLS_2 = 2;
 
-    private static KiboKeyboardView.Key[][] cachedRows;
-    private static String cachedKey;
+    private static final HashMap<String, KiboKeyboardView.Key[][]> cachedRows = new HashMap<>();
 
     private KiboLayouts() {
     }
@@ -44,10 +44,9 @@ final class KiboLayouts {
         return keys.toArray(new KiboKeyboardView.Key[0]);
     }
 
-    /** Arabic last row: Shift on the left, ten letters and Backspace on the right. */
-    private static KiboKeyboardView.Key[] withShiftArabic(String letters) {
+    /** Arabic last row: ten letters and Backspace on the right (no Shift). */
+    private static KiboKeyboardView.Key[] withBackspace(String letters) {
         List<KiboKeyboardView.Key> keys = new ArrayList<>();
-        keys.add(new KiboKeyboardView.Key("", "", KiboKeyboardView.KIND_SHIFT, 1.45f, true));
         for (int i = 0; i < letters.length(); i++) {
             keys.add(charKey(String.valueOf(letters.charAt(i))));
         }
@@ -75,12 +74,22 @@ final class KiboLayouts {
                 : context.getString(R.string.key_space);
     }
 
-    private static KiboKeyboardView.Key[] bottomLetters(Context context, boolean arabic) {
+    private static KiboKeyboardView.Key[] bottomLetters(Context context, boolean arabic,
+            int inputMode) {
         String comma = arabic ? "،" : ",";
+        String quickLabel = "☺\n" + comma;
+        String quickCode = comma;
+        if (inputMode == KiboKeyboardView.INPUT_MODE_EMAIL) {
+            quickLabel = "@";
+            quickCode = "@";
+        } else if (inputMode == KiboKeyboardView.INPUT_MODE_URL) {
+            quickLabel = "/";
+            quickCode = "/";
+        }
         List<KiboKeyboardView.Key> keys = new ArrayList<>();
         keys.add(new KiboKeyboardView.Key(context.getString(R.string.key_symbols),
                 "", KiboKeyboardView.KIND_SYMBOLS, 1.35f, true));
-        keys.add(new KiboKeyboardView.Key("☺\n" + comma, comma,
+        keys.add(new KiboKeyboardView.Key(quickLabel, quickCode,
                 KiboKeyboardView.KIND_CHAR, 0.95f, true));
         keys.add(new KiboKeyboardView.Key("", "", KiboKeyboardView.KIND_LANGUAGE, 0.95f, false));
         keys.add(new KiboKeyboardView.Key(spaceLabel(context, arabic), " ",
@@ -112,15 +121,15 @@ final class KiboLayouts {
     }
 
     private static KiboKeyboardView.Key[][] rowsLetters(Context context, boolean arabic,
-            boolean shifted) {
+            boolean shifted, int inputMode) {
         KiboKeyboardView.Key[] numbers = rowChars("1234567890");
         if (arabic) {
             return new KiboKeyboardView.Key[][] {
                     numbers,
                     rowChars("ضصثقفغعهخحج"),
                     rowChars("شسيبلاتنمكط"),
-                    withShiftArabic("ذءؤرىةوزظد"),
-                    bottomLetters(context, true),
+                    withBackspace("ذءؤرىةوزظد"),
+                    bottomLetters(context, true, inputMode),
             };
         }
         return new KiboKeyboardView.Key[][] {
@@ -128,7 +137,7 @@ final class KiboLayouts {
                 rowChars(shifted ? "QWERTYUIOP" : "qwertyuiop"),
                 rowChars(shifted ? "ASDFGHJKL" : "asdfghjkl"),
                 withShift(shifted ? "ZXCVBNM" : "zxcvbnm"),
-                bottomLetters(context, false),
+                bottomLetters(context, false, inputMode),
         };
     }
 
@@ -153,33 +162,41 @@ final class KiboLayouts {
     }
 
     static KiboKeyboardView.Key[][] rows(Context context, int page, boolean arabic,
-            boolean shifted) {
-        String key = page + "|" + arabic + "|" + shifted + "|" + localeTag(context);
-        if (cachedRows != null && key.equals(cachedKey)) {
-            return cachedRows;
+            boolean shifted, int inputMode) {
+        String key = page + "|" + arabic + "|" + shifted + "|" + inputMode + "|"
+                + localeTag(context);
+        KiboKeyboardView.Key[][] cached = cachedRows.get(key);
+        if (cached != null) {
+            return cached;
         }
+        KiboKeyboardView.Key[][] rows;
         if (page == PAGE_SYMBOLS_1) {
-            cachedRows = rowsSymbols(context, arabic, PAGE_SYMBOLS_1);
+            rows = rowsSymbols(context, arabic, PAGE_SYMBOLS_1);
         } else if (page == PAGE_SYMBOLS_2) {
-            cachedRows = rowsSymbols(context, arabic, PAGE_SYMBOLS_2);
+            rows = rowsSymbols(context, arabic, PAGE_SYMBOLS_2);
         } else {
-            cachedRows = rowsLetters(context, arabic, shifted);
+            rows = rowsLetters(context, arabic, shifted, inputMode);
         }
-        cachedKey = key;
-        return cachedRows;
+        if (cachedRows.size() >= 16) {
+            cachedRows.clear();
+        }
+        cachedRows.put(key, rows);
+        return rows;
     }
 
     /** Compact rows used by the emoji search page: letters without the number row. */
-    static KiboKeyboardView.Key[][] searchRows(Context context, boolean arabic, boolean shifted) {
-        KiboKeyboardView.Key[][] all = rows(context, PAGE_LETTERS, arabic, shifted);
+    static KiboKeyboardView.Key[][] searchRows(Context context, boolean arabic,
+            boolean shifted, int inputMode) {
+        KiboKeyboardView.Key[][] all = rows(context, PAGE_LETTERS, arabic, shifted, inputMode);
         KiboKeyboardView.Key[][] result = new KiboKeyboardView.Key[all.length - 1][];
         System.arraycopy(all, 1, result, 0, result.length);
         return result;
     }
 
     /** Symbol rows without the number row for the emoji search page. */
-    static KiboKeyboardView.Key[][] searchSymbolRows(Context context, boolean arabic) {
-        KiboKeyboardView.Key[][] all = rows(context, PAGE_SYMBOLS_1, arabic, false);
+    static KiboKeyboardView.Key[][] searchSymbolRows(Context context, boolean arabic,
+            int inputMode) {
+        KiboKeyboardView.Key[][] all = rows(context, PAGE_SYMBOLS_1, arabic, false, inputMode);
         KiboKeyboardView.Key[][] result = new KiboKeyboardView.Key[all.length - 1][];
         System.arraycopy(all, 1, result, 0, result.length);
         // The symbols toggle key toggles back to letters instead of opening page 2.

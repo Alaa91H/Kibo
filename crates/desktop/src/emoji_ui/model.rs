@@ -10,7 +10,7 @@ pub enum EmojiView {
     Kaomoji(String),
     /// GIF tab with the last search query.
     Gif(String),
-    /// Local sticker gallery tab.
+    /// Sticker gallery tab: local stickers and online trending/search stickers.
     Stickers,
 }
 
@@ -59,6 +59,8 @@ pub enum EmojiAction {
     GifTab,
     /// Bottom bar: open the local sticker gallery.
     StickerTab,
+    /// Sticker gallery: start the online sticker search.
+    StickerSearch,
     /// Sticker gallery: open the image picker.
     StickerAdd,
     /// Sticker gallery: add an image from the clipboard.
@@ -67,6 +69,11 @@ pub enum EmojiAction {
     StickerPick {
         path: String,
         name: String,
+    },
+    /// Online sticker card: download the image, copy it as a file and paste it.
+    StickerOnlinePick {
+        url: String,
+        title: String,
     },
     /// A GIF result card: inserts (types) the GIF link.
     GifPick {

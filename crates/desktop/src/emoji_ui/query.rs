@@ -70,6 +70,12 @@ pub fn handle_query_control(
                 crate::rows::request_rebuild(state);
                 return true;
             }
+            if matches!(st.emoji_view, EmojiView::Stickers) {
+                drop(st);
+                start_sticker_search(state, (!query.is_empty()).then_some(query));
+                crate::rows::request_rebuild(state);
+                return true;
+            }
             if query.is_empty() {
                 set_view(&mut st, EmojiView::Category("smileys".into()));
             } else {

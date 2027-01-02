@@ -149,6 +149,25 @@ fn report_lists_each_rejected_field_and_keeps_the_rest() {
 }
 
 #[test]
+fn toolbar_accepts_the_private_toggle_and_space_swipe_language() {
+    let (config, warnings) = Config::from_json_report(
+        r#"{"keyboard":{"toolbar_items":"keypad,private,settings","space_swipe_language":true}}"#,
+    )
+    .expect("config");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(config.keyboard.toolbar_items, "keypad,private,settings");
+    assert!(config.keyboard.space_swipe_language);
+    assert!(!Config::default().keyboard.space_swipe_language);
+    assert!(TOOLBAR_IDS.contains(&"private"));
+    // Unknown toolbar ids still fall back to the default with a warning.
+    let (config, warnings) =
+        Config::from_json_report(r#"{"keyboard":{"toolbar_items":"keypad,private,unknown"}}"#)
+            .expect("lenient config");
+    assert!(warnings.contains(&"keyboard.toolbar_items".to_string()));
+    assert_eq!(config.keyboard.toolbar_items, DEFAULT_TOOLBAR_ITEMS);
+}
+
+#[test]
 fn truncated_and_mutated_config_json_never_panics() {
     let valid = Config::default().to_json().expect("encode");
     for end in 0..valid.len() {

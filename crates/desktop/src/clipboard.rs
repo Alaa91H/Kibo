@@ -167,6 +167,10 @@ fn handle_event(state: &Rc<RefCell<KeyboardApp>>, event: ClipboardEvent) {
                 println!("VKBD clipboard ignored=private chars={chars}");
                 return;
             }
+            if state.borrow().rule_clipboard == Some(false) {
+                println!("VKBD clipboard ignored=app_rule chars={chars}");
+                return;
+            }
             let converted = domain::digits::latin_digits(&text);
             let (changed, on_page, paused, save_failed, fresh) = {
                 let mut s = state.borrow_mut();

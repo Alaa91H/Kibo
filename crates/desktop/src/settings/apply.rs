@@ -81,8 +81,10 @@ pub(crate) fn apply_setting(
             || old.keyboard.hint_color != fresh.keyboard.hint_color
             || old.keyboard.key_text_color != fresh.keyboard.key_text_color
             || old.keyboard.arabic_style != fresh.keyboard.arabic_style
+            || old.keyboard.arabic_style_button != fresh.keyboard.arabic_style_button
             || old.keyboard.toolbar_items != fresh.keyboard.toolbar_items
             || old.keyboard.hide_on_physical_key != fresh.keyboard.hide_on_physical_key
+            || old.keyboard.space_swipe_language != fresh.keyboard.space_swipe_language
             || old.long_press != fresh.long_press;
         let gif_changed = old.gifs.provider != fresh.gifs.provider
             || old.gifs.api_key != fresh.gifs.api_key
@@ -102,10 +104,20 @@ pub(crate) fn apply_setting(
             old.translation.provider != st.config.translation.provider || translation_urls_changed;
         st.config = fresh;
         if gif_changed {
+            st.cancel_gif_previews();
+            st.cancel_sticker_previews();
             st.gif_results.clear();
             st.gif_previews.clear();
             st.gif_status = None;
             st.gif_pending = false;
+            st.gif_seq += 1;
+            st.sticker_results.clear();
+            st.sticker_previews.clear();
+            st.sticker_status = None;
+            st.sticker_pending = false;
+            st.sticker_loaded = false;
+            st.sticker_pick_pending = false;
+            st.sticker_seq += 1;
         }
         if translation_urls_changed {
             // Server URL changes invalidate all cached checks and any probe in
@@ -172,20 +184,27 @@ pub(crate) fn apply_setting(
     let reposition = affects_position || !wayland_free;
     #[cfg(not(target_os = "linux"))]
     let reposition = affects_position || !wayland_free || always_on_top;
-    if reposition {
+    let resizes_window = matches!(
+        key,
+        "window_width"
+            | "window_height"
+            | "font_size"
+            | "hint_size"
+            | "key_width"
+            | "key_height"
+            | "key_spacing"
+    );
+    if reposition && !resizes_window {
         crate::window::apply_position(state, affects_position);
     }
     if relayout {
         rows::rebuild_rows(state);
-        if matches!(
-            key,
-            "window_width" | "window_height" | "key_width" | "key_height"
-        ) {
-            let delayed = Rc::clone(state);
-            gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || {
-                crate::window::apply_position(&delayed, false);
-            });
-        }
+    }
+    if relayout || resizes_window {
+        // Re-apply the exact target size and placement after layout: rows are
+        // clipped inside the frame, but Windows/GTK can still keep a stale
+        // larger frame after shrinking until it is placed and verified again.
+        crate::window::schedule_fit_to_target(state);
     }
     if gamepad_enabled {
         crate::gamepad_ui::start(state);
@@ -278,8 +297,10 @@ pub(crate) fn default_value(key: &str) -> Option<String> {
         "emoji_button" => b(k.emoji_button),
         "language_beside_space" => b(k.language_beside_space),
         "arabic_style" => k.arabic_style.clone(),
+        "arabic_style_button" => b(k.arabic_style_button),
         "toolbar_items" => k.toolbar_items.clone(),
         "hide_on_physical_key" => b(k.hide_on_physical_key),
+        "space_swipe_language" => b(k.space_swipe_language),
         "long_press_symbols" => b(d.long_press.symbols),
         "input_languages" => k.input_languages.join(","),
         "position_mode" => k.position_mode.clone(),

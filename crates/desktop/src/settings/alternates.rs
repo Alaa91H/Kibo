@@ -26,6 +26,7 @@ pub(crate) fn apply_to_config(config: &mut domain::config::Config, parsed: Setti
         SettingValue::Flag(FlagSetting::SplitKeyboard, v) => kb.split_keyboard = v,
         SettingValue::Flag(FlagSetting::RtlUi, v) => kb.rtl_ui = v,
         SettingValue::Flag(FlagSetting::Gestures, v) => kb.gestures = v,
+        SettingValue::Flag(FlagSetting::SpaceSwipeLanguage, v) => kb.space_swipe_language = v,
         SettingValue::Flag(FlagSetting::ExtraKeys, v) => kb.extra_keys = v,
         SettingValue::Flag(FlagSetting::SwipeTyping, v) => kb.swipe_typing = v,
         SettingValue::Flag(FlagSetting::Haptics, v) => kb.haptics = v,
@@ -35,6 +36,7 @@ pub(crate) fn apply_to_config(config: &mut domain::config::Config, parsed: Setti
         SettingValue::Flag(FlagSetting::LanguageBesideSpace, v) => kb.language_beside_space = v,
         SettingValue::Flag(FlagSetting::HideOnPhysicalKey, v) => kb.hide_on_physical_key = v,
         SettingValue::Flag(FlagSetting::LongPressSymbols, v) => config.long_press.symbols = v,
+        SettingValue::Flag(FlagSetting::ArabicStyleButton, v) => kb.arabic_style_button = v,
         SettingValue::ArabicStyle(v) => kb.arabic_style = v,
         SettingValue::ToolbarItems(v) => kb.toolbar_items = v,
         SettingValue::Text(TextSetting::Provider, v) => {

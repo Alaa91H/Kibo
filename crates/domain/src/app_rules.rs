@@ -25,6 +25,10 @@ pub struct AppRule {
     pub suggestions: Option<bool>,
     /// Turn optional autocorrect on or off.
     pub autocorrect: Option<bool>,
+    /// Allow or block learning new words while this application is focused.
+    pub learning: Option<bool>,
+    /// Allow or ignore clipboard history capture while this application is focused.
+    pub clipboard: Option<bool>,
 }
 
 /// Normalize an application id: trim, lowercase and drop a trailing
@@ -69,7 +73,12 @@ pub fn validate_rule(rule: &AppRule) -> Result<(), String> {
             "app rule '{app}' has an invalid layout name (use 1-16 letters, digits, '_' or '-')"
         ));
     }
-    if rule.layout.is_none() && rule.suggestions.is_none() && rule.autocorrect.is_none() {
+    if rule.layout.is_none()
+        && rule.suggestions.is_none()
+        && rule.autocorrect.is_none()
+        && rule.learning.is_none()
+        && rule.clipboard.is_none()
+    {
         return Err(format!("app rule '{app}' sets no option"));
     }
     Ok(())
@@ -111,6 +120,78 @@ pub fn normalize_rules(rules: &[AppRule]) -> Vec<AppRule> {
         }
     }
     out
+}
+
+/// Partial update for a per-application rule. Each outer `Some` names an
+/// option to change; an inner `None` clears that option and an inner `Some`
+/// sets it. Unmentioned options keep the existing rule values.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RulePatch {
+    pub layout: Option<Option<String>>,
+    pub suggestions: Option<Option<bool>>,
+    pub autocorrect: Option<Option<bool>>,
+    pub learning: Option<Option<bool>>,
+    pub clipboard: Option<Option<bool>>,
+}
+
+/// Merge a patch with an existing rule (or a new empty rule) and set the app
+/// id. The result still needs [`validate_rule`]; [`upsert_rule`] validates and
+/// stores it.
+pub fn merge_rule(existing: Option<&AppRule>, app: &str, patch: &RulePatch) -> AppRule {
+    let mut rule = existing.cloned().unwrap_or_default();
+    rule.app = app.trim().to_string();
+    if let Some(layout) = &patch.layout {
+        rule.layout = layout.clone();
+    }
+    if let Some(value) = patch.suggestions {
+        rule.suggestions = value;
+    }
+    if let Some(value) = patch.autocorrect {
+        rule.autocorrect = value;
+    }
+    if let Some(value) = patch.learning {
+        rule.learning = value;
+    }
+    if let Some(value) = patch.clipboard {
+        rule.clipboard = value;
+    }
+    rule
+}
+
+/// Insert a rule or replace the rule for the same normalized application id.
+/// Returns `true` when an existing rule was replaced. The list is unchanged
+/// on error.
+pub fn upsert_rule(rules: &mut Vec<AppRule>, candidate: AppRule) -> Result<bool, String> {
+    validate_rule(&candidate)?;
+    let key = normalize_app_id(&candidate.app);
+    if key.is_empty() {
+        return Err("app rule needs an app id".into());
+    }
+    let mut normalized = candidate;
+    normalized.app = key.clone();
+    let existing = rules
+        .iter()
+        .position(|rule| normalize_app_id(&rule.app) == key);
+    let mut next = rules.clone();
+    match existing {
+        Some(index) => next[index] = normalized,
+        None => next.push(normalized),
+    }
+    validate_rules(&next)?;
+    *rules = next;
+    Ok(existing.is_some())
+}
+
+/// Remove the rule for an application id. Returns `true` when a rule was
+/// removed.
+pub fn remove_rule(rules: &mut Vec<AppRule>, app: &str) -> bool {
+    let key = normalize_app_id(app);
+    if key.is_empty() {
+        return false;
+    }
+    let before = rules.len();
+    rules.retain(|rule| normalize_app_id(&rule.app) != key);
+    rules.len() != before
 }
 
 /// Rule for a focused application. An exact match wins over the `"*"`

@@ -221,14 +221,22 @@ pub(crate) fn refresh(state: &Rc<RefCell<KeyboardApp>>) {
         panel.save.set_label(&save_label);
         panel.cancel.set_label(&cancel_label);
         panel.card.set_direction(direction);
-        // Title stays at the right edge; the actions box runs LTR with Save
-        // on the left, so Start always pins the buttons to the left edge.
+        // Title stays at the right edge: End/1.0 in LTR, Start/0.0 in RTL.
+        // The actions box runs LTR with Save on the left, so Start pins the
+        // buttons to the left edge.
         let rtl = direction == gtk::TextDirection::Rtl;
         panel
             .title
             .set_halign(if rtl { Align::Start } else { Align::End });
+        panel.title.set_xalign(if rtl { 0.0 } else { 1.0 });
         panel.title.set_direction(direction);
         panel.actions.set_halign(Align::Start);
+        // Follow the draft's first strong character so Latin text in an RTL
+        // interface (and Arabic text in an LTR interface) reads naturally;
+        // an empty or neutral draft uses the interface direction.
+        panel
+            .view
+            .set_direction(crate::text_dir::base_direction(&draft, direction));
         // Grow the field with the draft up to the card's maximum height so a
         // long clipboard text shows several lines before it starts scrolling.
         let visual_lines: usize = draft

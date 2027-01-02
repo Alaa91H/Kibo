@@ -321,6 +321,22 @@ fn letter_order_leaves_cyrillic_rows_alone() {
 }
 
 #[test]
+fn shift_is_only_for_cased_letter_rows() {
+    let rows = |cells: &[&str]| -> Vec<Vec<String>> {
+        vec![cells.iter().map(|cell| (*cell).to_string()).collect()]
+    };
+    assert!(texts_have_case(&rows(&["q", "w", "e"])));
+    assert!(texts_have_case(&rows(&["Q", "W", "E"])));
+    assert!(texts_have_case(&rows(&["α", "β", "γ"])));
+    assert!(texts_have_case(&rows(&["й", "ц", "у"])));
+    assert!(!texts_have_case(&rows(&["ض", "ص", "ث"])));
+    assert!(!texts_have_case(&rows(&["א", "ב", "ג"])));
+    assert!(!texts_have_case(&rows(&["日", "本", "語"])));
+    assert!(!texts_have_case(&rows(&["ก", "ข", "ค"])));
+    assert!(!texts_have_case(&rows(&["क", "ख", "ग"])));
+}
+
+#[test]
 fn letter_order_keeps_shifted_turkish_dotted_and_dotless_i() {
     let row =
         |cells: &[&str]| -> Vec<String> { cells.iter().map(|cell| (*cell).to_string()).collect() };

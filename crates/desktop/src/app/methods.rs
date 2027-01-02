@@ -65,13 +65,33 @@ impl KeyboardApp {
 
     /// Learning new words is requested by settings and allowed by policy.
     pub fn learning_enabled(&self) -> bool {
-        self.config.keyboard.learning && self.engine.allows(engine::PrivacyAction::LearnNewWord)
+        self.config.keyboard.learning
+            && self.rule_learning != Some(false)
+            && self.engine.allows(engine::PrivacyAction::LearnNewWord)
     }
 
     /// Existing usage counts may be read by settings and policy.
     pub fn usage_read_enabled(&self) -> bool {
         self.config.keyboard.learning
+            && self.rule_learning != Some(false)
             && self.engine.allows(engine::PrivacyAction::LearnExistingWord)
+    }
+
+    /// Stop the GIF preview downloads of a superseded search and arm a fresh
+    /// cancellation flag for the next one.
+    pub fn cancel_gif_previews(&mut self) {
+        self.gif_preview_cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        self.gif_preview_cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    }
+
+    /// Stop the sticker preview downloads of a superseded search and arm a
+    /// fresh cancellation flag for the next one.
+    pub fn cancel_sticker_previews(&mut self) {
+        self.sticker_preview_cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        self.sticker_preview_cancel =
+            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     }
 
     /// One-touch private mode. Turning it on clears the extracted session and
@@ -253,6 +273,7 @@ impl KeyboardApp {
         } else {
             self.set_status(&msg);
         }
+        crate::voice_ui::sync_recording_view(self);
         true
     }
 
@@ -263,7 +284,25 @@ impl KeyboardApp {
         self.typing_aid.reset_sentence();
     }
 
-    pub fn switch_layout(&mut self) -> bool {
+    /// True when a language gesture can actually change the layout: at least
+    /// two configured input languages, or no configured list with a system
+    /// input-source adapter. A custom layout always blocks switching.
+    pub fn can_switch_language(&self) -> bool {
+        if self.custom_layout.is_some() {
+            return false;
+        }
+        let selected = &self.config.keyboard.input_languages;
+        if !selected.is_empty() {
+            return selected.len() > 1;
+        }
+        self.input_source.is_some()
+    }
+
+    /// Cycle the active layout. `forward` advances to the next language in
+    /// `keyboard.input_languages`; `false` goes to the previous one. External
+    /// input-source adapters only expose the next layout, so they always step
+    /// forward.
+    pub fn switch_layout_dir(&mut self, forward: bool) -> bool {
         // A custom layout replaces the language rows, so switching the system
         // or selected language would change only the badge, not the keys.
         // Refuse with a clear message until the custom layout is cleared.
@@ -291,11 +330,11 @@ impl KeyboardApp {
                 .active_input_language
                 .clone()
                 .unwrap_or_else(|| self.layout.id().name.clone());
-            let index = selected
-                .iter()
-                .position(|code| code == &current)
-                .unwrap_or(0);
-            let next_code = selected[(index + 1) % selected.len()].clone();
+            let Some(next_code) =
+                domain::gesture::cycle_input_language(&selected, &current, forward)
+            else {
+                return false;
+            };
             let ok = load_input_layout(self, &next_code);
             if ok {
                 self.set_status("");
@@ -331,6 +370,7 @@ impl KeyboardApp {
                     Ok(layout) => {
                         self.layout = layout;
                         self.layout_name = name;
+                        self.clear_modifiers();
                         warm_for_layout(self);
                         self.set_status("");
                         self.emit(&format!(

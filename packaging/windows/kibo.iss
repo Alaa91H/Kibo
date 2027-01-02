@@ -32,10 +32,12 @@ AppVerName={#AppName} {#AppVersion}
 AppPublisher=Alaa Hussein
 AppPublisherURL=https://github.com/Alaa91H/Kibo
 AppSupportURL=https://github.com/Alaa91H/Kibo/issues
+; Administrative install mode resolves {autopf} to the per-machine Program
+; Files directory, so the default target is C:\Program Files\Kibo.
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
 ArchitecturesAllowed={#ArchAllowed}
 ArchitecturesInstallIn64BitMode={#ArchAllowed}
 MinVersion=10.0
@@ -94,8 +96,14 @@ var
   Process: THandle;
   ResultCode: Integer;
   Tries: Integer;
+  ExePath: String;
 begin
-  if not FileExists(ExpandConstant('{app}\kibo.exe')) then
+  ExePath := ExpandConstant('{app}\kibo.exe');
+  { An older per-user install can still be running when this per-machine
+    installer starts; use its executable to send the quit command. }
+  if not FileExists(ExePath) then
+    ExePath := ExpandConstant('{localappdata}\Programs\Kibo\kibo.exe');
+  if not FileExists(ExePath) then
     Exit;
   { Nothing to stop when no tray instance is running; launching kibo.exe
     anyway would start a second instance and briefly lock its files. }
@@ -107,7 +115,7 @@ begin
   { SYNCHRONIZE access lets us wait until the tray process has exited and
     Windows has released every file handle before files are replaced. }
   Process := OpenProcess($00100000, False, ProcessId);
-  Exec(ExpandConstant('{app}\kibo.exe'), 'quit', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExePath, 'quit', ExtractFileDir(ExePath), SW_HIDE, ewWaitUntilTerminated, ResultCode);
   if Process <> 0 then
   begin
     WaitForSingleObject(Process, 10000);
@@ -123,10 +131,26 @@ begin
   Sleep(250);
 end;
 
+procedure RemoveLegacyPerUserInstall();
+var
+  OldUninstaller: String;
+  ResultCode: Integer;
+begin
+  { An older release installed per user under LocalAppData. Remove that copy
+    so the machine keeps one Kibo installation and Apps entry. }
+  OldUninstaller := ExpandConstant('{localappdata}\Programs\Kibo\unins000.exe');
+  if not FileExists(OldUninstaller) then
+    Exit;
+  Exec(OldUninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-', ExtractFileDir(OldUninstaller), SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
+  begin
     QuitKibo();
+    RemoveLegacyPerUserInstall();
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

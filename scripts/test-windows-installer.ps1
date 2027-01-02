@@ -8,10 +8,10 @@ $version = $Version
 $arch = $Arch
 $setup = Get-ChildItem dist -Filter "kibo-windows-$arch-$version-setup.exe" | Select-Object -First 1
 if (-not $setup) { throw 'setup executable not found' }
-$installDir = Join-Path $env:LOCALAPPDATA 'Programs\Kibo'
+$installDir = Join-Path $env:ProgramFiles 'Kibo'
 $exe = Join-Path $installDir 'kibo.exe'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-$startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Kibo.lnk'
+$startMenu = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Kibo.lnk'
 $uninstaller = Join-Path $installDir 'unins000.exe'
 $app = $null
 try {

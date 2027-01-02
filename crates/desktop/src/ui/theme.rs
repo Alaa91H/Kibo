@@ -4,10 +4,13 @@ use super::*;
 pub(crate) struct Shell {
     pub window: ApplicationWindow,
     pub root: GtkBox,
+    pub rows_scroll: gtk::ScrolledWindow,
     pub rows_box: GtkBox,
     pub mode_button: Button,
     /// Full-width large keyboard toggle beside the grid/X button.
     pub expand_button: Button,
+    /// Arabic writing-style button shown on Arabic layouts.
+    pub style_button: Button,
     pub emoji_button: Button,
     pub clip_button: Button,
     pub private_button: Button,

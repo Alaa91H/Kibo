@@ -49,15 +49,11 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
         .default_height(760)
         .build();
     window.set_can_focus(true);
-    let rtl = {
+    let direction = {
         let st = state.borrow();
-        st.lang.is_rtl() && st.config.keyboard.rtl_ui
+        crate::app::interface_direction(st.lang, st.config.keyboard.rtl_ui)
     };
-    window.set_direction(if rtl {
-        gtk::TextDirection::Rtl
-    } else {
-        gtk::TextDirection::Ltr
-    });
+    window.set_direction(direction);
     let root = GtkBox::new(Orientation::Vertical, 10);
     root.set_margin_top(16);
     root.set_margin_bottom(16);
@@ -78,6 +74,7 @@ pub(crate) fn open(state: &Rc<RefCell<KeyboardApp>>) {
 
     let search = SearchEntry::new();
     search.set_placeholder_text(Some(strings.settings_search));
+    crate::text_dir::follow_direction(&search, direction);
     root.append(&search);
 
     let preview = Label::new(Some(strings.settings_preview));
@@ -291,9 +288,22 @@ pub(crate) fn reopen_on_layout(state: &Rc<RefCell<KeyboardApp>>) {
 /// Rebuild the settings window and show `page`, deferred to an idle callback
 /// so the control that triggered the rebuild finishes its signal first.
 pub(crate) fn reopen_on_page(state: &Rc<RefCell<KeyboardApp>>, page: &'static str) {
+    // Keep the search text so a rebuild after editing a snippet or app rule
+    // does not drop the user's filter.
+    let query = state
+        .borrow()
+        .settings_search
+        .as_ref()
+        .map(|search| search.text().to_string())
+        .unwrap_or_default();
     let st = Rc::clone(state);
     glib::idle_add_local_once(move || {
         crate::settings_ui::open(&st);
+        if !query.is_empty()
+            && let Some(search) = st.borrow().settings_search.clone()
+        {
+            search.set_text(&query);
+        }
         crate::settings_ui::show_page(&st, page);
     });
 }

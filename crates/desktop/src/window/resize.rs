@@ -40,10 +40,76 @@ pub(crate) fn effective_key_height(st: &KeyboardApp, rows: i32) -> i32 {
     (avail / rows).clamp(16, 120)
 }
 
+/// Top-left for an in-place resize of the keyboard (font or size setting
+/// change) that keeps the current placement rule: expanded keeps its bottom
+/// centre, free mode keeps its bottom edge and clamped left edge, and fixed
+/// modes recompute from the configured pin or centre.
+pub(crate) fn resize_top_left(
+    config: &domain::config::KeyboardConfig,
+    expanded: bool,
+    placed: bool,
+    old: (i32, i32, i32, i32),
+    new_size: (i32, i32),
+    monitor: MonitorRect,
+    bottom_margin: i32,
+) -> (i32, i32) {
+    let (old_x, old_y, old_w, old_h) = old;
+    let (old_w, old_h) = (old_w.max(1), old_h.max(1));
+    let (new_w, new_h) = (new_size.0.max(1), new_size.1.max(1));
+    let desired = || {
+        domain::placement::compute(
+            &config.position_mode,
+            config.position_x,
+            config.position_y,
+            new_w,
+            new_h,
+            monitor,
+            bottom_margin,
+        )
+    };
+    if !placed || old_w < 4 || old_h < 4 {
+        return desired();
+    }
+    let left = monitor.x;
+    let right = monitor.x + monitor.width;
+    let top = monitor.y;
+    let bottom = monitor.y + monitor.height;
+    if expanded {
+        let center_x = old_x + old_w / 2;
+        let bottom_y = old_y + old_h;
+        let x = (center_x - new_w / 2).clamp(left, (right - new_w).max(left));
+        let y = (bottom_y - new_h).clamp(top, (bottom - new_h).max(top));
+        return (x, y);
+    }
+    if config.position_mode == domain::config::POSITION_FREE {
+        let bottom_edge = (bottom - bottom_margin.max(0)).max(top);
+        let x = clamped_x(old_x, new_w, left, right);
+        let lowest = (bottom_edge - new_h).max(top);
+        let y = if old_y + old_h >= bottom_edge - 4 {
+            (bottom_edge - new_h).clamp(top, lowest)
+        } else {
+            anchored_y(old_y, old_h, new_h, top, bottom_edge)
+        };
+        return (x, y);
+    }
+    desired()
+}
+
 /// Apply a content size to the widgets and the native window, keeping the
 /// bottom-center anchor on screen. Used by the expand toggle and the corner
 /// drag handles.
 pub(crate) fn apply_content_size(state: &Rc<RefCell<KeyboardApp>>, width: u32, height: u32) {
+    apply_content_size_at(state, width, height, None);
+}
+
+/// Apply a content size at an explicit top-left when one is given (used to
+/// return a collapsed keyboard to the position it had before expanding).
+pub(crate) fn apply_content_size_at(
+    state: &Rc<RefCell<KeyboardApp>>,
+    width: u32,
+    height: u32,
+    explicit: Option<(i32, i32)>,
+) {
     let width_i = width.max(1) as i32;
     let height_i = height.max(1) as i32;
     let (outer_w, outer_h) = crate::window_metrics::window_outer_size(width.max(1), height.max(1));
@@ -74,14 +140,20 @@ pub(crate) fn apply_content_size(state: &Rc<RefCell<KeyboardApp>>, width: u32, h
         };
         (anchor.0, anchor.1, monitor)
     };
-    let x = (center - outer_w / 2).clamp(
-        monitor.x,
-        (monitor.x + monitor.width - outer_w).max(monitor.x),
-    );
-    let y = (bottom - outer_h).clamp(
-        monitor.y,
-        (monitor.y + monitor.height - outer_h).max(monitor.y),
-    );
+    let (x, y) = if let Some((anchor_x, anchor_y)) = explicit {
+        clamp_top_left(anchor_x, anchor_y, outer_w, outer_h, monitor)
+    } else {
+        let x = (center - outer_w / 2).clamp(
+            monitor.x,
+            (monitor.x + monitor.width - outer_w).max(monitor.x),
+        );
+        let y = (bottom - outer_h).clamp(
+            monitor.y,
+            (monitor.y + monitor.height - outer_h).max(monitor.y),
+        );
+        (x, y)
+    };
+    state.borrow().window.set_default_size(outer_w, outer_h);
     #[cfg(target_os = "linux")]
     {
         let mut st = state.borrow_mut();
@@ -102,6 +174,7 @@ pub(crate) fn apply_content_size(state: &Rc<RefCell<KeyboardApp>>, width: u32, h
                 st.window.set_margin(Edge::Bottom, bottom_m);
             }
         }
+        st.placement_serial = st.placement_serial.wrapping_add(1);
         crate::translator::sync_bar(&mut st);
         crate::suggest_window::sync_position(&mut st);
         crate::clip_edit_panel::sync_panel(&st);
@@ -110,25 +183,169 @@ pub(crate) fn apply_content_size(state: &Rc<RefCell<KeyboardApp>>, width: u32, h
     {
         let mut st = state.borrow_mut();
         let above = st.config.keyboard.always_on_top;
-        // The keyboard window is non-resizable so the window manager never
-        // adds resize borders. On Windows a non-resizable window refuses
-        // programmatic shrinking through SetWindowPos (its min track size is
-        // locked to the current size), so unlock around the resize and lock
-        // again at the new size.
-        let was_resizable = st.window.is_resizable();
-        if !was_resizable {
-            st.window.set_resizable(true);
-        }
         crate::desktop::place_window(&st.window, x, y, outer_w, outer_h, above);
-        if !was_resizable {
-            st.window.set_resizable(false);
-        }
         st.x11_pos = (x, y);
         st.x11_placed = true;
+        st.placement_serial = st.placement_serial.wrapping_add(1);
         crate::translator::sync_bar(&mut st);
         crate::suggest_window::sync_position(&mut st);
         crate::clip_edit_panel::sync_panel(&st);
     }
+}
+
+fn in_place_top_left(st: &KeyboardApp, outer_w: i32, outer_h: i32) -> (i32, i32) {
+    #[cfg(target_os = "linux")]
+    if st.backend == BackendKind::WaylandVkbd
+        && (st.expanded || st.config.keyboard.position_mode == POSITION_FREE)
+    {
+        // Free and expanded Wayland keyboards are anchored by their layer-shell
+        // margins; keep those margins when the size changes.
+        let monitor = monitor_rect();
+        let x = monitor.x + st.wayland_side;
+        let y = monitor.y + monitor.height - st.wayland_bottom - outer_h;
+        return clamp_top_left(x, y, outer_w, outer_h, monitor);
+    }
+    let monitor = work_rect(st.config.keyboard.above_taskbar);
+    let old = (
+        st.x11_pos.0,
+        st.x11_pos.1,
+        st.window.width().max(1),
+        st.window.height().max(1),
+    );
+    resize_top_left(
+        &st.config.keyboard,
+        st.expanded,
+        st.x11_placed,
+        old,
+        (outer_w, outer_h),
+        monitor,
+        effective_bottom_margin(&st.config.keyboard),
+    )
+}
+
+#[cfg(target_os = "windows")]
+fn window_actual_size(window: &gtk::ApplicationWindow) -> (i32, i32) {
+    crate::desktop::native_outer_size(window).unwrap_or_else(|| (window.width(), window.height()))
+}
+
+/// True when the content's own minimum fits inside the target outer
+/// rectangle; remapping cannot shrink a window whose content still needs
+/// more room.
+#[cfg(target_os = "windows")]
+fn content_min_fits(st: &KeyboardApp, outer_w: i32, outer_h: i32) -> bool {
+    let (min_w, _, _, _) = st.overlay.measure(gtk::Orientation::Horizontal, -1);
+    let (min_h, _, _, _) = st.overlay.measure(gtk::Orientation::Vertical, -1);
+    min_w <= outer_w + 2 && min_h <= outer_h + 2
+}
+
+/// Hide and show the window so GTK/Windows drop a stale larger minimum size,
+/// then place it at the exact target rectangle.
+#[cfg(target_os = "windows")]
+fn remap_to_rect(state: &Rc<RefCell<KeyboardApp>>, x: i32, y: i32, outer_w: i32, outer_h: i32) {
+    let (window, above) = {
+        let st = state.borrow();
+        (st.window.clone(), st.config.keyboard.always_on_top)
+    };
+    window.set_default_size(outer_w, outer_h);
+    window.set_visible(false);
+    crate::desktop::show_no_focus(&window, above);
+    crate::desktop::place_window(&window, x, y, outer_w, outer_h, above);
+    let mut st = state.borrow_mut();
+    st.x11_pos = (x, y);
+    st.x11_placed = true;
+    st.placement_serial = st.placement_serial.wrapping_add(1);
+    crate::translator::sync_bar(&mut st);
+    crate::suggest_window::sync_position(&mut st);
+    crate::clip_edit_panel::sync_panel(&st);
+}
+
+/// Place the keyboard at an exact content size and top-left, then check the
+/// native window. Returns true when a remap was needed.
+#[cfg(not(target_os = "linux"))]
+fn fit_rect(
+    state: &Rc<RefCell<KeyboardApp>>,
+    width: u32,
+    height: u32,
+    pos: (i32, i32),
+    allow_remap: bool,
+) -> bool {
+    if !state.borrow().window.is_visible() {
+        return false;
+    }
+    apply_content_size_at(state, width, height, Some(pos));
+    let _ = allow_remap;
+    #[cfg(target_os = "windows")]
+    {
+        let (outer_w, outer_h) =
+            crate::window_metrics::window_outer_size(width.max(1), height.max(1));
+        let st = state.borrow();
+        let (actual_w, actual_h) = window_actual_size(&st.window);
+        if (actual_w > outer_w + 2 || actual_h > outer_h + 2)
+            && allow_remap
+            && content_min_fits(&st, outer_w, outer_h)
+        {
+            let (x, y) = st.x11_pos;
+            drop(st);
+            remap_to_rect(state, x, y, outer_w, outer_h);
+            return true;
+        }
+    }
+    false
+}
+
+/// Fit the live keyboard to its target compact or expanded size and keep its
+/// position rule. Used after settings changes, drag release and reset/undo.
+pub(crate) fn schedule_fit_to_target(state: &Rc<RefCell<KeyboardApp>>) {
+    let generation = {
+        let mut st = state.borrow_mut();
+        st.size_fit_serial = st.size_fit_serial.wrapping_add(1);
+        st.size_fit_serial
+    };
+    let deferred = Rc::clone(state);
+    glib::timeout_add_local_once(Duration::from_millis(90), move || {
+        if deferred.borrow().size_fit_serial != generation {
+            return;
+        }
+        let (w, h, pos) = {
+            let st = deferred.borrow();
+            if st.window.width() < 4 || st.window.height() < 4 {
+                return;
+            }
+            let (w, h) = target_content_size(&st);
+            let (outer_w, outer_h) = crate::window_metrics::window_outer_size(w.max(1), h.max(1));
+            let pos = in_place_top_left(&st, outer_w, outer_h);
+            (w, h, pos)
+        };
+        #[cfg(target_os = "linux")]
+        {
+            apply_content_size_at(&deferred, w, h, Some(pos));
+            let again = Rc::clone(&deferred);
+            glib::timeout_add_local_once(Duration::from_millis(70), move || {
+                {
+                    let st = again.borrow();
+                    if st.size_fit_serial != generation || !st.window.is_visible() {
+                        return;
+                    }
+                }
+                apply_content_size_at(&again, w, h, Some(pos));
+            });
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let remapped = fit_rect(&deferred, w, h, pos, true);
+            if remapped {
+                // Re-apply the same rectangle once after the remap/map event
+                // settles; the generation check drops stale passes.
+                let again = Rc::clone(&deferred);
+                glib::timeout_add_local_once(Duration::from_millis(70), move || {
+                    if again.borrow().size_fit_serial != generation {
+                        return;
+                    }
+                    fit_rect(&again, w, h, pos, false);
+                });
+            }
+        }
+    });
 }
 
 pub(crate) fn refresh_expand_button(st: &KeyboardApp) {
@@ -160,9 +377,21 @@ pub(crate) fn refresh_expand_button(st: &KeyboardApp) {
 pub(crate) fn toggle_expanded(state: &Rc<RefCell<KeyboardApp>>) {
     let expanded = {
         let mut st = state.borrow_mut();
+        st.size_fit_serial = st.size_fit_serial.wrapping_add(1);
+        if !st.expanded {
+            // Remember where the compact keyboard was so collapsing returns
+            // to the same place, including a dragged free-mode position.
+            st.pre_expand_pos = st.x11_placed.then_some(st.x11_pos);
+            #[cfg(target_os = "linux")]
+            {
+                st.pre_expand_wayland = (st.backend == BackendKind::WaylandVkbd)
+                    .then_some((st.wayland_side, st.wayland_bottom));
+            }
+        }
         st.expanded = !st.expanded;
         st.expanded
     };
+    let fit_generation = state.borrow().size_fit_serial;
     let target = {
         let st = state.borrow();
         let (w, h) = target_content_size(&st);
@@ -176,6 +405,7 @@ pub(crate) fn toggle_expanded(state: &Rc<RefCell<KeyboardApp>>) {
         // Grow first, then rebuild rows at the expanded key height.
         apply_content_size(state, target.0, target.1);
         crate::rows::rebuild_rows(state);
+        crate::window::schedule_fit_to_target(state);
     } else {
         // Rebuild the compact rows first so the window's natural minimum drops
         // back to the configured size, then resize and re-anchor after GTK has
@@ -184,23 +414,74 @@ pub(crate) fn toggle_expanded(state: &Rc<RefCell<KeyboardApp>>) {
         crate::rows::rebuild_rows(state);
         let deferred = Rc::clone(state);
         glib::timeout_add_local_once(std::time::Duration::from_millis(90), move || {
-            let (w, h) = {
+            {
                 let st = deferred.borrow();
-                target_content_size(&st)
+                // A setting change during the collapse delay bumps the fit
+                // serial; still restore a saved pre-expand position, but skip
+                // when another interaction (corner drag) cleared it.
+                if st.expanded
+                    || (st.size_fit_serial != fit_generation && st.pre_expand_pos.is_none())
+                {
+                    return;
+                }
+            }
+            let (w, h, anchor, wayland_restore) = {
+                let st = deferred.borrow();
+                let (w, h) = target_content_size(&st);
+                #[cfg(target_os = "linux")]
+                let wayland_restore = (st.backend == BackendKind::WaylandVkbd)
+                    .then_some(st.pre_expand_wayland)
+                    .flatten();
+                #[cfg(not(target_os = "linux"))]
+                let wayland_restore: Option<(i32, i32)> = None;
+                #[cfg(target_os = "linux")]
+                let anchor = if st.backend == BackendKind::WaylandVkbd {
+                    None
+                } else {
+                    st.pre_expand_pos
+                };
+                #[cfg(not(target_os = "linux"))]
+                let anchor = st.pre_expand_pos;
+                (w, h, anchor, wayland_restore)
             };
-            apply_content_size(&deferred, w, h);
+            apply_content_size_at(&deferred, w, h, anchor);
+            #[cfg(target_os = "linux")]
+            if let Some((side, bottom)) = wayland_restore {
+                let mut st = deferred.borrow_mut();
+                st.wayland_side = side;
+                st.wayland_bottom = bottom;
+                st.window.set_margin(Edge::Left, side);
+                st.window.set_margin(Edge::Bottom, bottom);
+                st.placement_serial = st.placement_serial.wrapping_add(1);
+                crate::translator::sync_bar(&mut st);
+                crate::suggest_window::sync_position(&mut st);
+                crate::clip_edit_panel::sync_panel(&st);
+            }
+            #[cfg(not(target_os = "linux"))]
+            let _ = wayland_restore;
+            {
+                let mut st = deferred.borrow_mut();
+                st.pre_expand_pos = None;
+                st.pre_expand_wayland = None;
+            }
             #[cfg(not(target_os = "linux"))]
             {
-                let (outer_w, outer_h) =
-                    crate::window_metrics::window_outer_size(w.max(1), h.max(1));
-                let st = deferred.borrow();
-                // GTK on Windows keeps the old larger minimum after the rows
-                // shrink; remap the window so it re-negotiates the configured size.
-                if st.window.width() > outer_w + 8 || st.window.height() > outer_h + 8 {
-                    let above = st.config.keyboard.always_on_top;
-                    st.window.set_default_size(outer_w, outer_h);
-                    st.window.set_visible(false);
-                    crate::desktop::show_no_focus(&st.window, above);
+                // Restore the exact pre-expand position, then verify the
+                // native frame: GTK on Windows can keep the old larger minimum
+                // after the rows shrink, so remap once if needed and place the
+                // restored rectangle again after the map event.
+                let pos = deferred.borrow().x11_pos;
+                if fit_rect(&deferred, w, h, pos, true) {
+                    let again = Rc::clone(&deferred);
+                    glib::timeout_add_local_once(std::time::Duration::from_millis(70), move || {
+                        {
+                            let st = again.borrow();
+                            if st.expanded || st.size_fit_serial != fit_generation {
+                                return;
+                            }
+                        }
+                        fit_rect(&again, w, h, pos, false);
+                    });
                 }
             }
         });
@@ -257,10 +538,15 @@ pub(crate) fn wire_resize(state: &Rc<RefCell<KeyboardApp>>) {
             // size instead of saving the full-screen expanded dimensions.
             let (w, h) = {
                 let mut st = begin_st.borrow_mut();
+                st.size_fit_serial = st.size_fit_serial.wrapping_add(1);
                 if st.expanded {
                     st.expanded = false;
                     refresh_expand_button(&st);
                 }
+                // A corner drag chooses its own size and position; do not reuse
+                // a saved pre-expand position later.
+                st.pre_expand_pos = None;
+                st.pre_expand_wayland = None;
                 let (w, h) = target_content_size(&st);
                 (w as i32, h as i32)
             };
@@ -304,248 +590,8 @@ pub(crate) fn wire_resize(state: &Rc<RefCell<KeyboardApp>>) {
             let _ = crate::settings::apply_setting(&end_st, "window_height", &h.to_string());
             refresh_expand_button(&end_st.borrow());
             crate::rows::rebuild_rows(&end_st);
+            crate::window::schedule_fit_to_target(&end_st);
         });
         handle.add_controller(gesture);
-    }
-}
-
-/// Show the keyboard when input focus changes according to
-/// `keyboard.show_on_input`: `always` keeps the keyboard visible as before,
-/// `text` shows it when a text field is focused (Windows), and `touch` only on
-/// touch-enabled screens.
-pub(crate) fn spawn_auto_show(state: &Rc<RefCell<KeyboardApp>>) {
-    #[cfg(target_os = "windows")]
-    {
-        physical_keys::spawn();
-        use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetSystemMetrics};
-        let hide_state = Rc::clone(state);
-        let mut focus_tick: u32 = 0;
-        glib::timeout_add_local(Duration::from_millis(50), move || {
-            if !crate::app::is_shown(&hide_state) {
-                set_keyboard_scroll_capture(false);
-                // Poll the foreground text focus about three times a second.
-                // A WinEvent hook is not reliable while our window is hidden
-                // and the GTK loop is not dispatching thread messages.
-                focus_tick = focus_tick.wrapping_add(1);
-                if focus_tick % 6 == 0 {
-                    let mode = hide_state.borrow().config.keyboard.show_on_input.clone();
-                    let show = match mode.as_str() {
-                        domain::config::SHOW_ON_INPUT_TEXT => {
-                            let fg = unsafe { GetForegroundWindow() };
-                            !fg.is_null() && win_text_focus::text_input_focused(fg)
-                        }
-                        domain::config::SHOW_ON_INPUT_TOUCH => unsafe {
-                            const SM_DIGITIZER: i32 = 94;
-                            const NID_INTEGRATED_TOUCH: i32 = 0x01;
-                            (GetSystemMetrics(SM_DIGITIZER) & NID_INTEGRATED_TOUCH) != 0
-                        },
-                        _ => false,
-                    };
-                    if show {
-                        hide_state.borrow().emit("VKBD show_on_input focus=true");
-                        crate::window::show_window(&hide_state);
-                    }
-                }
-            }
-            if physical_keys::take() {
-                let enabled = hide_state.borrow().config.keyboard.hide_on_physical_key;
-                if enabled && crate::app::is_shown(&hide_state) {
-                    hide_state.borrow().emit("VKBD physical_key hide=true");
-                    crate::window::hide_window(&hide_state);
-                }
-            }
-            let scroll = physical_keys::take_scroll();
-            if scroll != 0 && crate::app::is_shown(&hide_state) {
-                crate::rows::scroll_clipboard(f64::from(scroll));
-            }
-            glib::ControlFlow::Continue
-        });
-    }
-    #[cfg(not(target_os = "windows"))]
-    let _ = state;
-}
-
-/// Low-level Windows keyboard hook for `hide_on_physical_key`. It ignores
-/// injected key events (`LLKHF_INJECTED`), so Kibo's own typing never closes
-/// the keyboard, and it never consumes a key: every event goes to the next
-/// hook unchanged.
-#[cfg(target_os = "windows")]
-mod physical_keys {
-    use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, GetMessageW, MSG, SetWindowsHookExW, WH_KEYBOARD_LL,
-    };
-
-    static PRESSED: AtomicBool = AtomicBool::new(false);
-    static CAPTURE_SCROLL: AtomicBool = AtomicBool::new(false);
-    static SCROLL_DELTA: AtomicI32 = AtomicI32::new(0);
-
-    #[repr(C)]
-    struct KbHook {
-        vk_code: u32,
-        scan_code: u32,
-        flags: u32,
-        time: u32,
-        extra: usize,
-    }
-
-    unsafe extern "system" fn hook(code: i32, wparam: usize, lparam: isize) -> isize {
-        if code >= 0 && lparam != 0 {
-            const WM_KEYDOWN: usize = 0x0100;
-            const WM_SYSKEYDOWN: usize = 0x0104;
-            const WM_KEYUP: usize = 0x0101;
-            const WM_SYSKEYUP: usize = 0x0105;
-            const LLKHF_INJECTED: u32 = 0x10;
-            let info = unsafe { &*(lparam as *const KbHook) };
-            let key_down = wparam == WM_KEYDOWN || wparam == WM_SYSKEYDOWN;
-            let key_up = wparam == WM_KEYUP || wparam == WM_SYSKEYUP;
-            // While the clipboard page is open, arrows and Page Up/Down scroll
-            // the list and are consumed so they do not move the app cursor.
-            if CAPTURE_SCROLL.load(Ordering::Relaxed) {
-                let delta = match info.vk_code {
-                    0x26 => 64,
-                    0x28 => -64,
-                    0x21 => 360,
-                    0x22 => -360,
-                    _ => 0,
-                };
-                if delta != 0 && (key_down || key_up) {
-                    if key_down {
-                        SCROLL_DELTA.fetch_add(delta, Ordering::SeqCst);
-                    }
-                    return 1;
-                }
-            }
-            if key_down && (info.flags & LLKHF_INJECTED) == 0 {
-                PRESSED.store(true, Ordering::SeqCst);
-            }
-        }
-        unsafe { CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam) }
-    }
-
-    pub(super) fn spawn() {
-        std::thread::spawn(|| unsafe {
-            let installed = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), std::ptr::null_mut(), 0);
-            if installed.is_null() {
-                return;
-            }
-            let mut msg: MSG = std::mem::zeroed();
-            while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {}
-        });
-    }
-
-    pub(super) fn take() -> bool {
-        PRESSED.swap(false, Ordering::SeqCst)
-    }
-
-    pub(super) fn set_capture(active: bool) {
-        CAPTURE_SCROLL.store(active, Ordering::SeqCst);
-        if !active {
-            SCROLL_DELTA.store(0, Ordering::SeqCst);
-        }
-    }
-
-    pub(super) fn take_scroll() -> i32 {
-        SCROLL_DELTA.swap(0, Ordering::SeqCst)
-    }
-}
-
-/// Enable or disable physical-key scrolling for the clipboard page.
-pub(crate) fn set_keyboard_scroll_capture(active: bool) {
-    #[cfg(target_os = "windows")]
-    physical_keys::set_capture(active);
-    #[cfg(not(target_os = "windows"))]
-    let _ = active;
-}
-
-/// Text-input classification for the Windows auto-show hook. It inspects the
-/// actual focused control through `GetGUIThreadInfo` (not only the top-level
-/// window), rejects password and read-only edit controls, and recognizes
-/// modern text hosts (browsers, UWP, Notepad, Office, Windows Terminal).
-#[cfg(target_os = "windows")]
-mod win_text_focus {
-    use windows_sys::Win32::Foundation::HWND;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GA_ROOT, GUITHREADINFO, GWL_STYLE, GetAncestor, GetClassNameW, GetGUIThreadInfo,
-        GetWindowLongPtrW, GetWindowThreadProcessId,
-    };
-
-    fn class_of(hwnd: HWND) -> String {
-        let mut buf = [0u16; 256];
-        let len = unsafe { GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
-        if len > 0 {
-            String::from_utf16_lossy(&buf[..len as usize])
-        } else {
-            String::new()
-        }
-    }
-
-    pub(super) fn text_input_focused(hwnd: HWND) -> bool {
-        let root = unsafe { GetAncestor(hwnd, GA_ROOT) };
-        let top = if root.is_null() { hwnd } else { root };
-        let mut info: GUITHREADINFO = unsafe { std::mem::zeroed() };
-        info.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
-        let mut focus = top;
-        let thread = unsafe { GetWindowThreadProcessId(top, std::ptr::null_mut()) };
-        let ok = thread != 0 && unsafe { GetGUIThreadInfo(thread, &mut info) } != 0;
-        if !ok {
-            // Without focus details only the top-level class is known; do not
-            // risk popping the keyboard over browser chrome or toolbars.
-            return false;
-        }
-        if !info.hwndFocus.is_null() {
-            focus = info.hwndFocus;
-        }
-        let class = class_of(focus);
-        let lower_class = class.to_ascii_lowercase();
-        // Common non-text controls inside text-host applications must never
-        // pop the keyboard (buttons, combo boxes, toolbars, lists, trees).
-        if matches!(
-            class.as_str(),
-            "Button"
-                | "ComboBox"
-                | "ComboBoxEx32"
-                | "ToolbarWindow32"
-                | "SysHeader32"
-                | "SysListView32"
-                | "SysTreeView32"
-                | "ScrollBar"
-                | "msctls_progress32"
-        ) || lower_class.contains("windowsforms10.button")
-            || lower_class.contains("windowsforms10.static")
-        {
-            return false;
-        }
-        let is_edit = lower_class.contains("edit")
-            || matches!(class.as_str(), "Scintilla" | "RichTextBox" | "TextBox");
-        if is_edit {
-            const ES_PASSWORD: isize = 0x0020;
-            const ES_READONLY: isize = 0x0800;
-            let style = unsafe { GetWindowLongPtrW(focus, GWL_STYLE) };
-            if (style & (ES_PASSWORD | ES_READONLY)) != 0 {
-                return false;
-            }
-            return true;
-        }
-        let top_class = class_of(top);
-        // Chromium/Electron windows host both page text fields and browser
-        // chrome; only accept them when the focused child is a web/editing
-        // surface, not the top-level chrome window itself.
-        if top_class == "Chrome_WidgetWin_1" || top_class == "OpusApp" {
-            return focus != top
-                && (lower_class.contains("renderwidgethost")
-                    || lower_class.contains("chrome_widgetwin")
-                    || matches!(class.as_str(), "Scintilla"));
-        }
-        matches!(
-            top_class.as_str(),
-            "MozillaWindowClass"
-                | "Windows.UI.Core.CoreWindow"
-                | "ApplicationFrameWindow"
-                | "Notepad"
-                | "WordPadClass"
-                | "CASCADIA_HOSTING_WINDOW_CLASS"
-                | "Scintilla"
-        )
     }
 }

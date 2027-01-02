@@ -121,6 +121,13 @@ pub(crate) fn dynamic_css(config: &KeyboardConfig) -> String {
 ",
         );
     }
+    if light {
+        css.push_str(
+            ".vk-style-title { color: rgba(14, 35, 43, 0.70); }\n\
+             .vk-key.vk-style-item.vk-style-active { background: rgba(224, 160, 48, 0.20); color: #14323d; }\n\
+             .vk-style-check { color: #8a4b00; }\n",
+        );
+    }
     // Key letter/digit accent color: appended last so it overrides the theme
     // text color. Active modifier keys keep their dark-on-accent contrast.
     if let Some(color) = config
@@ -154,6 +161,10 @@ window.vk-window { background-color: #000000; }
 .vk-key.vk-clip-menu-item { background: transparent; color: #f2f2f2; border-radius: 12px; padding: 0 12px; }
 .vk-key.vk-clip-menu-item:hover { background: rgba(255, 255, 255, 0.10); }
 .vk-bubble.vk-clip-menu { padding: 8px; border-radius: 20px; }
+.vk-style-title { font-size: 13px; font-weight: 600; color: rgba(242, 242, 242, 0.72); padding: 0 10px 2px 10px; }
+.vk-key.vk-style-item { font-size: 15px; min-height: 0; }
+.vk-key.vk-style-item.vk-style-active { background: rgba(154, 217, 247, 0.14); color: #9ad9f7; }
+.vk-style-check { color: #9ad9f7; font-weight: 700; }
 .vk-key.vk-search-bar { background: #1e1e22; color: rgba(242, 242, 242, 0.78); border-radius: 999px; padding: 0 16px; }
 .vk-key.vk-search-bar:hover { background: #25252a; }
 .vk-key.vk-emoji-clock { background: #1e1e22; color: #f2f2f2; border-radius: 999px; padding: 0; }

@@ -50,6 +50,12 @@ pub(crate) fn attach_drag(state: &Rc<RefCell<KeyboardApp>>) {
             }
             moved.set(false);
             active.set(true);
+            // Moving the keyboard by hand takes ownership of its position;
+            // pending size-fit passes must not put back a captured position.
+            {
+                let mut s = st.borrow_mut();
+                s.size_fit_serial = s.size_fit_serial.wrapping_add(1);
+            }
         });
     }
     {
@@ -102,6 +108,9 @@ pub(crate) fn attach_drag(state: &Rc<RefCell<KeyboardApp>>) {
             if any {
                 log_moved(&st.borrow());
             }
+            // Resume a size fit that was pending when the drag began, now at
+            // the position the user chose.
+            crate::window::schedule_fit_to_target(&st);
         });
     }
     toolbar.add_controller(drag);

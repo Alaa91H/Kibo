@@ -121,24 +121,21 @@ pub(crate) fn refresh_provider_ui(st: &mut KeyboardApp) {
         }
         button.set_label(&label);
     }
-    let rtl = st.lang.is_rtl() && st.config.keyboard.rtl_ui;
-    let align = if rtl { 1.0 } else { 0.0 };
+    let rtl = crate::app::interface_direction(st.lang, st.config.keyboard.rtl_ui)
+        == gtk4::TextDirection::Rtl;
     let justify = if rtl {
         gtk4::Justification::Right
     } else {
         gtk4::Justification::Left
     };
-    let halign = if rtl {
-        gtk4::Align::End
-    } else {
-        gtk4::Align::Start
-    };
-    st.translate_provider_status.set_xalign(align);
+    // Start and xalign 0.0 follow the direction GTK gives the popover, so
+    // they already flip for RTL; forcing End/1.0 here would flip twice.
+    st.translate_provider_status.set_xalign(0.0);
     st.translate_provider_status.set_justify(justify);
-    st.translate_provider_status.set_halign(halign);
-    st.translate_provider_title.set_xalign(align);
-    st.translate_provider_title.set_halign(halign);
-    st.translate_provider_check.set_halign(halign);
+    st.translate_provider_status.set_halign(gtk4::Align::Start);
+    st.translate_provider_title.set_xalign(0.0);
+    st.translate_provider_title.set_halign(gtk4::Align::Start);
+    st.translate_provider_check.set_halign(gtk4::Align::Start);
     st.translate_provider_status.set_label(&status);
     st.translate_provider_status.set_visible(!status.is_empty());
     st.translate_provider_check.set_sensitive(can_check);

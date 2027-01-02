@@ -24,6 +24,7 @@ use crate::x11;
 use domain::config::POSITION_FREE;
 use domain::placement::{self, MonitorRect};
 
+mod auto_show;
 mod drag;
 mod height;
 mod lifecycle;
@@ -31,6 +32,8 @@ mod position;
 mod resize;
 mod theme;
 
+#[allow(unused_imports)]
+pub(crate) use auto_show::*;
 #[allow(unused_imports)]
 pub(crate) use drag::*;
 #[allow(unused_imports)]

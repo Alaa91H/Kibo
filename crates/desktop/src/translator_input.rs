@@ -148,7 +148,7 @@ fn field_geometry(
     let (layout_w_i, layout_h_i) = layout.pixel_size();
     let layout_w = f64::from(layout_w_i);
     let layout_h = f64::from(layout_h_i);
-    let rtl = base_rtl(display_text);
+    let rtl = crate::text_dir::base_rtl(display_text);
     let caret_x = if placeholder {
         if rtl { layout_w } else { 0.0 }
     } else {
@@ -191,19 +191,6 @@ fn index_from_point(
         byte += ch.len_utf8();
     }
     text[..byte].chars().count()
-}
-
-fn is_rtl_char(ch: char) -> bool {
-    matches!(
-        ch as u32,
-        0x0590..=0x08FF | 0x200F | 0x202B..=0x202E | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF
-    )
-}
-
-fn base_rtl(text: &str) -> bool {
-    text.chars()
-        .find(|ch| ch.is_alphabetic())
-        .is_some_and(is_rtl_char)
 }
 
 fn char_to_byte(text: &str, char_index: usize) -> usize {

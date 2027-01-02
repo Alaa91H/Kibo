@@ -128,6 +128,7 @@ pub(crate) fn load_input_layout(st: &mut KeyboardApp, code: &str) -> bool {
             st.layout = layout;
             st.layout_name = code.to_string();
             st.active_input_language = Some(code.to_string());
+            st.clear_modifiers();
             warm_for_layout(st);
             st.break_word();
             st.emit(&format!(
@@ -170,6 +171,7 @@ pub(crate) fn restore_base_layout(st: &mut KeyboardApp) -> bool {
     {
         st.layout = layout;
         st.layout_name = name;
+        st.clear_modifiers();
         warm_for_layout(st);
         return true;
     }
@@ -180,12 +182,14 @@ pub(crate) fn restore_base_layout(st: &mut KeyboardApp) -> bool {
     {
         st.layout = layout;
         st.layout_name = name;
+        st.clear_modifiers();
         warm_for_layout(st);
         return true;
     }
     if let Ok(layout) = KeyboardLayout::load(LayoutId::us()) {
         st.layout = layout;
         st.layout_name = "us".to_string();
+        st.clear_modifiers();
         warm_for_layout(st);
         return true;
     }
@@ -227,15 +231,25 @@ pub(crate) fn apply_input_languages(st: &mut KeyboardApp) -> bool {
 /// Toolbar and bottom-row language keys: switch the system layout and reset
 /// the typed word and page exactly as the toolbar button always did.
 pub(crate) fn switch_language_from_ui(state: &Rc<RefCell<KeyboardApp>>) {
-    let changed = state.borrow_mut().switch_layout();
+    switch_language_from_direction(state, true);
+}
+
+/// Switch to the next (`forward`) or previous input language after a gesture.
+pub(crate) fn switch_language_from_direction(state: &Rc<RefCell<KeyboardApp>>, forward: bool) {
+    // A gesture callback must never panic when the app is mid-update.
+    let Ok(mut app) = state.try_borrow_mut() else {
+        return;
+    };
+    let changed = app.switch_layout_dir(forward);
     if changed {
         // Another layout means another language: end the tracked word
         // so a stale suggestion can never be typed into it.
-        let mut app = state.borrow_mut();
         app.break_word();
         app.engine.set_page(Page::Letters);
         app.language_pick_source = false;
-        drop(app);
+    }
+    drop(app);
+    if changed {
         rows::rebuild_rows(state);
     }
 }
@@ -253,6 +267,16 @@ pub(crate) fn layout_switch_state(st: &KeyboardApp) -> (String, &'static str) {
             format!("{} ⇄", st.layout.id().short_label()),
             st.strings.switch_layout,
         )
+    }
+}
+
+/// Interface direction shared by the keyboard window, secondary windows and
+/// the GTK default direction (`keyboard.rtl_ui` off forces left-to-right).
+pub(crate) fn interface_direction(lang: Lang, rtl_ui: bool) -> gtk::TextDirection {
+    if lang.is_rtl() && rtl_ui {
+        gtk::TextDirection::Rtl
+    } else {
+        gtk::TextDirection::Ltr
     }
 }
 
@@ -293,12 +317,15 @@ pub(crate) fn refresh_runtime(st: &mut KeyboardApp) {
     if st.lang != effective {
         crate::settings::apply_language(st);
     }
-    let rtl = st.lang.is_rtl() && st.config.keyboard.rtl_ui;
-    let direction = if rtl {
-        gtk::TextDirection::Rtl
-    } else {
-        gtk::TextDirection::Ltr
-    };
+    let direction = interface_direction(st.lang, st.config.keyboard.rtl_ui);
+    // Secondary windows do not mirror from their own direction alone: GTK
+    // packs new containers with the default direction. Keep the default in
+    // step so every dialog and manager window follows the interface language.
+    gtk::Widget::set_default_direction(direction);
+    st.translate_run.set_label(match direction {
+        gtk::TextDirection::Rtl => "←",
+        _ => "→",
+    });
     st.window.set_direction(direction);
     st.translate_window.set_direction(direction);
     st.clip_edit_panel.window.set_direction(direction);
@@ -321,4 +348,30 @@ pub(crate) fn monitor_geometry() -> Option<gtk::gdk::Rectangle> {
         .item(0)
         .and_then(|m| m.downcast::<gtk::gdk::Monitor>().ok())?;
     Some(monitor.geometry())
+}
+
+/// Bounds of the monitor whose rectangle contains the point `(x, y)`, falling
+/// back to the first monitor when the point is outside every monitor.
+pub(crate) fn monitor_geometry_at(x: i32, y: i32) -> Option<gtk::gdk::Rectangle> {
+    let display = gtk::gdk::Display::default()?;
+    let monitors = display.monitors();
+    let mut first = None;
+    for index in 0..monitors.n_items() {
+        let Some(monitor) = monitors
+            .item(index)
+            .and_then(|item| item.downcast::<gtk::gdk::Monitor>().ok())
+        else {
+            continue;
+        };
+        let area = monitor.geometry();
+        if first.is_none() {
+            first = Some(area);
+        }
+        let inside_x = x >= area.x() && x < area.x().saturating_add(area.width());
+        let inside_y = y >= area.y() && y < area.y().saturating_add(area.height());
+        if inside_x && inside_y {
+            return Some(area);
+        }
+    }
+    first
 }
